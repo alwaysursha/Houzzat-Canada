@@ -19,21 +19,17 @@ import { PRIVATE_OFFER_PATH_PREFIX } from "@/lib/platform/offers/constants";
 import type { PrivateOfferAcceptedPresentation } from "@/lib/platform/offers/private-offer";
 import { resolveHouzzatProSupportCta } from "@/lib/platform/status/support";
 
-function readPublishableKey(requireTestKey: boolean): string | null {
+function readPublishableKey(): string | null {
   const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() ?? "";
-  if (requireTestKey) {
-    if (key.startsWith("pk_live_") || !key.startsWith("pk_test_")) return null;
-    return key;
-  }
   if (!key.startsWith("pk_")) return null;
   return key;
 }
 
 let stripePromise: Promise<Stripe | null> | null = null;
 
-function getStripePromise(requireTestKey: boolean): Promise<Stripe | null> {
+function getStripePromise(): Promise<Stripe | null> {
   if (stripePromise) return stripePromise;
-  const key = readPublishableKey(requireTestKey);
+  const key = readPublishableKey();
   stripePromise = key ? loadStripe(key) : Promise.resolve(null);
   return stripePromise;
 }
@@ -54,10 +50,8 @@ function cadenceLabel(cadence: string): string {
 export function PrivateOfferEmbeddedCheckout({
   rawToken,
   summary,
-  requireTestPublishableKey = false,
 }: {
   rawToken: string;
-  requireTestPublishableKey?: boolean;
   summary: Pick<
     PrivateOfferAcceptedPresentation,
     | "planCode"
@@ -72,9 +66,7 @@ export function PrivateOfferEmbeddedCheckout({
   const support = resolveHouzzatProSupportCta();
   const offerHref = `${PRIVATE_OFFER_PATH_PREFIX}/${encodeURIComponent(rawToken)}`;
   const [error, setError] = useState<string | null>(null);
-  const publishableConfigured = Boolean(
-    readPublishableKey(requireTestPublishableKey),
-  );
+  const publishableConfigured = Boolean(readPublishableKey());
 
   const fetchClientSecret = useCallback(async () => {
     setError(null);
@@ -142,7 +134,7 @@ export function PrivateOfferEmbeddedCheckout({
             {publishableConfigured ? (
               <div className="stripe-embedded-checkout min-h-[520px] overflow-hidden rounded-[1.1rem] bg-[#f4f6f5]">
                 <EmbeddedCheckoutProvider
-                  stripe={getStripePromise(requireTestPublishableKey)}
+                  stripe={getStripePromise()}
                   options={options}
                 >
                   <EmbeddedCheckout className="bg-[#f4f6f5]" />

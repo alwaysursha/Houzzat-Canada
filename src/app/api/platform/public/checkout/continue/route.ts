@@ -5,9 +5,8 @@ import {
   isPlausibleStripeCheckoutSessionId,
 } from "@/lib/platform/billing";
 import { clientIpFromPublicRequest } from "@/lib/platform/public/book-demo-rate-limit";
-import { isHouzzatProCommercialBillingHost } from "@/lib/platform/billing/commercial-billing-host";
-import { StagingBillingSafetyError } from "@/lib/platform/billing/staging-origin";
 import { extractTrustedRequestHostname } from "@/lib/tenancy/extract-request-hostname";
+import { isHouzzatProPlatformRoot } from "@/lib/tenancy/platform-hostname";
 
 export const runtime = "nodejs";
 
@@ -27,7 +26,7 @@ function noStoreJson(body: unknown, status = 200) {
  */
 export async function POST(request: Request) {
   const hostname = extractTrustedRequestHostname(request);
-  if (!hostname || !isHouzzatProCommercialBillingHost(hostname)) {
+  if (!hostname || !isHouzzatProPlatformRoot(hostname)) {
     return noStoreJson({ ok: false, code: "NOT_FOUND", message: "Not found" }, 404);
   }
 
@@ -69,20 +68,9 @@ export async function POST(request: Request) {
     );
   }
 
-  let result: Awaited<ReturnType<typeof continueAfterCheckoutPayment>>;
-  try {
-    result = await continueAfterCheckoutPayment({
-      stripeCheckoutSessionId: sessionId,
-    });
-  } catch (error) {
-    if (error instanceof StagingBillingSafetyError) {
-      return noStoreJson(
-        { ok: false, code: "NOT_FOUND", message: "Not found" },
-        404,
-      );
-    }
-    throw error;
-  }
+  const result = await continueAfterCheckoutPayment({
+    stripeCheckoutSessionId: sessionId,
+  });
 
   if (!result.ok) {
     const status =
