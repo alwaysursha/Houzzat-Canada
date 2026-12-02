@@ -801,8 +801,41 @@ async function main() {
     );
     assert.equal(kept, "applied");
     assert.equal(preserved.history.length, 2);
-    assert.equal(preserved.history.find((row) => row.note === "synthetic:Sold")?.price, 900000);
+    const keptSold = preserved.history.find((row) => row.note === "synthetic:Sold");
+    assert.equal(keptSold?.price, 900000);
+    assert.equal(keptSold?.contractDate.toISOString(), "2026-08-01T00:00:00.000Z");
+    assert.equal(keptSold?.lastUpdatedAt?.toISOString(), "2026-09-01T00:00:00.000Z");
     assert.equal(preserved.history.find((row) => row.note === "synthetic:Price Change")?.price, 850000);
+
+    const firmDates = memoryReconcileDb();
+    firmDates.history.push({
+      id: "prior-sale",
+      listingId: "H",
+      event: "Sold",
+      price: 900000,
+      originalPrice: null,
+      contractDate: new Date("2026-06-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-06-15T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Sold",
+    });
+    await commitReconciledListingStatus(
+      listing("H"),
+      {
+        status: "SOLD",
+        transactionType: "SALE",
+        soldAt: new Date("2026-09-01T00:00:00.000Z"),
+        soldPrice: null,
+        clearSold: false,
+        updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+      },
+      dated({ StandardStatus: "Closed", TransactionType: "For Sale", ListPrice: 800000 }),
+      firmDates,
+    );
+    const untouched = firmDates.history.find((row) => row.id === "prior-sale");
+    assert.equal(untouched?.price, 900000);
+    assert.equal(untouched?.contractDate.toISOString(), "2026-06-01T00:00:00.000Z");
+    assert.equal(untouched?.lastUpdatedAt?.toISOString(), "2026-06-15T00:00:00.000Z");
 
     const replaced = memoryReconcileDb();
     replaced.history.push({
@@ -830,10 +863,13 @@ async function main() {
         StandardStatus: "Closed",
         TransactionType: "For Sale",
         ClosePrice: 910000,
+        CloseDate: "2026-07-20T00:00:00.000Z",
       }),
       replaced,
     );
-    assert.equal(replaced.history.find((row) => row.id === "prior-sale")?.price, 910000);
+    const replacedSold = replaced.history.find((row) => row.id === "prior-sale");
+    assert.equal(replacedSold?.price, 910000);
+    assert.equal(replacedSold?.lastUpdatedAt?.toISOString(), "2026-07-20T00:00:00.000Z");
 
     const undated = await commitReconciledListingStatus(
       listing("BARE"),

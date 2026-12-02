@@ -792,12 +792,50 @@ function historyPriceForUpdate(
   existingPrice: number | null,
 ): number | null {
   if (status !== "SOLD" && status !== "LEASED") return event.price;
-  const raw = row.ClosePrice ?? row.SoldPrice;
-  const authoritative =
-    (typeof raw === "number" && Number.isFinite(raw)) ||
-    (typeof raw === "string" && raw.trim() !== "" && Number.isFinite(Number(raw.replace(/[,$]/g, ""))));
-  if (authoritative || existingPrice == null) return event.price;
+  if (hasAuthoritativeClosePrice(row) || existingPrice == null) return event.price;
   return existingPrice;
+}
+
+function hasAuthoritativeClosePrice(row: PropTxProperty): boolean {
+  const raw = row.ClosePrice ?? row.SoldPrice;
+  if (typeof raw === "number" && Number.isFinite(raw)) return true;
+  return (
+    typeof raw === "string" &&
+    raw.trim() !== "" &&
+    Number.isFinite(Number(raw.replace(/[,$]/g, "")))
+  );
+}
+
+/**
+ * Firm sale/lease dates only. ModificationTimestamp and the other
+ * mapSoldAt fallbacks are not enough to replace a stored close date.
+ * A future CloseDate is ignored, matching mapSoldAt.
+ */
+function hasAuthoritativeSaleDate(row: PropTxProperty): boolean {
+  const firm = [
+    "PurchaseContractDate",
+    "PendingDate",
+    "UnderContractDate",
+    "ContractDate",
+  ];
+  for (const key of firm) {
+    if (presentHistoryDate(row, key)) return true;
+  }
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  for (const key of ["CloseDate", "SoldDate", "DateSold", "ClosingDate"]) {
+    const date = presentHistoryDate(row, key);
+    if (date && date.getTime() <= endOfToday.getTime()) return true;
+  }
+  return false;
+}
+
+function presentHistoryDate(row: PropTxProperty, key: string): Date | null {
+  const value = row[key];
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+  if (typeof value !== "string" || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 async function recordReconciledHistory(
@@ -812,13 +850,21 @@ async function recordReconciledHistory(
       where: { listingId, note: event.note },
     });
     const price = historyPriceForUpdate(status, row, event, existing?.price ?? null);
+    const preserveFirmSale =
+      (status === "SOLD" || status === "LEASED") &&
+      existing != null &&
+      !hasAuthoritativeSaleDate(row);
+    const contractDate = preserveFirmSale ? existing.contractDate : event.contractDate;
+    const lastUpdatedAt = preserveFirmSale
+      ? existing.lastUpdatedAt
+      : event.lastUpdatedAt;
     if (
       existing &&
       existing.event === event.event &&
       existing.price === price &&
       existing.originalPrice === event.originalPrice &&
-      sameHistoryMoment(existing.contractDate, event.contractDate) &&
-      sameHistoryMoment(existing.lastUpdatedAt, event.lastUpdatedAt) &&
+      sameHistoryMoment(existing.contractDate, contractDate) &&
+      sameHistoryMoment(existing.lastUpdatedAt, lastUpdatedAt) &&
       existing.visibility === event.visibility &&
       existing.note === event.note
     ) {
@@ -831,8 +877,8 @@ async function recordReconciledHistory(
           event: event.event,
           price,
           originalPrice: event.originalPrice,
-          contractDate: event.contractDate,
-          lastUpdatedAt: event.lastUpdatedAt,
+          contractDate,
+          lastUpdatedAt,
           visibility: event.visibility,
           note: event.note,
         },
