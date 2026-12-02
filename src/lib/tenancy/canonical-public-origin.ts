@@ -9,6 +9,7 @@ import type {
   WorkspaceDomainRole,
   WorkspaceDomainStatus,
 } from "@prisma/client";
+import { SITE_URL } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 
 /** Interim legacy hosts — prefer PLATFORM PRIMARY while cutover is in progress. */
@@ -63,4 +64,28 @@ export async function resolveCanonicalPublicOrigin(
   });
   const hostname = selectCanonicalHostname(rows, requestHostname);
   return canonicalOriginForHostname(hostname, protocol);
+}
+
+/** Hostname used when a workspace has no active primary domain. */
+export function fallbackConsumerHostname(siteUrl: string = SITE_URL): string {
+  try {
+    const host = new URL(siteUrl).hostname;
+    if (host && host !== "app.houzzatpro.com") return host;
+  } catch {
+    /* ignore */
+  }
+  return "houzzat.com";
+}
+
+/** Consumer site origin for one workspace. Custom primary domain wins. */
+export async function resolveWorkspaceConsumerOrigin(
+  workspaceId: string,
+): Promise<string> {
+  return resolveCanonicalPublicOrigin(workspaceId, fallbackConsumerHostname());
+}
+
+export function joinTenantOrigin(origin: string, path: string): string {
+  const base = origin.replace(/\/$/, "");
+  const suffix = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${suffix}`;
 }

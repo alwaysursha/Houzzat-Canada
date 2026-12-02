@@ -107,7 +107,6 @@ for (const item of previews) {
   assert.match(item.html, /max-width:600px/);
 }
 assert.ok(HIGH_OCTANE_EMAIL_PREVIEW_GAPS.some((gap) => /inquiry confirmation/i.test(gap)));
-assert.ok(HIGH_OCTANE_EMAIL_PREVIEW_GAPS.some((gap) => /chat message/i.test(gap)));
 assert.ok(HIGH_OCTANE_EMAIL_PREVIEW_GAPS.some((gap) => /payment/i.test(gap)));
 
 const localEnv = {

@@ -15,9 +15,9 @@
  * Persistence goes through createConversationMessage, then one Conversation
  * LeadActivity row (CHAT / outbound) keyed by messageId. After a newly
  * created Message, this module schedules a best-effort consumer `agent_chat`
- * FCM. Push failure does not fail Chat persist. This module does not write
- * Message rows, email/SMS, staff Chat-to-Agent push, or consent events, and
- * does not mark the Agent cursor read.
+ * FCM and a best-effort tenant email to the lead. Push or email failure does
+ * not fail Chat persist. This module does not send SMS, staff Chat-to-Agent
+ * push, or consent events, and does not mark the Agent cursor read.
  *
  * Chat send is not idempotent: there is no existing Agent mutation
  * idempotency-key store suitable for Chat. Double-click/retry creates two
@@ -50,6 +50,10 @@ import {
   scheduleNotifyCustomerOfAgentChatMessage,
   type AgentChatCustomerPushDeps,
 } from "@/lib/notifications/agent-chat-customer-push";
+import {
+  scheduleChatMessageEmail,
+  type ChatMessageEmailInput,
+} from "@/lib/notifications/chat-message-email";
 
 export const AGENT_CHAT_TEXT_MAX_LENGTH = 4000;
 
@@ -76,6 +80,7 @@ export type SendAgentLeadChatMessageDeps = {
     input: Parameters<typeof scheduleNotifyCustomerOfAgentChatMessage>[0],
     deps?: AgentChatCustomerPushDeps,
   ) => void;
+  scheduleChatEmail?: (input: ChatMessageEmailInput) => void;
 };
 
 export type AgentChatSendPayload = {
@@ -210,22 +215,31 @@ export async function sendAgentLeadChatMessage(
     // Conversation persist already succeeded.
   }
 
+  const notice = {
+    leadId: lead.id,
+    trustedWorkspaceId: lead.workspaceId,
+    created: created.created,
+    message: {
+      id: created.message.id,
+      channel: created.message.channel,
+      kind: created.message.kind,
+      senderKind: created.message.senderKind,
+      senderName: created.message.senderName,
+      body: created.message.body,
+    },
+  };
   try {
     const schedule =
       deps.scheduleCustomerPush ?? scheduleNotifyCustomerOfAgentChatMessage;
-    schedule({
-      leadId: lead.id,
-      trustedWorkspaceId: lead.workspaceId,
-      created: created.created,
-      message: {
-        id: created.message.id,
-        channel: created.message.channel,
-        kind: created.message.kind,
-        senderKind: created.message.senderKind,
-        senderName: created.message.senderName,
-        body: created.message.body,
-      },
-    });
+    schedule(notice);
+  } catch {
+    // Chat persist already succeeded.
+  }
+  try {
+    const scheduleEmail =
+      deps.scheduleChatEmail ??
+      (deps.scheduleCustomerPush ? () => undefined : scheduleChatMessageEmail);
+    scheduleEmail(notice);
   } catch {
     // Chat persist already succeeded.
   }

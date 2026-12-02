@@ -38,6 +38,7 @@ import { recordConversationLeadActivity } from "@/lib/conversations/sms-lead-act
 import {
   scheduleNotifyCustomerOfAgentChatMessage,
 } from "@/lib/notifications/agent-chat-customer-push";
+import { scheduleChatMessageEmail } from "@/lib/notifications/chat-message-email";
 
 export async function sendAgentLeadVoiceNote(
   db: AgentConversationSendDb & VoiceNoteSendDb,
@@ -118,20 +119,26 @@ export async function sendAgentLeadVoiceNote(
     } catch {
       // ignore
     }
+    const notice = {
+      leadId: lead.id,
+      trustedWorkspaceId: lead.workspaceId,
+      created: true,
+      message: {
+        id: result.message.id,
+        channel: result.message.channel,
+        kind: result.message.kind,
+        senderKind: result.message.senderKind,
+        senderName: result.message.senderName,
+        body: VOICE_NOTE_MESSAGE_BODY,
+      },
+    };
     try {
-      scheduleNotifyCustomerOfAgentChatMessage({
-        leadId: lead.id,
-        trustedWorkspaceId: lead.workspaceId,
-        created: true,
-        message: {
-          id: result.message.id,
-          channel: result.message.channel,
-          kind: result.message.kind,
-          senderKind: result.message.senderKind,
-          senderName: result.message.senderName,
-          body: VOICE_NOTE_MESSAGE_BODY,
-        },
-      });
+      scheduleNotifyCustomerOfAgentChatMessage(notice);
+    } catch {
+      // ignore
+    }
+    try {
+      scheduleChatMessageEmail(notice);
     } catch {
       // ignore
     }
