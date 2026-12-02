@@ -10,7 +10,7 @@ import {
 import {
   appendAgentSignatureHtml,
   appendAgentSignatureText,
-  appendEmailFooterText,
+  appendBrandedEmailFooterText,
   normalizeTenantEmailFooterLegalText,
   type EmailBrandChrome,
 } from "@/lib/email/tenant-email-brand";
@@ -93,6 +93,9 @@ function layoutBrandProps(brand?: EmailBrandChrome | null) {
     brandPrimaryColor: brand.brandPrimaryColor ?? undefined,
     brandWebsiteUrl: brand.brandWebsiteUrl ?? undefined,
     footerNote: brand.footerNote ?? undefined,
+    footerOfficePhone: brand.footerOfficePhone ?? undefined,
+    footerOfficeStreet: brand.footerOfficeStreet ?? undefined,
+    footerOfficeLocality: brand.footerOfficeLocality ?? undefined,
     footerSignatureHtml: brand.footerSignatureHtml ?? undefined,
     footerAgentPhotoUrl: brand.footerAgentPhotoUrl ?? undefined,
     footerAgentPhotoAlt: brand.footerAgentPhotoAlt ?? undefined,
@@ -106,9 +109,9 @@ function layoutBrandProps(brand?: EmailBrandChrome | null) {
  */
 function withBrandedPlainTextFooter(
   text: string,
-  chrome?: Pick<EmailBrandChrome, "footerNote"> | null,
+  chrome?: EmailBrandChrome | null,
 ): string {
-  return appendEmailFooterText(text, chrome?.footerNote);
+  return appendBrandedEmailFooterText(text, chrome);
 }
 
 type WatchOverrideFallback = {
@@ -1696,8 +1699,17 @@ export function renderCmaEmail(
       ? `Recommended list price: ${money(input.recommendedListPrice)}`
       : null;
   const hasBrandedLegalFooter = Boolean(
-    normalizeTenantEmailFooterLegalText(input.footerNote),
+    normalizeTenantEmailFooterLegalText(input.footerNote) ||
+      input.footerOfficePhone?.trim() ||
+      input.footerOfficeStreet?.trim() ||
+      input.footerOfficeLocality?.trim() ||
+      input.footerSignatureHtml,
   );
+  const cmaFooterNote =
+    input.footerNote?.trim() ||
+    (hasBrandedLegalFooter
+      ? ""
+      : `Prepared by ${input.agentName} · Powered by HouzzatPRO`);
   const text = withBrandedPlainTextFooter(
     appendAgentSignatureText(
       [
@@ -1736,16 +1748,12 @@ export function renderCmaEmail(
       : `${brand} · Comparative Market Analysis`,
     preheader: `CMA for ${input.subjectAddress}`,
     preheaderBodyText: override.introText,
-    footerNote:
-      input.footerNote?.trim() ||
-      `Prepared by ${input.agentName} · Powered by HouzzatPRO`,
+    footerNote: cmaFooterNote,
     ...layoutBrandProps({
       ...input,
       brandLabel: brand,
       brandPrimaryColor: accent,
-      footerNote:
-        input.footerNote?.trim() ||
-        `Prepared by ${input.agentName} · Powered by HouzzatPRO`,
+      footerNote: cmaFooterNote,
     }),
     bodyHtml: appendAgentSignatureHtml(`
       <p style="margin:0 0 12px;color:#115e59">${escapeHtml(greet)}</p>
