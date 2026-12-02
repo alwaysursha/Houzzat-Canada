@@ -12,6 +12,7 @@ import {
   preferenceFooterFields,
 } from "@/lib/communications/preference-email-chrome";
 import { withPropertyAlertUtm } from "@/lib/email/property-alert-links";
+import { resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/canonical-public-origin";
 import { sendPushToUser } from "@/lib/notifications/push";
 import type { ConsumerPushType } from "@/lib/notifications/catalog";
 import {
@@ -96,8 +97,9 @@ function formatPrice(amount: number) {
   }).format(amount);
 }
 
-function listingUrl(mlsNumber: string) {
-  return withPropertyAlertUtm(`${SITE_URL}/listing/${mlsNumber}`, mlsNumber);
+function listingUrl(mlsNumber: string, origin: string) {
+  const base = origin.replace(/\/$/, "");
+  return withPropertyAlertUtm(`${base}/listing/${mlsNumber}`, mlsNumber);
 }
 
 async function createAlert(input: {
@@ -216,6 +218,10 @@ async function createAlert(input: {
       })
     : null;
   const brandChrome = leadMail?.chrome ?? {};
+  const publicOrigin = input.workspaceId
+    ? await resolveWorkspaceConsumerOrigin(input.workspaceId)
+    : SITE_URL.replace(/\/$/, "");
+  const alertListingUrl = (mlsNumber: string) => listingUrl(mlsNumber, publicOrigin);
 
   // Phase 2C — published watch overrides (drafts ignored). Categories stay isolated.
   // Brand + template share the same verified workspaceId from the monitor user.
@@ -244,7 +250,7 @@ async function createAlert(input: {
         mlsNumber: t.mlsNumber,
         oldPrice: t.oldPrice,
         newPrice: t.newPrice,
-        listingUrl: listingUrl(t.mlsNumber),
+        listingUrl: alertListingUrl(t.mlsNumber),
         ...footer,
         ...brandChrome,
         imageUrl: t.imageUrl,
@@ -262,7 +268,7 @@ async function createAlert(input: {
         mlsNumber: t.mlsNumber,
         statusLabel: t.statusLabel,
         priceLabel: t.priceLabel,
-        listingUrl: listingUrl(t.mlsNumber),
+        listingUrl: alertListingUrl(t.mlsNumber),
         areaName: t.areaName,
         ...footer,
         ...brandChrome,
@@ -287,7 +293,7 @@ async function createAlert(input: {
         city: t.city,
         mlsNumber: t.mlsNumber,
         price: t.price,
-        listingUrl: listingUrl(t.mlsNumber),
+        listingUrl: alertListingUrl(t.mlsNumber),
         ...footer,
         ...brandChrome,
         imageUrl: t.imageUrl,
@@ -304,7 +310,7 @@ async function createAlert(input: {
       city: t.city,
       mlsNumber: t.mlsNumber,
       changes: t.changes,
-      listingUrl: listingUrl(t.mlsNumber),
+      listingUrl: alertListingUrl(t.mlsNumber),
       ...footer,
       ...brandChrome,
       imageUrl: t.imageUrl,
@@ -331,7 +337,7 @@ async function createAlert(input: {
         mlsNumber: input.mlsNumber ?? "",
         changes: input.body.split("\n").filter(Boolean),
         listingUrl: input.mlsNumber
-          ? listingUrl(input.mlsNumber)
+          ? alertListingUrl(input.mlsNumber)
           : SITE_URL,
         ...footer,
         ...brandChrome,

@@ -19,9 +19,9 @@
  *
  * After a newly persisted CUSTOMER/CHAT/TEXT Message, this module writes one
  * Conversation LeadActivity row (CHAT / inbound) keyed by messageId, then
- * schedules a best-effort assigned-Agent `chat_message` FCM. Message success
- * never depends on activity or push. Email, SMS, CustomerAlert, and consent
- * are not sent from here.
+ * schedules a best-effort assigned-Agent `chat_message` FCM and a tenant
+ * email. Message success never depends on activity, push, or email. SMS,
+ * CustomerAlert, and consent are not sent from here.
  */
 import type {
   ConversationStatus,
@@ -96,6 +96,10 @@ import { normalizeChatReactionKey } from "@/lib/chat/emoji-catalog";
 import { customerChatAgentPhotoAllowed } from "@/lib/customer-chat/floating-chat";
 import { parseJsonText } from "@/lib/http/json-body";
 import { scheduleNotifyAssignedAgentOfCustomerChatMessage } from "@/lib/notifications/customer-chat-agent-push";
+import {
+  scheduleChatMessageEmail,
+  type ChatMessageEmailInput,
+} from "@/lib/notifications/chat-message-email";
 import { isConsumerRole } from "@/lib/roles";
 import {
   resolvePersonalAgentPhoto,
@@ -247,6 +251,7 @@ export type CustomerConversationApiDeps = {
   allowCustomerChatSend?: typeof allowCustomerChatSend;
   requireSendAccess?: () => Promise<CustomerSendAccess>;
   scheduleAssignedAgentChatPush?: typeof scheduleNotifyAssignedAgentOfCustomerChatMessage;
+  scheduleChatEmail?: (input: ChatMessageEmailInput) => void;
   resolveAssignedAgentIdentity?: (
     input: {
       workspaceId: string;
@@ -851,25 +856,39 @@ export async function handleCustomerConversationSend(
     // Conversation persist already succeeded.
   }
 
+  const notice = {
+    leadId: ensured.leadId,
+    trustedWorkspaceId: ensured.workspaceId,
+    created: created.created,
+    message: {
+      id: created.message.id,
+      channel: created.message.channel,
+      kind: created.message.kind,
+      senderKind: created.message.senderKind,
+      senderName: created.message.senderName,
+      body: created.message.body,
+    },
+  };
   try {
-    api.scheduleAssignedAgentChatPush({
-      leadId: ensured.leadId,
-      trustedWorkspaceId: ensured.workspaceId,
-      created: created.created,
-      message: {
-        id: created.message.id,
-        channel: created.message.channel,
-        kind: created.message.kind,
-        senderKind: created.message.senderKind,
-        senderName: created.message.senderName,
-        body: created.message.body,
-      },
-    });
+    api.scheduleAssignedAgentChatPush(notice);
   } catch (error) {
     console.error("[staff-notify] chat_message schedule failed", {
       messageId: created.message.id,
       leadId: ensured.leadId,
-      error: error instanceof Error ? error.message : String(error),
+      error: error instanceof Error ? error.name : "Error",
+    });
+  }
+  try {
+    const scheduleEmail =
+      deps.scheduleChatEmail ??
+      (deps.scheduleAssignedAgentChatPush
+        ? () => undefined
+        : scheduleChatMessageEmail);
+    scheduleEmail(notice);
+  } catch (error) {
+    console.error("[chat-email] schedule failed", {
+      messageId: created.message.id,
+      error: error instanceof Error ? error.name : "Error",
     });
   }
 

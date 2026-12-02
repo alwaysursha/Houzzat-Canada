@@ -170,6 +170,13 @@ export function CustomerChatUnreadPreview({
         </div>
 
         <div className="space-y-2 border-t border-[#dceee5] bg-white/95 px-3 py-2.5">
+          <button
+            type="button"
+            onClick={() => expand()}
+            className="inline-flex h-10 w-full items-center justify-center rounded-full bg-[#0f6b4c] text-[14px] font-semibold text-white"
+          >
+            Read Message
+          </button>
           {micError && !voiceBusy ? (
             <p
               className="rounded-lg border border-signal/25 bg-[#fff8f6] px-2.5 py-1.5 text-[11px] leading-snug text-signal"

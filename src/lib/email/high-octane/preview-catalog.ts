@@ -93,8 +93,6 @@ export const HIGH_OCTANE_EMAIL_PREVIEW_GAPS = [
   "Customer inquiry confirmation — no customer email is sent when an inquiry is saved.",
   "Private viewing request confirmation — no customer email is sent for a showing request.",
   "Private viewing agent notification — a showing is stored as a lead. There is no separate viewing email.",
-  "In-app chat message notification — the assigned agent is notified by push, not email.",
-  "In-app chat reply notification — no customer email is sent for a chat reply.",
   "Subscription and payment onboarding — no email template or sender exists.",
 ] as const;
 

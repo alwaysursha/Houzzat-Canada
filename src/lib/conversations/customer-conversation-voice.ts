@@ -33,6 +33,7 @@ import {
   recordConversationLeadActivity,
 } from "@/lib/conversations/sms-lead-activity";
 import { scheduleNotifyAssignedAgentOfCustomerChatMessage } from "@/lib/notifications/customer-chat-agent-push";
+import { scheduleChatMessageEmail } from "@/lib/notifications/chat-message-email";
 import {
   resolveWorkspaceFromRequest,
 } from "@/lib/tenancy/resolve-workspace-host";
@@ -167,21 +168,32 @@ export async function handleCustomerConversationVoiceNoteSend(
     } catch {
       // persist already succeeded
     }
+    const notice = {
+      leadId: ensured.leadId,
+      trustedWorkspaceId: ensured.workspaceId,
+      created: true,
+      message: {
+        id: result.message.id,
+        channel: result.message.channel,
+        kind: result.message.kind,
+        senderKind: result.message.senderKind,
+        senderName: result.message.senderName,
+        body: VOICE_NOTE_MESSAGE_BODY,
+      },
+    };
     try {
       (deps.scheduleAssignedAgentChatPush ??
-        scheduleNotifyAssignedAgentOfCustomerChatMessage)({
-        leadId: ensured.leadId,
-        trustedWorkspaceId: ensured.workspaceId,
-        created: true,
-        message: {
-          id: result.message.id,
-          channel: result.message.channel,
-          kind: result.message.kind,
-          senderKind: result.message.senderKind,
-          senderName: result.message.senderName,
-          body: VOICE_NOTE_MESSAGE_BODY,
-        },
-      });
+        scheduleNotifyAssignedAgentOfCustomerChatMessage)(notice);
+    } catch {
+      // ignore
+    }
+    try {
+      const scheduleEmail =
+        deps.scheduleChatEmail ??
+        (deps.scheduleAssignedAgentChatPush
+          ? () => undefined
+          : scheduleChatMessageEmail);
+      scheduleEmail(notice);
     } catch {
       // ignore
     }

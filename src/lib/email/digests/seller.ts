@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/constants";
+import { joinTenantOrigin, resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/canonical-public-origin";
 import { withPropertyAlertUtm } from "@/lib/email/property-alert-links";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
 import { loadCategoryEmailEnabled } from "@/lib/communications/category-email-gate";
@@ -27,9 +28,9 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function listingUrl(mlsNumber: string) {
+function listingUrl(mlsNumber: string, origin: string) {
   return withPropertyAlertUtm(
-    `${SITE_URL}/listing/${mlsNumber}`,
+    joinTenantOrigin(origin, `/listing/${mlsNumber}`),
     mlsNumber,
   );
 }
@@ -43,7 +44,11 @@ function homeLabel(address: string | null | undefined) {
   return "your home";
 }
 
-function toLine(listing: DigestListingCard, opts?: { sold?: boolean }) {
+function toLine(
+  listing: DigestListingCard,
+  origin: string,
+  opts?: { sold?: boolean },
+) {
   const price = opts?.sold
     ? (listing.soldPrice ?? listing.listPrice)
     : listing.listPrice;
@@ -74,7 +79,7 @@ function toLine(listing: DigestListingCard, opts?: { sold?: boolean }) {
         ? "Leased"
         : "Sold"
       : "New listing",
-    listingUrl: listingUrl(listing.mlsNumber),
+    listingUrl: listingUrl(listing.mlsNumber, origin),
   };
 }
 
@@ -174,6 +179,9 @@ export async function runSellerNeighborhoodReports(opts?: {
         continue;
       }
 
+      const publicOrigin = user.workspaceId
+        ? await resolveWorkspaceConsumerOrigin(user.workspaceId)
+        : SITE_URL.replace(/\/$/, "");
       const label = homeLabel(user.homeAddress);
       const chrome = user.workspaceId
         ? await buildCustomerPreferenceEmailChrome({
@@ -207,11 +215,11 @@ export async function runSellerNeighborhoodReports(opts?: {
         medianSoldLabel: activity.medianSoldPrice
           ? formatPrice(activity.medianSoldPrice)
           : null,
-        newListings: activity.newListings.map((l) => toLine(l)),
+        newListings: activity.newListings.map((l) => toLine(l, publicOrigin)),
         soldListings: activity.soldListings.map((l) =>
-          toLine(l, { sold: true }),
+          toLine(l, publicOrigin, { sold: true }),
         ),
-        ctaUrl: `${SITE_URL}/owner`,
+        ctaUrl: joinTenantOrigin(publicOrigin, "/owner"),
         ...preferenceFooterFields(chrome),
         ...(leadMail?.chrome ?? {}),
         publishedSellerNeighbourhoodDigestTemplate:

@@ -7,6 +7,7 @@ import {
   savedQueryToSearchHref,
 } from "@/lib/agent/intent-to-search";
 import { SITE_URL } from "@/lib/constants";
+import { joinTenantOrigin, resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/canonical-public-origin";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
 import { loadCategoryEmailEnabled } from "@/lib/communications/category-email-gate";
 import {
@@ -132,7 +133,7 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function toDigestLine(listing: DigestListingCard) {
+function toDigestLine(listing: DigestListingCard, origin: string) {
   const beds =
     listing.bedsLabel?.trim() ||
     (Number.isInteger(listing.beds)
@@ -153,7 +154,7 @@ function toDigestLine(listing: DigestListingCard) {
     imageUrl: listing.imageUrl,
     isNew: true,
     listingUrl: withPropertyAlertUtm(
-      `${SITE_URL}${listingPath(listing)}`,
+      joinTenantOrigin(origin, listingPath(listing)),
       listing.mlsNumber,
     ),
   };
@@ -286,6 +287,9 @@ export async function runBuyerSavedSearchDigests(opts?: {
         continue;
       }
 
+      const publicOrigin = user.workspaceId
+        ? await resolveWorkspaceConsumerOrigin(user.workspaceId)
+        : SITE_URL.replace(/\/$/, "");
       const searchHref = savedQueryToSearchHref(plan.query);
       const searchName =
         plan.action === "create_from_browse"
@@ -315,9 +319,9 @@ export async function runBuyerSavedSearchDigests(opts?: {
       const rendered = renderSavedSearchDigestEmail({
         name: user.name,
         searchName,
-        listings: listings.map(toDigestLine),
+        listings: listings.map((listing) => toDigestLine(listing, publicOrigin)),
         searchUrl: withPropertyAlertUtm(
-          `${SITE_URL}${searchHref}`,
+          joinTenantOrigin(publicOrigin, searchHref),
           "saved_search",
         ),
         ...preferenceFooterFields(chrome),

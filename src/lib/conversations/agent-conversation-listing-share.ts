@@ -49,6 +49,10 @@ import {
   scheduleNotifyCustomerOfAgentChatMessage,
   type AgentChatCustomerPushDeps,
 } from "@/lib/notifications/agent-chat-customer-push";
+import {
+  scheduleChatMessageEmail,
+  type ChatMessageEmailInput,
+} from "@/lib/notifications/chat-message-email";
 import type { WorkspaceListingEntitlement } from "@/lib/tenancy/listing-entitlement";
 
 export const LISTING_SHARE_IDEMPOTENCY_ACTIVITY_TYPE =
@@ -128,6 +132,7 @@ export type SendAgentLeadListingShareDeps = {
     input: Parameters<typeof scheduleNotifyCustomerOfAgentChatMessage>[0],
     deps?: AgentChatCustomerPushDeps,
   ) => void;
+  scheduleChatEmail?: (input: ChatMessageEmailInput) => void;
 };
 
 export type SendAgentLeadListingShareResult =
@@ -465,22 +470,31 @@ export async function sendAgentLeadListingShare(
       // Message already persisted.
     }
 
+    const notice = {
+      leadId: lead.id,
+      trustedWorkspaceId: workspaceId,
+      created: true,
+      message: {
+        id: message.id,
+        channel: message.channel,
+        kind: message.kind,
+        senderKind: message.senderKind,
+        senderName: message.senderName,
+        body: LISTING_SHARE_MESSAGE_BODY,
+      },
+    };
     try {
       const schedule =
         deps.scheduleCustomerPush ?? scheduleNotifyCustomerOfAgentChatMessage;
-      schedule({
-        leadId: lead.id,
-        trustedWorkspaceId: workspaceId,
-        created: true,
-        message: {
-          id: message.id,
-          channel: message.channel,
-          kind: message.kind,
-          senderKind: message.senderKind,
-          senderName: message.senderName,
-          body: LISTING_SHARE_MESSAGE_BODY,
-        },
-      });
+      schedule(notice);
+    } catch {
+      // Chat persist already succeeded.
+    }
+    try {
+      const scheduleEmail =
+        deps.scheduleChatEmail ??
+        (deps.scheduleCustomerPush ? () => undefined : scheduleChatMessageEmail);
+      scheduleEmail(notice);
     } catch {
       // Chat persist already succeeded.
     }
