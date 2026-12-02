@@ -587,7 +587,30 @@ function testClickableTelephone() {
     primaryColor: "#2563EB",
   });
   assert.match(sig.html, /href="tel:6472214949"/);
-  assert.match(sig.html, /647-221-4949/);
+  assert.match(sig.html, /\(647\) 221 - 4949/);
+  assert.doesNotMatch(sig.html, /#2563EB/i);
+  assert.doesNotMatch(sig.html, /<a[^>]*>[^<]*Ali Syed/);
+  const international = buildAgentEmailSignature({
+    workspaceId: WS,
+    agent: agentA({ phone: "+44 20 7946 0958", image: null }),
+    displayName: "Tenant Canary",
+    contactPhone: null,
+    senderDisplayName: null,
+    brokerageRegisteredName: BROKERAGE,
+    primaryColor: "#0F6B4C",
+  });
+  assert.match(international.html, /\+44 20 7946 0958/);
+  assert.doesNotMatch(international.html, /\(442\)/);
+  const extension = buildAgentEmailSignature({
+    workspaceId: WS,
+    agent: agentA({ phone: "647-221-4949 ext. 12", image: null }),
+    displayName: "Tenant Canary",
+    contactPhone: null,
+    senderDisplayName: null,
+    brokerageRegisteredName: BROKERAGE,
+    primaryColor: "#0F6B4C",
+  });
+  assert.match(extension.html, /\(647\) 221 - 4949 ext\. 12/);
   section("Clickable telephone");
 }
 
@@ -617,7 +640,7 @@ function testPlainTextFallback() {
   });
   assert.equal(
     sig.text,
-    ["Ali Syed", "647-221-4949", "ali@example.com", BROKERAGE].join("\n"),
+    ["Ali Syed", "(647) 221 - 4949", "ali@example.com", BROKERAGE].join("\n"),
   );
   assert.match(sig.text, /ali@example\.com/);
   section("Plain-text fallback");
@@ -681,13 +704,22 @@ const HOUZZAT_STYLE_FOOTER = [
   "Brampton, ON, L6Z 0E6",
 ].join("\n");
 
-/** Lines that are not the signature's name, phone, email, or brokerage. */
-const HOUZZAT_RENDERED_LEGAL = [
-  "Sales Representative",
-  "Office: 905 - 793 - 5000",
-  "1-10045 Hurontario St.",
-  "Brampton, ON, L6Z 0E6",
+/**
+ * Title stays here only because this fixture's agent has no displayed designation.
+ * Office lines are rendered separately, below the wordmark.
+ */
+const HOUZZAT_RENDERED_LEGAL = "Sales Representative";
+
+const HOUZZAT_OFFICE_PLAIN = [
+  "Office No: 905 - 793 - 5000",
+  "Address: 1-10045 Hurontario St.",
+  `${" ".repeat(9)}Brampton, ON, L6Z 0E6`,
+  HOUZZAT_RENDERED_LEGAL,
 ].join("\n");
+
+function visibleHtml(html: string): string {
+  return html.replaceAll("\u200B", "");
+}
 
 function testLegalFooterPreserved() {
   const brand = assembleTenantEmailBrand({
@@ -741,6 +773,9 @@ function testMultiLineLegalFooterPreserved() {
 
   const chrome = toEmailBrandChrome(brand);
   assert.equal(chrome.footerNote, HOUZZAT_RENDERED_LEGAL);
+  assert.equal(chrome.footerOfficePhone, "905 - 793 - 5000");
+  assert.equal(chrome.footerOfficeStreet, "1-10045 Hurontario St.");
+  assert.equal(chrome.footerOfficeLocality, "Brampton, ON, L6Z 0E6");
   assert.equal(chrome.footerSignatureHtml, brand.signatureHtml);
   assert.equal(chrome.agentSignatureHtml, undefined);
   assert.equal(chrome.agentSignatureText, brand.signatureText);
@@ -754,9 +789,14 @@ function testMultiLineLegalFooterPreserved() {
     ...chrome,
   });
 
-  for (const line of HOUZZAT_RENDERED_LEGAL.split("\n")) {
-    assert.match(rendered.html, new RegExp(escapeRegExp(line)));
-    assert.match(rendered.text, new RegExp(escapeRegExp(line)));
+  const visible = visibleHtml(rendered.html);
+  assert.match(visible, /Office No:/);
+  assert.match(visible, /905 - 793 - 5000/);
+  assert.match(visible, /Address:/);
+  assert.match(visible, /1-10045 Hurontario St\./);
+  assert.match(rendered.html, /1\u200B-10045/);
+  for (const line of HOUZZAT_OFFICE_PLAIN.split("\n")) {
+    assert.match(rendered.text, new RegExp(escapeRegExp(line.trim())));
   }
   assert.doesNotMatch(rendered.html, /Direct: 647 - 221 - 4949/);
   assert.doesNotMatch(rendered.text, /Direct: 647 - 221 - 4949/);
@@ -778,8 +818,8 @@ function testMultiLineLegalFooterPreserved() {
   assert.match(rendered.html, /Unsubscribe/);
   assert.match(rendered.html, /houzzat\.com/);
   // Plain-text keeps the additional legal lines once, after the signature.
-  assert.equal(rendered.text.split(HOUZZAT_RENDERED_LEGAL).length - 1, 1);
-  assert.ok(rendered.text.endsWith(HOUZZAT_RENDERED_LEGAL));
+  assert.equal(rendered.text.split(HOUZZAT_OFFICE_PLAIN).length - 1, 1);
+  assert.ok(rendered.text.endsWith(HOUZZAT_OFFICE_PLAIN));
   assert.equal(rendered.text.split(HOUZZAT_STYLE_FOOTER).length - 1, 0);
   section("Multi-line Houzzat-style legal footer preserved");
 }
@@ -967,10 +1007,13 @@ function testBrandedPathsPlainTextLegalFooter() {
   ];
 
   for (const mail of branded) {
-    assertCompleteLegalFooterOnce(mail.text, HOUZZAT_RENDERED_LEGAL);
-    for (const line of HOUZZAT_RENDERED_LEGAL.split("\n")) {
-      assert.match(mail.html, new RegExp(escapeRegExp(line)));
-    }
+    assertCompleteLegalFooterOnce(mail.text, HOUZZAT_OFFICE_PLAIN);
+    const visible = visibleHtml(mail.html);
+    assert.match(visible, /Office No:/);
+    assert.match(visible, /905 - 793 - 5000/);
+    assert.match(visible, /Address:/);
+    assert.match(visible, /1-10045 Hurontario St\./);
+    assert.match(visible, /Sales Representative/);
     const footerAt = mail.html.indexOf('data-houzzat-email-footer-signature="1"');
     const footerHtml = mail.html.slice(footerAt);
     assert.ok(footerAt >= 0);
@@ -1050,13 +1093,17 @@ function testRenderedFooterDropsOnlyDuplicateContactLines() {
     (rendered.html.match(/data-houzzat-agent-signature="1"/g) ?? []).length,
     1,
   );
-  assert.doesNotMatch(footerHtml, /Ali Syed<br \/>/);
-  assert.doesNotMatch(footerHtml, /Direct: 647 - 221 - 4949/);
-  assert.doesNotMatch(footerHtml, /Email: ali@example.com/);
-  assert.match(footerHtml, /Sales Representative/);
-  assert.match(footerHtml, /Office: 905 - 793 - 5000/);
-  assert.match(footerHtml, /1-10045 Hurontario St\./);
-  assert.match(footerHtml, /Brampton, ON, L6Z 0E6/);
+  const visibleFooter = visibleHtml(footerHtml);
+  assert.doesNotMatch(visibleFooter, /Ali Syed<br \/>/);
+  assert.doesNotMatch(visibleFooter, /Direct: 647 - 221 - 4949/);
+  assert.doesNotMatch(visibleFooter, /Email: ali@example.com/);
+  assert.equal((visibleFooter.match(/Sales Representative/g) ?? []).length, 1);
+  assert.match(visibleFooter, /Office No:/);
+  assert.match(visibleFooter, /905 - 793 - 5000/);
+  assert.doesNotMatch(visibleFooter, /Office: 905/);
+  assert.match(visibleFooter, /Address:/);
+  assert.match(visibleFooter, /1-10045 Hurontario St\./);
+  assert.match(visibleFooter, /Brampton, ON, L6Z 0E6/);
   assert.match(
     footerHtml,
     /Independently Owned and Operated\./,
@@ -1065,9 +1112,12 @@ function testRenderedFooterDropsOnlyDuplicateContactLines() {
   assert.match(footerHtml, /houzzat\.com/);
   assert.match(footerHtml, /Manage email preferences/);
   assert.match(footerHtml, /Unsubscribe/);
-  const websiteAt = footerHtml.indexOf("houzzat.com");
-  assert.ok(websiteAt > footerHtml.indexOf('data-houzzat-agent-signature="1"'));
-  assert.ok(footerHtml.indexOf("Office: 905") > websiteAt);
+  const websiteAt = visibleFooter.indexOf("data-houzzat-email-footer-wordmark");
+  assert.ok(websiteAt > visibleFooter.indexOf('data-houzzat-agent-signature="1"'));
+  assert.ok(visibleFooter.indexOf("Office No:") > websiteAt);
+  assert.match(visibleFooter, /data-houzzat-email-footer-wordmark="1"/);
+  assert.match(visibleFooter, />Tenant Canary</);
+  assert.doesNotMatch(visibleFooter, /houzzat-house-mark/);
 
   const contactOnly = assembleTenantEmailBrand({
     workspaceId: WS,
@@ -1153,11 +1203,17 @@ function testRenderedFooterDropsOnlyDuplicateContactLines() {
     (octaneFooter.match(/Right at Home Realty Brokerage/g) ?? []).length,
     1,
   );
-  assert.doesNotMatch(octaneHtml, /Direct: 905-555-0101/);
-  assert.match(octaneHtml, /Broker/);
-  assert.match(octaneHtml, /Independently Owned and Operated\./);
-  assert.match(octaneHtml, /12 Niagara Street, Niagara-on-the-Lake/);
-  assert.match(octaneHtml, /highoctaneniagara\.ca/);
+  const visibleOctane = visibleHtml(octaneHtml);
+  assert.doesNotMatch(visibleOctane, /Direct: 905-555-0101/);
+  assert.equal((visibleOctane.match(/>Broker</g) ?? []).length, 1);
+  assert.match(visibleOctane, /Independently Owned and Operated\./);
+  assert.match(visibleOctane, /Address:/);
+  assert.match(visibleOctane, /12 Niagara Street/);
+  assert.match(visibleOctane, /Niagara-on-the-Lake/);
+  assert.doesNotMatch(visibleOctane, /12 Niagara Street, Niagara-on-the-Lake/);
+  assert.match(visibleOctane, /high-octane\/logo\.svg/);
+  assert.match(visibleOctane, /highoctaneniagara\.ca/);
+  assert.doesNotMatch(visibleOctane, /houzzat-house-mark/);
   assert.match(octaneHtml, /Manage email preferences/);
   assert.match(octaneHtml, /Unsubscribe/);
   assert.match(octaneHtml, /#F4EFE6/);
@@ -1196,17 +1252,17 @@ function testFooterIsSoleSignatureBlock() {
     'data-houzzat-email-footer-signature="1"',
   );
   const signatureIdx = rendered.html.indexOf('data-houzzat-agent-signature="1"');
-  const legalIdx = rendered.html.indexOf("Sales Representative<br");
   assert.ok(footerIdx >= 0);
   assert.ok(signatureIdx > footerIdx);
   assert.ok(rendered.html.indexOf("Hello") < signatureIdx);
-  assert.ok(legalIdx > signatureIdx);
-  const afterSignature = rendered.html.slice(signatureIdx);
-  const websiteAfterSignature = afterSignature.indexOf("houzzat.com");
-  assert.ok(websiteAfterSignature > 0);
-  assert.ok(
-    websiteAfterSignature < afterSignature.indexOf("Sales Representative<br"),
-  );
+  const afterSignature = visibleHtml(rendered.html.slice(signatureIdx));
+  const wordmarkAt = afterSignature.indexOf("data-houzzat-email-footer-wordmark");
+  const officeAt = afterSignature.indexOf("Office No:");
+  const titleAt = afterSignature.indexOf("Sales Representative");
+  assert.ok(wordmarkAt > 0);
+  assert.ok(officeAt > wordmarkAt);
+  assert.ok(titleAt > officeAt);
+  assert.doesNotMatch(afterSignature, /houzzat-house-mark/);
   assert.ok(brand.signaturePhotoUrl);
   assert.match(
     rendered.html,

@@ -34,7 +34,16 @@ import type {
 } from "@prisma/client";
 import { SITE_URL } from "@/lib/constants";
 import { enabledCustomFromHeader } from "@/lib/email/custom-sending-policy";
+import {
+  brandedFooterPlainText,
+  extractRenderedOfficeContact,
+  footerContactColor,
+} from "@/lib/email/footer-presentation";
 import { escapeAttr, escapeHtml } from "@/lib/email/layout";
+import {
+  buildTelHref,
+  formatAgentCellDisplay,
+} from "@/lib/email/phone-display";
 import { isWorkspaceIdAllowlisted } from "@/lib/email/workspace-id-allowlist";
 import { prisma } from "@/lib/prisma";
 import { verifiedActiveMembership } from "@/lib/tenancy/agent-photo";
@@ -42,7 +51,6 @@ import {
   resolveVerifiedAgentEmailSignaturePhoto,
   type AgentEmailHeadshotAssociationView,
 } from "@/lib/tenancy/branding-assets/email-headshot-resolve";
-import { validateOptionalBrandColor } from "@/lib/tenancy/brand-colors";
 import { resolveCanonicalPublicOrigin } from "@/lib/tenancy/canonical-public-origin";
 import { buildNeutralTenantBrand } from "@/lib/tenancy/neutral-tenant-brand";
 import { workspaceBrandingRowToBrand } from "@/lib/tenancy/resolve-workspace-brand";
@@ -50,11 +58,11 @@ import { workspaceBrandingRowToBrand } from "@/lib/tenancy/resolve-workspace-bra
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SIGNATURE_MARKER = 'data-houzzat-agent-signature="1"';
 const SIGNATURE_PHOTO_PX = 80;
-const SAFE_SIGNATURE_ACCENT = "#0F6B4C";
 
-/** Contact values printed in one signature. Title is intentionally absent. */
+/** Contact values printed in one signature, including the one professional title. */
 export type SignatureContactShown = {
   name: string | null;
+  title: string | null;
   phone: string | null;
   email: string | null;
   brokerage: string | null;
@@ -92,6 +100,10 @@ export type TenantEmailBrand = {
    * Used only to skip those same lines in the rendered legal footer.
    */
   signatureContact: SignatureContactShown;
+  /** Saved brokerage office phone. Rendered separately from the agent cell. */
+  brokeragePhone: string | null;
+  /** Saved brokerage address. Rendered separately from the legal footer. */
+  brokerageAddress: string | null;
   /**
    * Resolved circular headshot / canonical photo URL for the layout footer.
    * Null when no verified photo is available (company signature / missing image).
@@ -129,6 +141,12 @@ export type EmailBrandChrome = {
   agentFromLabel?: string | null;
   /** HIGH OCTANE royal shell. Omit for every other tenant. */
   presentation?: "high-octane" | null;
+  /** Formatted office telephone. Omitted when the workspace has none. */
+  footerOfficePhone?: string | null;
+  /** Street line of the office address. */
+  footerOfficeStreet?: string | null;
+  /** City, province, and postal code, aligned under the street. */
+  footerOfficeLocality?: string | null;
 };
 
 export type TenantEmailBrandResolveInput = {
@@ -144,6 +162,8 @@ export type TenantEmailProfessionalIdentity = {
   agentRegisteredName?: string | null;
   agentDesignation?: string | null;
   agentCellPhone?: string | null;
+  brokeragePhone?: string | null;
+  brokerageAddress?: string | null;
 };
 
 export type TenantEmailBrandDeps = {
@@ -251,22 +271,7 @@ function pickReplyTo(options: {
   return null;
 }
 
-function resolveSignatureAccent(primaryColor: string): string {
-  const validated = validateOptionalBrandColor(primaryColor);
-  if (validated.ok && validated.value) return validated.value;
-  return SAFE_SIGNATURE_ACCENT;
-}
-
-/** Build a safe tel: href; returns null when the phone is not dialable. */
-export function buildTelHref(phone: string | null | undefined): string | null {
-  const raw = phone?.trim();
-  if (!raw) return null;
-  const normalized = raw.replace(/[^\d+]/g, "");
-  const digits = normalized.replace(/\D/g, "");
-  if (digits.length < 7 || digits.length > 15) return null;
-  if (normalized.includes("+") && !normalized.startsWith("+")) return null;
-  return `tel:${normalized.startsWith("+") ? `+${digits}` : digits}`;
-}
+export { buildTelHref } from "@/lib/email/phone-display";
 
 type AgentUserRowForEmail = {
   id: string;
@@ -382,13 +387,9 @@ export function buildAgentEmailSignature(input: {
   photoUrl: string | null;
   shown: SignatureContactShown;
 } {
-  const accent = resolveSignatureAccent(input.primaryColor);
   const brokerage = input.brokerageRegisteredName?.trim() || null;
   const dark = input.surface === "dark";
-  const nameColor = dark ? "#F4EFE6" : accent;
-  const detailColor = dark ? "#F4EFE6" : "#334155";
-  const linkColor = dark ? "#C8A66A" : accent;
-  const brokerageColor = dark ? "#E7D7B8" : "#475569";
+  const ink = footerContactColor(input.primaryColor, dark ? "dark" : "light");
 
   if (input.agent) {
     const membership = verifiedActiveMembership(
@@ -412,8 +413,9 @@ export function buildAgentEmailSignature(input: {
 
     const name = input.agent.name.trim() || "Your agent";
     const designation = input.agent.designation?.trim() || null;
-    const phoneDisplay = input.agent.phone?.trim() || null;
-    const tel = buildTelHref(phoneDisplay);
+    const phoneRaw = input.agent.phone?.trim() || null;
+    const phoneDisplay = formatAgentCellDisplay(phoneRaw);
+    const tel = buildTelHref(phoneRaw);
     const email = isValidReplyToEmail(input.agent.email) ? input.agent.email!.trim() : null;
 
     const textLines = [name, designation, phoneDisplay, email, brokerage].filter(
@@ -434,28 +436,22 @@ export function buildAgentEmailSignature(input: {
       : "";
 
     const designationHtml = designation
-      ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:${detailColor}">${escapeHtml(designation)}</div>`
+      ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:${ink};text-decoration:none;">${footerInkText(designation, ink)}</div>`
       : "";
 
-    const phoneHtml = phoneDisplay
-      ? tel
-        ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(tel)}" style="color:${escapeAttr(linkColor)};text-decoration:none;font-weight:600">${escapeHtml(phoneDisplay)}</a></div>`
-        : `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${detailColor}">${escapeHtml(phoneDisplay)}</div>`
-      : "";
-
+    const phoneHtml = phoneDisplay ? footerContactLine(phoneDisplay, ink, tel) : "";
     const emailHtml = email
-      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(`mailto:${email}`)}" style="color:${escapeAttr(linkColor)};text-decoration:none">${escapeHtml(email)}</a></div>`
+      ? footerContactLine(email, ink, `mailto:${email}`)
       : "";
-
     const brokerageHtml = brokerage
-      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${brokerageColor}">${escapeHtml(brokerage)}</div>`
+      ? footerContactLine(brokerage, ink, null)
       : "";
 
     const html = `<table ${SIGNATURE_MARKER} role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt">
       <tr>
         ${photoCell}
         <td valign="top" style="padding:0;vertical-align:top;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
-          <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${escapeAttr(nameColor)}">${escapeHtml(name)}</div>
+          <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${ink};text-decoration:none;">${footerInkText(name, ink)}</div>
           ${designationHtml}
           ${phoneHtml}
           ${emailHtml}
@@ -470,6 +466,7 @@ export function buildAgentEmailSignature(input: {
       photoUrl: photo?.url ?? null,
       shown: {
         name,
+        title: designation,
         phone: phoneDisplay,
         email,
         brokerage,
@@ -483,8 +480,9 @@ export function buildAgentEmailSignature(input: {
     input.displayName.trim() ||
     "Your team";
   const fallbackTitle = input.fallbackTitle?.trim() || null;
-  const phoneDisplay = input.contactPhone?.trim() || null;
-  const tel = buildTelHref(phoneDisplay);
+  const phoneRaw = input.contactPhone?.trim() || null;
+  const phoneDisplay = formatAgentCellDisplay(phoneRaw);
+  const tel = buildTelHref(phoneRaw);
   const showBrokerage =
     brokerage &&
     brokerage.toLowerCase() !== companyName.toLowerCase()
@@ -495,20 +493,16 @@ export function buildAgentEmailSignature(input: {
     (line): line is string => Boolean(line),
   );
 
-  const phoneHtml = phoneDisplay
-    ? tel
-      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(tel)}" style="color:${escapeAttr(linkColor)};text-decoration:none;font-weight:600">${escapeHtml(phoneDisplay)}</a></div>`
-      : `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${detailColor}">${escapeHtml(phoneDisplay)}</div>`
-    : "";
+  const phoneHtml = phoneDisplay ? footerContactLine(phoneDisplay, ink, tel) : "";
   const brokerageHtml = showBrokerage
-    ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${brokerageColor}">${escapeHtml(showBrokerage)}</div>`
+    ? footerContactLine(showBrokerage, ink, null)
     : "";
 
   const html = `<table ${SIGNATURE_MARKER} role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt">
     <tr>
       <td valign="top" style="padding:0;vertical-align:top;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
-        <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${escapeAttr(nameColor)}">${escapeHtml(companyName)}</div>
-        ${fallbackTitle ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:${detailColor}">${escapeHtml(fallbackTitle)}</div>` : ""}
+        <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${ink};text-decoration:none;">${footerInkText(companyName, ink)}</div>
+        ${fallbackTitle ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:${ink};text-decoration:none;">${footerInkText(fallbackTitle, ink)}</div>` : ""}
         ${phoneHtml}
         ${brokerageHtml}
       </td>
@@ -521,6 +515,7 @@ export function buildAgentEmailSignature(input: {
     photoUrl: null,
     shown: {
       name: companyName,
+      title: fallbackTitle,
       phone: phoneDisplay,
       email: null,
       brokerage: showBrokerage,
@@ -528,8 +523,26 @@ export function buildAgentEmailSignature(input: {
   };
 }
 
+function footerInkText(value: string, color: string): string {
+  const ink = escapeAttr(color);
+  return `<font color="${ink}" style="color:${ink};text-decoration:none;">${escapeHtml(value)}</font>`;
+}
+
+function footerContactLine(
+  value: string,
+  color: string,
+  href: string | null,
+): string {
+  const ink = escapeAttr(color);
+  const text = footerInkText(value, color);
+  if (!href) {
+    return `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${ink};text-decoration:none;">${text}</div>`;
+  }
+  return `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;"><a href="${escapeAttr(href)}" style="color:${ink};text-decoration:none;">${text}</a></div>`;
+}
+
 const SIGNATURE_CONTACT_LABEL =
-  /^(?:direct|cell|mobile|phone|tel|telephone|email|e-mail|brokerage|agent|name|contact|call|text|office|fax)\s*[:.\-–—]?\s+/i;
+  /^(?:direct|cell|mobile|phone|tel|telephone|email|e-mail|brokerage|agent|name|contact|call|text|office|fax|title|designation)\s*[:.\-–—]?\s+/i;
 
 function collapseContactLine(value: string): string {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
@@ -586,7 +599,7 @@ function sameDisplayedPhoneLine(line: string, phone: string | null): boolean {
 
 /**
  * Render-only. Drops a legal-footer line when the whole line is the name,
- * phone, email, or brokerage already printed in the signature.
+ * title, phone, email, or brokerage already printed in the signature.
  * Longer notices that merely mention those words stay intact.
  * Returns "" when every line was a duplicate so the renderer can omit the block.
  * Returns null when there was no footer text to begin with.
@@ -600,6 +613,7 @@ export function omitDisplayedSignatureContactFromLegalFooter(
   const kept = normalized.split("\n").filter(
     (line) =>
       !sameExactContactLine(line, shown.name, 2) &&
+      !sameExactContactLine(line, shown.title, 2) &&
       !sameExactContactLine(line, shown.email, 3) &&
       !sameExactContactLine(line, shown.brokerage, 3) &&
       !sameDisplayedPhoneLine(line, shown.phone),
@@ -619,17 +633,44 @@ export function toEmailBrandChrome(brand: TenantEmailBrand): EmailBrandChrome {
     brand.footerNote,
     brand.signatureContact,
   );
+  const office = extractRenderedOfficeContact({
+    footerText: renderedFooter,
+    brokeragePhone: brand.brokeragePhone,
+    brokerageAddress: brand.brokerageAddress,
+    agentPhone: brand.signatureContact.phone,
+  });
   return {
     brandLabel: brand.displayName,
     brandLogoUrl: brand.logoUrl,
     brandPrimaryColor: brand.primaryColor,
     brandWebsiteUrl: brand.websiteUrl,
-    footerNote: renderedFooter ?? brand.footerNote,
+    footerNote:
+      office.remainder === null
+        ? (renderedFooter ?? brand.footerNote)
+        : office.remainder,
+    footerOfficePhone: office.phone,
+    footerOfficeStreet: office.street,
+    footerOfficeLocality: office.locality,
     footerSignatureHtml: brand.signatureHtml,
     agentSignatureText: brand.signatureText,
     agentFromLabel: agentName || brand.displayName,
     presentation: brand.presentation ?? null,
   };
+}
+
+/** Plain-text footer: formatted office lines, then any remaining legal notice. */
+export function appendBrandedEmailFooterText(
+  bodyText: string,
+  chrome?: Parameters<typeof brandedFooterPlainText>[0],
+): string {
+  const footer = brandedFooterPlainText(chrome);
+  if (!footer) return bodyText;
+  const base = bodyText.replace(/\s+$/u, "");
+  if (!base) return footer;
+  if (base === footer || base.endsWith(`\n\n${footer}`) || base.endsWith(`\n${footer}`)) {
+    return base;
+  }
+  return `${base}\n\n${footer}`;
 }
 
 /**
@@ -716,6 +757,8 @@ export function createDefaultTenantEmailBrandDeps(): TenantEmailBrandDeps {
           agentRegisteredName: true,
           agentDesignation: true,
           agentCellPhone: true,
+          brokeragePhone: true,
+          brokerageAddress: true,
         },
       });
       if (!row) return null;
@@ -838,6 +881,8 @@ export function assembleTenantEmailBrand(input: {
   agent: TenantEmailAgentIdentity | null;
   websiteUrl: string;
   brokerageRegisteredName?: string | null;
+  brokeragePhone?: string | null;
+  brokerageAddress?: string | null;
   fallbackTitle?: string | null;
   fallbackName?: string | null;
   fallbackPhone?: string | null;
@@ -900,6 +945,8 @@ export function assembleTenantEmailBrand(input: {
     signatureText: signature.text,
     signatureContact: signature.shown,
     signaturePhotoUrl: signature.photoUrl,
+    brokeragePhone: input.brokeragePhone?.trim() || null,
+    brokerageAddress: input.brokerageAddress?.trim() || null,
     footerNote,
     poweredByHouzzatPro: mapped.poweredByHouzzatPro,
     presentation:
@@ -970,6 +1017,8 @@ export async function resolveWorkspaceEmailBrand(
     agent,
     websiteUrl,
     brokerageRegisteredName: professional?.brokerageRegisteredName ?? null,
+    brokeragePhone: professional?.brokeragePhone ?? null,
+    brokerageAddress: professional?.brokerageAddress ?? null,
     fallbackTitle: professional?.agentDesignation ?? null,
     fallbackName: professional?.agentRegisteredName ?? null,
     fallbackPhone: professional?.agentCellPhone ?? null,
@@ -1057,6 +1106,8 @@ export async function resolveLeadCustomerEmailChrome(
     agent,
     websiteUrl,
     brokerageRegisteredName: professional?.brokerageRegisteredName ?? null,
+    brokeragePhone: professional?.brokeragePhone ?? null,
+    brokerageAddress: professional?.brokerageAddress ?? null,
     fallbackTitle: professional?.agentDesignation ?? null,
     fallbackName: professional?.agentRegisteredName ?? null,
     fallbackPhone: professional?.agentCellPhone ?? null,

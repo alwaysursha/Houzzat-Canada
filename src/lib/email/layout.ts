@@ -1,6 +1,12 @@
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { HIGH_OCTANE_LOGO_URL } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import {
+  footerContactColor,
+  resistAddressAutodetect,
+  resolveEmailFooterWordmark,
+} from "@/lib/email/footer-presentation";
+import { buildTelHref } from "@/lib/email/phone-display";
+import {
   formatHiddenEmailPreheaderHtml,
   resolveEmailPreheader,
 } from "@/lib/email/preheader";
@@ -65,8 +71,14 @@ export function emailLayout(input: {
   brandLogoUrl?: string | null;
   /** Tenant primary accent for hero text (optional). */
   brandPrimaryColor?: string | null;
-  /** Tenant public website origin (footer link). Defaults to SITE_URL. */
+  /** Tenant public website origin (footer wordmark link). Defaults to SITE_URL. */
   brandWebsiteUrl?: string | null;
+  /** Formatted office telephone, already display-formatted. */
+  footerOfficePhone?: string | null;
+  /** Street line of the office address. */
+  footerOfficeStreet?: string | null;
+  /** City, province, and postal code. */
+  footerOfficeLocality?: string | null;
   /**
    * HIGH OCTANE only. Absent or any other value keeps the shared mint layout
    * used by every other tenant.
@@ -79,7 +91,6 @@ export function emailLayout(input: {
   const brandLabel = input.brandLabel?.trim() || SITE_NAME;
   const brandColor = input.brandPrimaryColor?.trim() || "#047857";
   const websiteUrl = input.brandWebsiteUrl?.trim() || SITE_URL;
-  const websiteHost = websiteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const heroLogoUrl = resolveEmailHeroLogoUrl(input.brandLogoUrl);
   // Compact mark above the textmark — left-aligned with the headline block.
   const logo = heroLogoUrl
@@ -116,14 +127,26 @@ export function emailLayout(input: {
   const subtitle = input.subtitle?.trim()
     ? `<p style="margin:8px 0 0;font-size:15px;line-height:1.5;color:#115e59">${escapeHtml(input.subtitle.trim())}</p>`
     : "";
+  const footerInk = footerContactColor(brandColor, "light");
   const footerHtml = resolveRenderedFooterLegalHtml(input.footerNote);
   const footerBlock = formatEmailFooterSignatureHtml({
     footerNoteHtml: footerHtml,
     signatureHtml: input.footerSignatureHtml,
     photoUrl: input.footerAgentPhotoUrl,
     photoAlt: input.footerAgentPhotoAlt,
-    websiteUrl,
-    websiteHost,
+    wordmarkHtml: formatEmailFooterWordmarkHtml({
+      displayName: brandLabel,
+      logoUrl: input.brandLogoUrl,
+      websiteUrl,
+      presentation: null,
+      textColor: "#14201C",
+    }),
+    officeHtml: formatEmailFooterOfficeHtml({
+      phone: input.footerOfficePhone,
+      street: input.footerOfficeStreet,
+      locality: input.footerOfficeLocality,
+      color: footerInk,
+    }),
     unsubHtml: unsub,
   });
 
@@ -132,6 +155,7 @@ export function emailLayout(input: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="format-detection" content="telephone=no,address=no,email=no,date=no" />
   <title>${escapeHtml(input.title)}</title>
   <!--[if mso]><style>table,td{font-family:Arial,sans-serif!important}</style><![endif]-->
 </head>
@@ -171,13 +195,79 @@ export function emailLayout(input: {
  * One footer: the agent or tenant signature, a divider, the tenant website,
  * then the legal disclosure and preference links.
  */
+function formatEmailFooterWordmarkHtml(input: {
+  displayName: string;
+  logoUrl?: string | null;
+  websiteUrl: string;
+  presentation?: "high-octane" | null;
+  textColor: string;
+}): string {
+  const wordmark = resolveEmailFooterWordmark({
+    displayName: input.displayName,
+    logoUrl: input.logoUrl,
+    websiteUrl: input.websiteUrl,
+    presentation: input.presentation,
+  });
+  switch (wordmark.kind) {
+    case "image":
+      return `<p style="margin:0;"><a href="${escapeAttr(input.websiteUrl)}" style="text-decoration:none;border:0;"><img data-houzzat-email-footer-wordmark="1" src="${escapeAttr(wordmark.src)}" alt="${escapeAttr(wordmark.alt)}" width="220" style="display:block;width:220px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;" /></a></p>`;
+    case "text": {
+      const color = escapeAttr(input.textColor);
+      return `<p style="margin:0;font-family:Fraunces,Georgia,'Times New Roman',serif;font-size:22px;line-height:1.15;font-weight:500;letter-spacing:-0.025em;"><a data-houzzat-email-footer-wordmark="1" href="${escapeAttr(input.websiteUrl)}" style="color:${color};text-decoration:none;"><font color="${color}" style="color:${color};text-decoration:none;">${escapeHtml(wordmark.label)}</font></a></p>`;
+    }
+    default: {
+      const unreachable: never = wordmark;
+      return unreachable;
+    }
+  }
+}
+
+function formatEmailFooterOfficeHtml(input: {
+  phone?: string | null;
+  street?: string | null;
+  locality?: string | null;
+  color: string;
+}): string {
+  const color = escapeAttr(input.color);
+  const labelStyle = `padding:0 10px 4px 0;font-size:13px;line-height:1.45;color:${color};font-weight:700;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;white-space:nowrap;vertical-align:top;text-decoration:none;`;
+  const valueStyle = `padding:0 0 4px 0;font-size:13px;line-height:1.45;color:${color};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;vertical-align:top;text-decoration:none;`;
+  const rows: string[] = [];
+  const phone = input.phone?.trim() || "";
+  const street = input.street?.trim() || "";
+  const locality = input.locality?.trim() || "";
+  if (phone) {
+    const tel = buildTelHref(phone);
+    const text = `<font color="${color}" style="color:${color};text-decoration:none;">${escapeHtml(phone)}</font>`;
+    const value = tel
+      ? `<a href="${escapeAttr(tel)}" style="color:${color};text-decoration:none;">${text}</a>`
+      : text;
+    rows.push(
+      `<tr><td style="${labelStyle}">Office No:</td><td style="${valueStyle}">${value}</td></tr>`,
+    );
+  }
+  if (street || locality) {
+    const parts = [street, locality].filter((part) => part.length > 0);
+    const value = parts
+      .map(
+        (part) =>
+          `<font color="${color}" style="color:${color};text-decoration:none;">${escapeHtml(resistAddressAutodetect(part))}</font>`,
+      )
+      .join("<br />\n");
+    rows.push(
+      `<tr><td style="${labelStyle}">Address:</td><td style="${valueStyle}">${value}</td></tr>`,
+    );
+  }
+  if (rows.length === 0) return "";
+  return `<table data-houzzat-email-office-contact="1" role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 0;border-collapse:collapse;">${rows.join("")}</table>`;
+}
+
 function formatEmailFooterSignatureHtml(input: {
   footerNoteHtml: string;
   signatureHtml?: string | null;
   photoUrl?: string | null;
   photoAlt?: string | null;
-  websiteUrl: string;
-  websiteHost: string;
+  wordmarkHtml: string;
+  officeHtml: string;
   unsubHtml: string;
 }): string {
   const signature = input.signatureHtml?.trim() || "";
@@ -189,9 +279,8 @@ function formatEmailFooterSignatureHtml(input: {
   const legalColumn = `
     ${signature}
     ${divider}
-    <p style="margin:0;font-size:13px;line-height:1.5">
-      <a href="${escapeAttr(input.websiteUrl)}" style="color:#064e3b;text-decoration:none;font-weight:600">${escapeHtml(input.websiteHost)}</a>
-    </p>
+    ${input.wordmarkHtml}
+    ${input.officeHtml}
     ${
       input.footerNoteHtml.trim()
         ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.5;color:#115e59">
@@ -318,10 +407,12 @@ function renderHighOctaneEmailDocument(input: {
   brandLogoUrl?: string | null;
   brandPrimaryColor?: string | null;
   brandWebsiteUrl?: string | null;
+  footerOfficePhone?: string | null;
+  footerOfficeStreet?: string | null;
+  footerOfficeLocality?: string | null;
 }): string {
   const brandLabel = input.brandLabel?.trim() || "HIGH OCTANE";
   const websiteUrl = input.brandWebsiteUrl?.trim() || SITE_URL;
-  const websiteHost = websiteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const suppliedLogo = input.brandLogoUrl?.trim() || HIGH_OCTANE_LOGO_URL;
   const logoUrl = /^https?:\/\//i.test(suppliedLogo)
     ? suppliedLogo
@@ -373,6 +464,7 @@ function renderHighOctaneEmailDocument(input: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="format-detection" content="telephone=no,address=no,email=no,date=no" />
   <title>${escapeHtml(input.title)}</title>
   <!--[if mso]><style>table,td{font-family:Arial,sans-serif!important}</style><![endif]-->
 </head>
@@ -403,7 +495,19 @@ function renderHighOctaneEmailDocument(input: {
                 <tr>
                   ${photo ? `<td valign="top" style="padding:0 14px 0 0">${photo}</td>` : ""}
                   <td valign="top" style="font-family:Arial,Helvetica,sans-serif">
-                    <p style="margin:0;font-size:13px;line-height:1.5"><a href="${escapeAttr(websiteUrl)}" style="color:${HIGH_OCTANE_GOLD};text-decoration:none">${escapeHtml(websiteHost)}</a></p>
+                    ${formatEmailFooterWordmarkHtml({
+                      displayName: brandLabel,
+                      logoUrl: input.brandLogoUrl,
+                      websiteUrl,
+                      presentation: "high-octane",
+                      textColor: HIGH_OCTANE_IVORY,
+                    })}
+                    ${formatEmailFooterOfficeHtml({
+                      phone: input.footerOfficePhone,
+                      street: input.footerOfficeStreet,
+                      locality: input.footerOfficeLocality,
+                      color: HIGH_OCTANE_IVORY,
+                    })}
                     ${noteHtml}
                     <p style="margin:10px 0 0;font-size:12px;line-height:1.5"><a href="https://houzzatpro.com" style="color:${HIGH_OCTANE_GOLD};text-decoration:underline">Powered by HouzzatPRO.com</a></p>
                     ${preferenceLinks ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.5">${preferenceLinks}</p>` : ""}

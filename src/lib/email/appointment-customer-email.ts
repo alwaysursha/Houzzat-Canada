@@ -4,7 +4,7 @@ import { sendNotification } from "@/lib/notifications";
 import {
   appendAgentSignatureHtml,
   appendAgentSignatureText,
-  appendEmailFooterText,
+  appendBrandedEmailFooterText,
   resolveWorkspaceEmailBrand,
   toEmailBrandChrome,
   type EmailBrandChrome,
@@ -150,6 +150,9 @@ function layoutFromChrome(input: {
     title: input.title,
     bodyHtml: input.bodyHtml,
     footerNote: input.chrome.footerNote,
+    footerOfficePhone: input.chrome.footerOfficePhone,
+    footerOfficeStreet: input.chrome.footerOfficeStreet,
+    footerOfficeLocality: input.chrome.footerOfficeLocality,
     footerSignatureHtml: input.chrome.footerSignatureHtml,
     brandLabel: input.chrome.brandLabel,
     brandLogoUrl: input.chrome.brandLogoUrl,
@@ -233,9 +236,9 @@ export function renderAppointmentCustomerEmail(input: {
     replyTo ? `Contact: ${replyTo}` : null,
   ].filter((line): line is string => line !== null);
 
-  const text = appendEmailFooterText(
+  const text = appendBrandedEmailFooterText(
     appendAgentSignatureText(textLines.join("\n"), input.chrome.agentSignatureText),
-    input.chrome.footerNote,
+    input.chrome,
   );
 
   return {
@@ -283,7 +286,7 @@ export function renderLeadRequestAcknowledgement(input: {
     `,
     input.chrome.agentSignatureHtml,
   );
-  const text = appendEmailFooterText(
+  const text = appendBrandedEmailFooterText(
     appendAgentSignatureText(
       [
         greet,
@@ -298,7 +301,7 @@ export function renderLeadRequestAcknowledgement(input: {
         .join("\n"),
       input.chrome.agentSignatureText,
     ),
-    input.chrome.footerNote,
+    input.chrome,
   );
   return {
     subject,
