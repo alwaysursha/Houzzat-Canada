@@ -116,7 +116,7 @@ export function emailLayout(input: {
   const subtitle = input.subtitle?.trim()
     ? `<p style="margin:8px 0 0;font-size:15px;line-height:1.5;color:#115e59">${escapeHtml(input.subtitle.trim())}</p>`
     : "";
-  const footerHtml = formatEmailFooterNoteHtml(input.footerNote);
+  const footerHtml = resolveRenderedFooterLegalHtml(input.footerNote);
   const footerBlock = formatEmailFooterSignatureHtml({
     footerNoteHtml: footerHtml,
     signatureHtml: input.footerSignatureHtml,
@@ -192,9 +192,13 @@ function formatEmailFooterSignatureHtml(input: {
     <p style="margin:0;font-size:13px;line-height:1.5">
       <a href="${escapeAttr(input.websiteUrl)}" style="color:#064e3b;text-decoration:none;font-weight:600">${escapeHtml(input.websiteHost)}</a>
     </p>
-    <p style="margin:10px 0 0;font-size:12px;line-height:1.5;color:#115e59">
+    ${
+      input.footerNoteHtml.trim()
+        ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.5;color:#115e59">
       ${input.footerNoteHtml}
-    </p>
+    </p>`
+        : ""
+    }
     ${input.unsubHtml}`;
 
   if (!photo) {
@@ -227,6 +231,19 @@ export function infoCard(innerHtml: string) {
 
 export const EMAIL_LAYOUT_DEFAULT_FOOTER_NOTE =
   "GTA Real Estate — Just a click away." as const;
+
+/**
+ * HTML for a footer note that was actually supplied.
+ * An empty string means the caller removed duplicate contact lines and wants
+ * no legal paragraph. Null still uses the historical default note.
+ */
+function resolveRenderedFooterLegalHtml(
+  footerNote: string | null | undefined,
+): string {
+  if (footerNote == null) return formatEmailFooterNoteHtml(null);
+  if (!footerNote.trim()) return "";
+  return formatEmailFooterNoteHtml(footerNote);
+}
 
 /**
  * Escape footer copy and preserve line breaks for HTML email clients.

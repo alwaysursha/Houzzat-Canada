@@ -52,6 +52,14 @@ const SIGNATURE_MARKER = 'data-houzzat-agent-signature="1"';
 const SIGNATURE_PHOTO_PX = 80;
 const SAFE_SIGNATURE_ACCENT = "#0F6B4C";
 
+/** Contact values printed in one signature. Title is intentionally absent. */
+export type SignatureContactShown = {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  brokerage: string | null;
+};
+
 export type TenantEmailAgentIdentity = {
   userId: string;
   name: string;
@@ -79,6 +87,11 @@ export type TenantEmailBrand = {
   agent: TenantEmailAgentIdentity | null;
   signatureHtml: string;
   signatureText: string;
+  /**
+   * Name, phone, email, and brokerage actually printed in the signature.
+   * Used only to skip those same lines in the rendered legal footer.
+   */
+  signatureContact: SignatureContactShown;
   /**
    * Resolved circular headshot / canonical photo URL for the layout footer.
    * Null when no verified photo is available (company signature / missing image).
@@ -363,7 +376,12 @@ export function buildAgentEmailSignature(input: {
   surface?: "light" | "dark";
   /** Optional persisted email-headshot association for this agent (read-only). */
   emailHeadshotAssociation?: AgentEmailHeadshotAssociationView | null;
-}): { html: string; text: string; photoUrl: string | null } {
+}): {
+  html: string;
+  text: string;
+  photoUrl: string | null;
+  shown: SignatureContactShown;
+} {
   const accent = resolveSignatureAccent(input.primaryColor);
   const brokerage = input.brokerageRegisteredName?.trim() || null;
   const dark = input.surface === "dark";
@@ -450,6 +468,12 @@ export function buildAgentEmailSignature(input: {
       html,
       text: textLines.join("\n"),
       photoUrl: photo?.url ?? null,
+      shown: {
+        name,
+        phone: phoneDisplay,
+        email,
+        brokerage,
+      },
     };
   }
 
@@ -491,22 +515,116 @@ export function buildAgentEmailSignature(input: {
     </tr>
   </table>`;
 
-  return { html, text: textLines.join("\n"), photoUrl: null };
+  return {
+    html,
+    text: textLines.join("\n"),
+    photoUrl: null,
+    shown: {
+      name: companyName,
+      phone: phoneDisplay,
+      email: null,
+      brokerage: showBrokerage,
+    },
+  };
+}
+
+const SIGNATURE_CONTACT_LABEL =
+  /^(?:direct|cell|mobile|phone|tel|telephone|email|e-mail|brokerage|agent|name|contact|call|text|office|fax)\s*[:.\-–—]?\s+/i;
+
+function collapseContactLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function lineWithoutContactLabel(line: string): string {
+  return line.replace(SIGNATURE_CONTACT_LABEL, "").trim();
+}
+
+function sameExactContactLine(
+  line: string,
+  value: string | null,
+  minimumLength: number,
+): boolean {
+  const target = value?.trim() ?? "";
+  if (target.length < minimumLength) return false;
+  const normalizedTarget = collapseContactLine(target).replace(/[.,]+$/g, "");
+  const candidates = [line, lineWithoutContactLabel(line)].map((candidate) =>
+    collapseContactLine(candidate).replace(/[.,]+$/g, ""),
+  );
+  return candidates.some((candidate) => candidate === normalizedTarget);
+}
+
+function sameDisplayedPhoneLine(line: string, phone: string | null): boolean {
+  const shown = (phone ?? "").replace(/\D/g, "");
+  if (shown.length < 10) return false;
+  const shownKey = shown.slice(-10);
+  const runs = line.match(/\d[\d\s().+-]{6,}\d/g) ?? [];
+  if (runs.length !== 1) return false;
+  const lineDigits = runs[0].replace(/\D/g, "");
+  if (lineDigits.length < 10 || lineDigits.slice(-10) !== shownKey) return false;
+  const words = line
+    .replace(runs[0], " ")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+  if (!words) return true;
+  const allowed = new Set([
+    "direct",
+    "cell",
+    "mobile",
+    "phone",
+    "tel",
+    "telephone",
+    "email",
+    "contact",
+    "call",
+    "text",
+    "office",
+    "fax",
+  ]);
+  return words.split(" ").every((word) => allowed.has(word));
+}
+
+/**
+ * Render-only. Drops a legal-footer line when the whole line is the name,
+ * phone, email, or brokerage already printed in the signature.
+ * Longer notices that merely mention those words stay intact.
+ * Returns "" when every line was a duplicate so the renderer can omit the block.
+ * Returns null when there was no footer text to begin with.
+ */
+export function omitDisplayedSignatureContactFromLegalFooter(
+  footerText: string | null | undefined,
+  shown: SignatureContactShown,
+): string | null {
+  const normalized = normalizeTenantEmailFooterLegalText(footerText);
+  if (!normalized) return null;
+  const kept = normalized.split("\n").filter(
+    (line) =>
+      !sameExactContactLine(line, shown.name, 2) &&
+      !sameExactContactLine(line, shown.email, 3) &&
+      !sameExactContactLine(line, shown.brokerage, 3) &&
+      !sameDisplayedPhoneLine(line, shown.phone),
+  );
+  return kept.join("\n");
 }
 
 /**
  * Map assembled brand → renderer chrome.
  * The signature is rendered once, inside the layout footer. The body does not
- * receive a second copy.
+ * receive a second copy. Stored footer text is not rewritten; only the
+ * rendered note omits contact lines the signature already shows.
  */
 export function toEmailBrandChrome(brand: TenantEmailBrand): EmailBrandChrome {
   const agentName = brand.agent?.name?.trim();
+  const renderedFooter = omitDisplayedSignatureContactFromLegalFooter(
+    brand.footerNote,
+    brand.signatureContact,
+  );
   return {
     brandLabel: brand.displayName,
     brandLogoUrl: brand.logoUrl,
     brandPrimaryColor: brand.primaryColor,
     brandWebsiteUrl: brand.websiteUrl,
-    footerNote: brand.footerNote,
+    footerNote: renderedFooter ?? brand.footerNote,
     footerSignatureHtml: brand.signatureHtml,
     agentSignatureText: brand.signatureText,
     agentFromLabel: agentName || brand.displayName,
@@ -780,6 +898,7 @@ export function assembleTenantEmailBrand(input: {
     agent: input.agent,
     signatureHtml: signature.html,
     signatureText: signature.text,
+    signatureContact: signature.shown,
     signaturePhotoUrl: signature.photoUrl,
     footerNote,
     poweredByHouzzatPro: mapped.poweredByHouzzatPro,
