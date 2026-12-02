@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ListingStatus, ListingTransactionType } from "@prisma/client";
+import type { ListingStatus } from "@prisma/client";
 import {
   assertListingMirrorsCompatible,
   PROPTX_LISTING_PROVIDER_KEY,
@@ -16,16 +16,20 @@ import {
 import {
   buildDiscoveryPath,
   classifyVowProperty,
+  commitReconciledListingStatus,
   emptyOnMarketReconcileStats,
   listingEligibleForReconcile,
   ON_MARKET_DISCOVER_CURSOR,
   ON_MARKET_ROTATE_CURSOR,
   ON_MARKET_TYPESENSE_RETRY_CURSOR,
+  reconcileStatusHistoryEvents,
   rotationDailyBudget,
   runOnMarketReconciliation,
   type PropertyFetchResult,
   type ReconcileDeps,
   type ReconcileListing,
+  type ReconcileWriteClient,
+  type ReconcileWriteDb,
   type StatusUpdate,
 } from "@/lib/proptx/mls-on-market-reconcile";
 import type { PropTxProperty } from "@/lib/proptx/map-listing";
@@ -87,6 +91,7 @@ function harness(options: {
   count?: number;
   pushOk?: boolean | ((id: string) => boolean);
   allowlist?: string[];
+  applyStatus?: ReconcileDeps["applyStatus"];
 }): Harness {
   const cursors = new Map<string, string>();
   const applied: StatusUpdate[] = [];
@@ -141,7 +146,9 @@ function harness(options: {
         }
       );
     },
-    async applyStatus(row, update) {
+    async applyStatus(row, update, propertyRow) {
+      if (options.applyStatus) return options.applyStatus(row, update, propertyRow);
+      void propertyRow;
       try {
         assertListingMirrorsCompatible(
           provenance,
@@ -646,6 +653,331 @@ async function main() {
   }
 
   {
+    const dated = (
+      patch: PropTxProperty,
+    ): PropTxProperty =>
+      property("H", {
+        ListPrice: 800000,
+        ListingContractDate: "2026-08-01T00:00:00.000Z",
+        ModificationTimestamp: "2026-09-01T00:00:00.000Z",
+        ...patch,
+      });
+    const cases: Array<{
+      label: string;
+      patch: PropTxProperty;
+      status: StatusUpdate["status"];
+      event: string;
+      visibility: "public" | "restricted";
+    }> = [
+      {
+        label: "sold",
+        patch: { StandardStatus: "Closed", TransactionType: "For Sale", ClosePrice: 900000 },
+        status: "SOLD",
+        event: "Sold",
+        visibility: "restricted",
+      },
+      {
+        label: "leased",
+        patch: { MlsStatus: "Leased", TransactionType: "For Lease", ClosePrice: 3200 },
+        status: "LEASED",
+        event: "Leased",
+        visibility: "restricted",
+      },
+      {
+        label: "expired",
+        patch: { StandardStatus: "Expired" },
+        status: "EXPIRED",
+        event: "Expired",
+        visibility: "public",
+      },
+      {
+        label: "terminated",
+        patch: { MlsStatus: "Terminated" },
+        status: "TERMINATED",
+        event: "Terminated",
+        visibility: "public",
+      },
+      {
+        label: "suspended",
+        patch: { StandardStatus: "Suspended" },
+        status: "SUSPENDED",
+        event: "Suspended",
+        visibility: "public",
+      },
+      {
+        label: "sold conditional",
+        patch: { StandardStatus: "Active Under Contract", TransactionType: "For Sale" },
+        status: "SOLD_CONDITIONAL",
+        event: "Sold Conditional",
+        visibility: "public",
+      },
+      {
+        label: "leased conditional",
+        patch: { MlsStatus: "Leased Conditional", TransactionType: "For Lease" },
+        status: "SOLD_CONDITIONAL",
+        event: "Leased Conditional",
+        visibility: "public",
+      },
+    ];
+    for (const item of cases) {
+      const row = dated(item.patch);
+      const events = reconcileStatusHistoryEvents(item.status, row);
+      assert.equal(events.length, 1, item.label);
+      assert.equal(events[0]?.event, item.event);
+      assert.equal(events[0]?.visibility, item.visibility);
+      assert.equal(events[0]?.note, `synthetic:${item.event}`);
+      const db = memoryReconcileDb();
+      const listingRow = listing("H", {
+        transactionType: item.status === "LEASED" ? "LEASE" : "SALE",
+      });
+      const first = await commitReconciledListingStatus(
+        listingRow,
+        {
+          status: item.status,
+          transactionType: listingRow.transactionType,
+          soldAt: item.status === "SOLD" || item.status === "LEASED" ? new Date("2026-09-01T00:00:00.000Z") : null,
+          soldPrice: typeof item.patch.ClosePrice === "number" ? item.patch.ClosePrice : null,
+          clearSold: item.status !== "SOLD" && item.status !== "LEASED",
+          updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+        },
+        row,
+        db,
+      );
+      assert.equal(first, "applied", item.label);
+      assert.equal(db.history.length, 1, item.label);
+      assert.equal(db.listings.get("H"), item.status);
+      const second = await commitReconciledListingStatus(
+        listingRow,
+        {
+          status: item.status,
+          transactionType: listingRow.transactionType,
+          soldAt: null,
+          soldPrice: null,
+          clearSold: item.status !== "SOLD" && item.status !== "LEASED",
+          updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+        },
+        row,
+        db,
+      );
+      assert.equal(second, "applied", item.label);
+      assert.equal(db.history.length, 1, `${item.label} duplicate`);
+    }
+
+    const preserved = memoryReconcileDb();
+    preserved.history.push({
+      id: "prior-sale",
+      listingId: "H",
+      event: "Sold",
+      price: 900000,
+      originalPrice: null,
+      contractDate: new Date("2026-08-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-09-01T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Sold",
+    });
+    preserved.history.push({
+      id: "prior-price",
+      listingId: "H",
+      event: "Price Change",
+      price: 850000,
+      originalPrice: 900000,
+      contractDate: new Date("2026-08-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-08-15T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Price Change",
+    });
+    const kept = await commitReconciledListingStatus(
+      listing("H"),
+      {
+        status: "SOLD",
+        transactionType: "SALE",
+        soldAt: new Date("2026-09-01T00:00:00.000Z"),
+        soldPrice: null,
+        clearSold: false,
+        updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+      },
+      dated({ StandardStatus: "Closed", TransactionType: "For Sale", ListPrice: 800000 }),
+      preserved,
+    );
+    assert.equal(kept, "applied");
+    assert.equal(preserved.history.length, 2);
+    const keptSold = preserved.history.find((row) => row.note === "synthetic:Sold");
+    assert.equal(keptSold?.price, 900000);
+    assert.equal(keptSold?.contractDate.toISOString(), "2026-08-01T00:00:00.000Z");
+    assert.equal(keptSold?.lastUpdatedAt?.toISOString(), "2026-09-01T00:00:00.000Z");
+    assert.equal(preserved.history.find((row) => row.note === "synthetic:Price Change")?.price, 850000);
+
+    const firmDates = memoryReconcileDb();
+    firmDates.history.push({
+      id: "prior-sale",
+      listingId: "H",
+      event: "Sold",
+      price: 900000,
+      originalPrice: null,
+      contractDate: new Date("2026-06-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-06-15T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Sold",
+    });
+    await commitReconciledListingStatus(
+      listing("H"),
+      {
+        status: "SOLD",
+        transactionType: "SALE",
+        soldAt: new Date("2026-09-01T00:00:00.000Z"),
+        soldPrice: null,
+        clearSold: false,
+        updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+      },
+      dated({ StandardStatus: "Closed", TransactionType: "For Sale", ListPrice: 800000 }),
+      firmDates,
+    );
+    const untouched = firmDates.history.find((row) => row.id === "prior-sale");
+    assert.equal(untouched?.price, 900000);
+    assert.equal(untouched?.contractDate.toISOString(), "2026-06-01T00:00:00.000Z");
+    assert.equal(untouched?.lastUpdatedAt?.toISOString(), "2026-06-15T00:00:00.000Z");
+
+    const replaced = memoryReconcileDb();
+    replaced.history.push({
+      id: "prior-sale",
+      listingId: "H",
+      event: "Sold",
+      price: 900000,
+      originalPrice: null,
+      contractDate: new Date("2026-08-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-09-01T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Sold",
+    });
+    await commitReconciledListingStatus(
+      listing("H"),
+      {
+        status: "SOLD",
+        transactionType: "SALE",
+        soldAt: new Date("2026-09-01T00:00:00.000Z"),
+        soldPrice: 910000,
+        clearSold: false,
+        updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+      },
+      dated({
+        StandardStatus: "Closed",
+        TransactionType: "For Sale",
+        ClosePrice: 910000,
+        CloseDate: "2026-07-20T00:00:00.000Z",
+      }),
+      replaced,
+    );
+    const replacedSold = replaced.history.find((row) => row.id === "prior-sale");
+    assert.equal(replacedSold?.price, 910000);
+    assert.equal(replacedSold?.lastUpdatedAt?.toISOString(), "2026-07-20T00:00:00.000Z");
+
+    const undated = await commitReconciledListingStatus(
+      listing("BARE"),
+      {
+        status: "SOLD",
+        transactionType: "SALE",
+        soldAt: null,
+        soldPrice: null,
+        clearSold: false,
+        updatedAtMls: null,
+      },
+      property("BARE", { StandardStatus: "Closed" }),
+      memoryReconcileDb(),
+    );
+    assert.equal(undated, "write_failed");
+
+    const failedUpdate = memoryReconcileDb({ fail: "listing" });
+    const updateResult = await commitReconciledListingStatus(
+      listing("H"),
+      {
+        status: "EXPIRED",
+        transactionType: "SALE",
+        soldAt: null,
+        soldPrice: null,
+        clearSold: true,
+        updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+      },
+      dated({ StandardStatus: "Expired" }),
+      failedUpdate,
+    );
+    assert.equal(updateResult, "write_failed");
+    assert.equal(failedUpdate.history.length, 0);
+    assert.equal(failedUpdate.listings.get("H"), undefined);
+
+    const failedHistory = memoryReconcileDb({ fail: "history" });
+    const historyResult = await commitReconciledListingStatus(
+      listing("H"),
+      {
+        status: "TERMINATED",
+        transactionType: "SALE",
+        soldAt: null,
+        soldPrice: null,
+        clearSold: true,
+        updatedAtMls: new Date("2026-09-01T00:00:00.000Z"),
+      },
+      dated({ MlsStatus: "Terminated" }),
+      failedHistory,
+    );
+    assert.equal(historyResult, "write_failed");
+    assert.equal(failedHistory.history.length, 0);
+    assert.equal(failedHistory.listings.get("H"), undefined);
+
+    const stopped = await rotateOne(listing("A"), { ok: false, kind: "not_found" });
+    assert.equal(stopped.applied.length, 0);
+    const throttled = await rotateOne(listing("A"), { ok: false, kind: "rate_limited" });
+    assert.equal(throttled.applied.length, 0);
+    assert.equal(throttled.stats.rateLimited, 1);
+    const timedOut = await rotateOne(listing("A"), { ok: false, kind: "timeout" });
+    assert.equal(timedOut.applied.length, 0);
+    assert.equal(timedOut.stats.transient, 1);
+    const unknown = await rotateOne(listing("A"), {
+      ok: true,
+      row: property("A", { StandardStatus: "Coming Soon" }),
+    });
+    assert.equal(unknown.applied.length, 0);
+    assert.equal(reconcileStatusHistoryEvents("ACTIVE", dated({ StandardStatus: "Active" })).length, 0);
+
+    const live = listing("A");
+    const blockedWrite = await rotateOne(live, {
+      ok: true,
+      row: property("A", {
+        StandardStatus: "Expired",
+        ListPrice: 800000,
+        ListingContractDate: "2026-08-01T00:00:00.000Z",
+        ModificationTimestamp: "2026-09-01T00:00:00.000Z",
+      }),
+    }, {
+      applyStatus: async () => "write_failed",
+    });
+    assert.equal(blockedWrite.stats.transient, 1);
+    assert.equal(blockedWrite.stats.expired, 0);
+    assert.equal(blockedWrite.pushed.length, 0);
+    assert.equal(blockedWrite.cursors.get(ON_MARKET_ROTATE_CURSOR), undefined);
+    assert.equal(live.status, "ACTIVE");
+
+    const repeat = listing("ONCE");
+    const repeatRow = property("ONCE", {
+      StandardStatus: "Expired",
+      ListPrice: 800000,
+      ListingContractDate: "2026-08-01T00:00:00.000Z",
+      ModificationTimestamp: "2026-09-01T00:00:00.000Z",
+    });
+    const firstPass = await rotateOne(repeat, {
+      ok: true,
+      row: repeatRow,
+    });
+    assert.equal(firstPass.applied.length, 1);
+    const secondPass = await rotateOne(repeat, {
+      ok: true,
+      row: repeatRow,
+    });
+    assert.equal(secondPass.applied.length, 0);
+    assert.equal(secondPass.fetched.includes("ONCE"), false);
+
+    console.log("[18] Authoritative transitions record one history row and roll back failed writes... PASS");
+  }
+
+  {
     const syncTs = read("src/lib/proptx/sync.ts");
     const reconcileTs = read("src/lib/proptx/mls-on-market-reconcile.ts");
     const fastStart = syncTs.indexOf("async function runMlsFastPropertyPasses");
@@ -666,6 +998,9 @@ async function main() {
     assert.ok(runFn.includes("await syncMediaBackfill"));
     assert.ok(!runFn.includes("fastUnchangedSkip"));
     assert.ok(reconcileTs.includes('orderBy: { listingKey: "asc" }'));
+    assert.ok(reconcileTs.includes("mapSyntheticHistoryFromProperty"));
+    assert.ok(reconcileTs.includes("commitReconciledListingStatus"));
+    assert.ok(!reconcileTs.includes("listingHistory.deleteMany"));
     assert.ok(!reconcileTs.includes("orderBy: { updatedAtMls"));
     assert.ok(!reconcileTs.includes("geocodeListing"));
     assert.ok(!reconcileTs.includes("fetchRawPropertyMedia"));
@@ -682,6 +1017,100 @@ async function main() {
   }
 
   console.log("\nMLS on-market reconcile selftest: PASS\n");
+}
+
+type MemoryHistory = {
+  id: string;
+  listingId: string;
+  event: string;
+  price: number | null;
+  originalPrice: number | null;
+  contractDate: Date;
+  lastUpdatedAt: Date | null;
+  visibility: string;
+  note: string | null;
+};
+
+function memoryReconcileDb(options?: {
+  fail?: "listing" | "history";
+}): ReconcileWriteDb & {
+  history: MemoryHistory[];
+  listings: Map<string, string>;
+} {
+  const history: MemoryHistory[] = [];
+  const listings = new Map<string, string>();
+  let seq = 0;
+  return {
+    history,
+    listings,
+    async $transaction(fn) {
+      const historySnap = history.map((row) => ({
+        ...row,
+        contractDate: new Date(row.contractDate),
+        lastUpdatedAt: row.lastUpdatedAt ? new Date(row.lastUpdatedAt) : null,
+      }));
+      const listingSnap = new Map(listings);
+      const tx: ReconcileWriteClient = {
+        listing: {
+          async update({ where, data }) {
+            if (options?.fail === "listing") throw new Error("listing write failed");
+            const status = data.status;
+            if (typeof status !== "string") throw new Error("status missing");
+            listings.set(where.id, status);
+          },
+        },
+        listingHistory: {
+          async findFirst({ where }) {
+            return (
+              history.find(
+                (row) => row.listingId === where.listingId && row.note === where.note,
+              ) ?? null
+            );
+          },
+          async create({ data }) {
+            if (options?.fail === "history") throw new Error("history write failed");
+            const note = typeof data.note === "string" ? data.note : null;
+            const event = typeof data.event === "string" ? data.event : "";
+            const visibility = typeof data.visibility === "string" ? data.visibility : "";
+            history.push({
+              id: `h${(seq += 1)}`,
+              listingId: data.listingId,
+              event,
+              price: typeof data.price === "number" ? data.price : null,
+              originalPrice: typeof data.originalPrice === "number" ? data.originalPrice : null,
+              contractDate: data.contractDate instanceof Date ? data.contractDate : new Date(String(data.contractDate)),
+              lastUpdatedAt: data.lastUpdatedAt instanceof Date ? data.lastUpdatedAt : null,
+              visibility,
+              note,
+            });
+          },
+          async update({ where, data }) {
+            const row = history.find((item) => item.id === where.id);
+            if (!row) throw new Error("missing history");
+            if (typeof data.event === "string") row.event = data.event;
+            if (typeof data.price === "number" || data.price === null) row.price = data.price;
+            if (typeof data.originalPrice === "number" || data.originalPrice === null) {
+              row.originalPrice = data.originalPrice;
+            }
+            if (data.contractDate instanceof Date) row.contractDate = data.contractDate;
+            if (data.lastUpdatedAt instanceof Date || data.lastUpdatedAt === null) {
+              row.lastUpdatedAt = data.lastUpdatedAt;
+            }
+            if (typeof data.visibility === "string") row.visibility = data.visibility;
+            if (typeof data.note === "string") row.note = data.note;
+          },
+        },
+      };
+      try {
+        return await fn(tx);
+      } catch (err) {
+        history.splice(0, history.length, ...historySnap);
+        listings.clear();
+        for (const [key, value] of listingSnap) listings.set(key, value);
+        throw err;
+      }
+    },
+  };
 }
 
 function classifyAuthoritativeIgnoresDefault(): ListingStatus | null {

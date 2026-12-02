@@ -8,16 +8,18 @@
  * Cursors OnMarketDiscover, OnMarketRotate, and OnMarketTypesenseRetry are
  * independent of the Property cursor. Fast sync must not call this module.
  */
-import type { ListingStatus, ListingTransactionType } from "@prisma/client";
+import type { ListingStatus, ListingTransactionType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PropTxError, proptxFetch, proptxJson } from "@/lib/proptx/client";
 import { getPropTxVowConfig, type PropTxConfig } from "@/lib/proptx/config";
 import {
   mapListingKey,
   mapPropertyToListingResult,
+  mapSyntheticHistoryFromProperty,
   mapTransactionType,
   toODataDate,
   type PropTxProperty,
+  type SyntheticHistoryEvent,
 } from "@/lib/proptx/map-listing";
 import {
   assertListingMirrorsCompatible,
@@ -83,6 +85,8 @@ export type ReconcileListing = {
   providerKey: string | null;
 };
 
+export type ReconcileWriteResult = "applied" | "provenance_blocked" | "write_failed";
+
 export type StatusUpdate = {
   status: AuthoritativeStatus;
   transactionType: ListingTransactionType;
@@ -117,7 +121,8 @@ export type ReconcileDeps = {
   applyStatus: (
     listing: ReconcileListing,
     update: StatusUpdate,
-  ) => Promise<"applied" | "provenance_blocked">;
+    row: PropTxProperty,
+  ) => Promise<ReconcileWriteResult>;
   pushTypesense: (listingId: string) => Promise<boolean>;
 };
 
@@ -534,17 +539,31 @@ async function verifyOne(
     classified.status === "SOLD" || classified.status === "LEASED"
       ? readSoldFields(fetched.row)
       : { soldAt: null, soldPrice: null };
-  const applied = await deps.applyStatus(listing, {
-    status: classified.status,
-    transactionType: classified.transactionType,
-    soldAt: sold.soldAt,
-    soldPrice: sold.soldPrice,
-    clearSold: classified.status !== "SOLD" && classified.status !== "LEASED",
-    updatedAtMls: readUpdatedAtMls(fetched.row),
-  });
-  if (applied !== "applied") {
-    stats.unresolved += 1;
-    return "definitive";
+  const applied = await deps.applyStatus(
+    listing,
+    {
+      status: classified.status,
+      transactionType: classified.transactionType,
+      soldAt: sold.soldAt,
+      soldPrice: sold.soldPrice,
+      clearSold: classified.status !== "SOLD" && classified.status !== "LEASED",
+      updatedAtMls: readUpdatedAtMls(fetched.row),
+    },
+    fetched.row,
+  );
+  switch (applied) {
+    case "applied":
+      break;
+    case "provenance_blocked":
+      stats.unresolved += 1;
+      return "definitive";
+    case "write_failed":
+      stats.transient += 1;
+      return "transient";
+    default: {
+      const _exhaustive: never = applied;
+      throw new Error(`Unhandled reconcile write result: ${String(_exhaustive)}`);
+    }
   }
   countTransition(stats, classified.status);
   const indexed = await deps.pushTypesense(listing.id);
@@ -688,6 +707,241 @@ function asReconcileListing(row: {
   return { ...row, listingKey: row.listingKey };
 }
 
+type ReconcileHistoryRow = {
+  id: string;
+  price: number | null;
+  event: string;
+  originalPrice: number | null;
+  contractDate: Date;
+  lastUpdatedAt: Date | null;
+  visibility: string;
+  note: string | null;
+};
+
+export type ReconcileWriteClient = {
+  listing: {
+    update(args: {
+      where: { id: string };
+      data: Prisma.ListingUpdateInput;
+    }): Promise<unknown>;
+  };
+  listingHistory: {
+    findFirst(args: {
+      where: { listingId: string; note: string };
+    }): Promise<ReconcileHistoryRow | null>;
+    create(args: {
+      data: Prisma.ListingHistoryUncheckedCreateInput;
+    }): Promise<unknown>;
+    update(args: {
+      where: { id: string };
+      data: Prisma.ListingHistoryUpdateInput;
+    }): Promise<unknown>;
+  };
+};
+
+export type ReconcileWriteDb = {
+  $transaction<T>(fn: (tx: ReconcileWriteClient) => Promise<T>): Promise<T>;
+};
+
+/**
+ * Status-history rows use the importer's Property-derived events
+ * (`mapSyntheticHistoryFromProperty`): same names, notes, prices, and
+ * IDX/VOW visibility. Other history rows are left in place. A repeat check
+ * updates the existing note instead of inserting another one.
+ */
+export function reconcileStatusHistoryEvents(
+  status: AuthoritativeStatus,
+  row: PropTxProperty,
+): SyntheticHistoryEvent[] {
+  const events = mapSyntheticHistoryFromProperty(row);
+  switch (status) {
+    case "ACTIVE":
+      return [];
+    case "SOLD":
+      return events.filter((event) => event.event === "Sold");
+    case "LEASED":
+      return events.filter((event) => event.event === "Leased");
+    case "EXPIRED":
+      return events.filter((event) => event.event === "Expired");
+    case "TERMINATED":
+      return events.filter((event) => event.event === "Terminated");
+    case "SUSPENDED":
+      return events.filter((event) => event.event === "Suspended");
+    case "SOLD_CONDITIONAL":
+      return events.filter(
+        (event) =>
+          event.event === "Sold Conditional" ||
+          event.event === "Leased Conditional",
+      );
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+function sameHistoryMoment(left: Date | null, right: Date | null): boolean {
+  if (left == null || right == null) return left == null && right == null;
+  return left.getTime() === right.getTime();
+}
+
+function historyPriceForUpdate(
+  status: AuthoritativeStatus,
+  row: PropTxProperty,
+  event: SyntheticHistoryEvent,
+  existingPrice: number | null,
+): number | null {
+  if (status !== "SOLD" && status !== "LEASED") return event.price;
+  if (hasAuthoritativeClosePrice(row) || existingPrice == null) return event.price;
+  return existingPrice;
+}
+
+function hasAuthoritativeClosePrice(row: PropTxProperty): boolean {
+  const raw = row.ClosePrice ?? row.SoldPrice;
+  if (typeof raw === "number" && Number.isFinite(raw)) return true;
+  return (
+    typeof raw === "string" &&
+    raw.trim() !== "" &&
+    Number.isFinite(Number(raw.replace(/[,$]/g, "")))
+  );
+}
+
+/**
+ * Firm sale/lease dates only. ModificationTimestamp and the other
+ * mapSoldAt fallbacks are not enough to replace a stored close date.
+ * A future CloseDate is ignored, matching mapSoldAt.
+ */
+function hasAuthoritativeSaleDate(row: PropTxProperty): boolean {
+  const firm = [
+    "PurchaseContractDate",
+    "PendingDate",
+    "UnderContractDate",
+    "ContractDate",
+  ];
+  for (const key of firm) {
+    if (presentHistoryDate(row, key)) return true;
+  }
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  for (const key of ["CloseDate", "SoldDate", "DateSold", "ClosingDate"]) {
+    const date = presentHistoryDate(row, key);
+    if (date && date.getTime() <= endOfToday.getTime()) return true;
+  }
+  return false;
+}
+
+function presentHistoryDate(row: PropTxProperty, key: string): Date | null {
+  const value = row[key];
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+  if (typeof value !== "string" || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+async function recordReconciledHistory(
+  tx: ReconcileWriteClient,
+  listingId: string,
+  status: AuthoritativeStatus,
+  row: PropTxProperty,
+  events: SyntheticHistoryEvent[],
+): Promise<void> {
+  for (const event of events) {
+    const existing = await tx.listingHistory.findFirst({
+      where: { listingId, note: event.note },
+    });
+    const price = historyPriceForUpdate(status, row, event, existing?.price ?? null);
+    const preserveFirmSale =
+      (status === "SOLD" || status === "LEASED") &&
+      existing != null &&
+      !hasAuthoritativeSaleDate(row);
+    const contractDate = preserveFirmSale ? existing.contractDate : event.contractDate;
+    const lastUpdatedAt = preserveFirmSale
+      ? existing.lastUpdatedAt
+      : event.lastUpdatedAt;
+    if (
+      existing &&
+      existing.event === event.event &&
+      existing.price === price &&
+      existing.originalPrice === event.originalPrice &&
+      sameHistoryMoment(existing.contractDate, contractDate) &&
+      sameHistoryMoment(existing.lastUpdatedAt, lastUpdatedAt) &&
+      existing.visibility === event.visibility &&
+      existing.note === event.note
+    ) {
+      continue;
+    }
+    if (existing) {
+      await tx.listingHistory.update({
+        where: { id: existing.id },
+        data: {
+          event: event.event,
+          price,
+          originalPrice: event.originalPrice,
+          contractDate,
+          lastUpdatedAt,
+          visibility: event.visibility,
+          note: event.note,
+        },
+      });
+      continue;
+    }
+    await tx.listingHistory.create({
+      data: {
+        listingId,
+        event: event.event,
+        price,
+        originalPrice: event.originalPrice,
+        contractDate: event.contractDate,
+        lastUpdatedAt: event.lastUpdatedAt,
+        visibility: event.visibility,
+        note: event.note,
+      },
+    });
+  }
+}
+
+/**
+ * Status and its history row commit together. A history or listing write
+ * failure rolls both back. Missing a derived history event for an off-market
+ * status does not change the listing.
+ */
+export async function commitReconciledListingStatus(
+  listing: ReconcileListing,
+  update: StatusUpdate,
+  row: PropTxProperty,
+  db: ReconcileWriteDb,
+): Promise<Exclude<ReconcileWriteResult, "provenance_blocked">> {
+  const events = reconcileStatusHistoryEvents(update.status, row);
+  if (update.status !== "ACTIVE" && events.length === 0) return "write_failed";
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.listing.update({
+        where: { id: listing.id },
+        data: {
+          status: update.status,
+          transactionType: update.transactionType,
+          ...(update.updatedAtMls ? { updatedAtMls: update.updatedAtMls } : {}),
+          ...(update.clearSold
+            ? { soldAt: null, soldPrice: null }
+            : {
+                ...(update.soldAt ? { soldAt: update.soldAt } : {}),
+                ...(update.soldPrice != null ? { soldPrice: update.soldPrice } : {}),
+              }),
+        },
+      });
+      await recordReconciledHistory(tx, listing.id, update.status, row, events);
+    });
+  } catch (err) {
+    console.error(
+      `[mls] on-market reconcile write failed ${listing.mlsNumber}: ${
+        err instanceof Error ? err.message : "failed"
+      }`,
+    );
+    return "write_failed";
+  }
+  return "applied";
+}
+
 export async function executeOnMarketReconciliation(options: {
   mode: MlsSyncMode;
 }): Promise<OnMarketReconcileStats> {
@@ -808,7 +1062,7 @@ function createProductionDeps(
     },
     discoverPage: (path) => discoverVowPage(path, vow),
     fetchProperty: (listingKey) => fetchVowProperty(listingKey, vow),
-    async applyStatus(listing, update) {
+    async applyStatus(listing, update, row) {
       try {
         assertListingMirrorsCompatible(
           provenance,
@@ -822,20 +1076,8 @@ function createProductionDeps(
         if (err instanceof PropTxProvenanceError) return "provenance_blocked";
         throw err;
       }
-      await prisma.listing.update({
-        where: { id: listing.id },
-        data: {
-          status: update.status,
-          transactionType: update.transactionType,
-          ...(update.updatedAtMls ? { updatedAtMls: update.updatedAtMls } : {}),
-          ...(update.clearSold
-            ? { soldAt: null, soldPrice: null }
-            : {
-                ...(update.soldAt ? { soldAt: update.soldAt } : {}),
-                ...(update.soldPrice != null ? { soldPrice: update.soldPrice } : {}),
-              }),
-        },
-      });
+      const wrote = await commitReconciledListingStatus(listing, update, row, prisma);
+      if (wrote !== "applied") return wrote;
       try {
         await ensurePropTxListingProvenance(
           createPrismaPropTxProvenanceStore(prisma),
