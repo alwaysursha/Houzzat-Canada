@@ -93,7 +93,21 @@ function testVariantCatalog() {
     const variants = listEmailTemplatePreviewVariants(type);
     assert.ok(variants.length >= 1, `${type} needs a preview variant`);
     const html = preview(type, EMPTY, variants[0]!.id);
-    assert.match(html, /Alex Sample|Hi there/);
+    assert.match(html, /Alex Sample|Hi there|Hi Alex/);
+    if (type === "NEWSLETTER") continue;
+    const footerAt = html.indexOf('data-houzzat-email-footer-signature="1"');
+    const signatureAt = html.indexOf('data-houzzat-agent-signature="1"');
+    assert.ok(footerAt >= 0 && signatureAt > footerAt, type);
+    assert.equal(
+      html.slice(0, footerAt).includes('data-houzzat-agent-signature="1"'),
+      false,
+      type,
+    );
+    assert.equal(
+      (html.match(/data-houzzat-agent-signature="1"/g) ?? []).length,
+      1,
+      type,
+    );
     assert.match(html, /Sample preview data/);
     assert.doesNotMatch(html, /leadId|workspaceId|SELECT\s+FROM/i);
   }
@@ -126,7 +140,7 @@ function testParityPriceReduction() {
     brandWebsiteUrl: BRAND.websiteUrl,
     footerNote: BRAND.footerNote,
     agentFromLabel: EMAIL_TEMPLATE_PREVIEW_SAMPLE.agentName,
-    agentSignatureHtml: `<strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span>`,
+    footerSignatureHtml: `<table data-houzzat-agent-signature="1" role="presentation"><tr><td><strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span></td></tr></table>`,
     publishedTemplate: content,
   }).html;
   const built = preview("PROPERTY_WATCH", content, "price_reduction");
@@ -192,7 +206,7 @@ function testAgentAuthoredPrecedence() {
     brandWebsiteUrl: BRAND.websiteUrl,
     footerNote: BRAND.footerNote,
     agentFromLabel: EMAIL_TEMPLATE_PREVIEW_SAMPLE.agentName,
-    agentSignatureHtml: `<strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span>`,
+    footerSignatureHtml: `<table data-houzzat-agent-signature="1" role="presentation"><tr><td><strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span></td></tr></table>`,
     preferencesManageUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.preferencesManageUrl,
     unsubscribeIntentUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.unsubscribeIntentUrl,
     publishedAgentEmailTemplate: template,
@@ -255,7 +269,7 @@ function testShortlistAndProtected() {
     brandWebsiteUrl: BRAND.websiteUrl,
     footerNote: BRAND.footerNote,
     agentFromLabel: EMAIL_TEMPLATE_PREVIEW_SAMPLE.agentName,
-    agentSignatureHtml: `<strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span>`,
+    footerSignatureHtml: `<table data-houzzat-agent-signature="1" role="presentation"><tr><td><strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span></td></tr></table>`,
     preferencesManageUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.preferencesManageUrl,
     unsubscribeIntentUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.unsubscribeIntentUrl,
     publishedShortlistTemplate: {
@@ -304,7 +318,7 @@ function testHtmlEscapingAndBranding() {
     brandWebsiteUrl: BRAND.websiteUrl,
     footerNote: BRAND.footerNote,
     agentFromLabel: EMAIL_TEMPLATE_PREVIEW_SAMPLE.agentName,
-    agentSignatureHtml: `<strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span>`,
+    footerSignatureHtml: `<table data-houzzat-agent-signature="1" role="presentation"><tr><td><strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span></td></tr></table>`,
     preferencesManageUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.preferencesManageUrl,
     unsubscribeIntentUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.unsubscribeIntentUrl,
     publishedAreaWatchTemplate: {
@@ -383,7 +397,7 @@ function testBuyerDigestParity() {
     brandWebsiteUrl: BRAND.websiteUrl,
     footerNote: BRAND.footerNote,
     agentFromLabel: EMAIL_TEMPLATE_PREVIEW_SAMPLE.agentName,
-    agentSignatureHtml: `<strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span>`,
+    footerSignatureHtml: `<table data-houzzat-agent-signature="1" role="presentation"><tr><td><strong style="color:#064e3b">Jordan Sample</strong><br/>Acme Realty<br/><span style="color:#047857">Sample agent signature</span></td></tr></table>`,
     preferencesManageUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.preferencesManageUrl,
     unsubscribeIntentUrl: EMAIL_TEMPLATE_PREVIEW_SAMPLE.unsubscribeIntentUrl,
     publishedSavedSearchDigestTemplate: null,

@@ -731,7 +731,8 @@ function testMultiLineLegalFooterPreserved() {
   assert.ok(brand.signaturePhotoUrl);
 
   const chrome = toEmailBrandChrome(brand);
-  assert.equal(chrome.agentSignatureHtml, brand.signatureHtml);
+  assert.equal(chrome.footerSignatureHtml, brand.signatureHtml);
+  assert.equal(chrome.agentSignatureHtml, undefined);
   assert.equal(chrome.agentSignatureText, brand.signatureText);
   assert.equal(chrome.footerAgentPhotoUrl, undefined);
 
@@ -1018,9 +1019,18 @@ function testFooterIsSoleSignatureBlock() {
   const footerIdx = rendered.html.indexOf(
     'data-houzzat-email-footer-signature="1"',
   );
+  const signatureIdx = rendered.html.indexOf('data-houzzat-agent-signature="1"');
   const legalIdx = rendered.html.indexOf("Sales Representative<br");
   assert.ok(footerIdx >= 0);
-  assert.ok(legalIdx > footerIdx);
+  assert.ok(signatureIdx > footerIdx);
+  assert.ok(rendered.html.indexOf("Hello") < signatureIdx);
+  assert.ok(legalIdx > signatureIdx);
+  const afterSignature = rendered.html.slice(signatureIdx);
+  const websiteAfterSignature = afterSignature.indexOf("houzzat.com");
+  assert.ok(websiteAfterSignature > 0);
+  assert.ok(
+    websiteAfterSignature < afterSignature.indexOf("Sales Representative<br"),
+  );
   assert.ok(brand.signaturePhotoUrl);
   assert.match(
     rendered.html,

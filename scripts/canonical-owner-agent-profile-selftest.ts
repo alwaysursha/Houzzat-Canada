@@ -88,7 +88,16 @@ type State = {
     role: string;
     status: string;
   }>;
-  workspaces: Map<string, { id: string; slug: string; name: string; status: string }>;
+  workspaces: Map<
+    string,
+    {
+      id: string;
+      slug: string;
+      name: string;
+      status: string;
+      primaryAgentId: string | null;
+    }
+  >;
   brandings: Map<string, { workspaceId: string; themeId: string; brokerageLogoUrl: string | null }>;
   onboarding: Map<string, Record<string, unknown>>;
 };
@@ -156,8 +165,26 @@ function seedState(): State {
       },
     ],
     workspaces: new Map([
-      [WS_A, { id: WS_A, slug: "tenant-a", name: "Tenant A", status: "ACTIVE" }],
-      [WS_B, { id: WS_B, slug: "tenant-b", name: "Tenant B", status: "ACTIVE" }],
+      [
+        WS_A,
+        {
+          id: WS_A,
+          slug: "tenant-a",
+          name: "Tenant A",
+          status: "ACTIVE",
+          primaryAgentId: USER_OWNER,
+        },
+      ],
+      [
+        WS_B,
+        {
+          id: WS_B,
+          slug: "tenant-b",
+          name: "Tenant B",
+          status: "ACTIVE",
+          primaryAgentId: USER_B,
+        },
+      ],
     ]),
     brandings: new Map([
       [
@@ -607,7 +634,90 @@ async function main() {
       assert.equal(state.identities.get(WS_A)?.agentCellPhone, "(905) 555 - 0100");
       assert.equal(state.identities.get(WS_A)?.agentRegisteredName, "Maria Khalid");
       assert.equal(state.identities.get(WS_A)?.brokerageRegisteredName, "Homelife Miracle Realty Ltd");
+      assert.equal(state.identities.get(WS_A)?.agentDesignation, "Salesperson");
       console.log("[5] authorized Team edit updates the same canonical records... PASS");
+    }
+
+    {
+      const state = seedState();
+      const db = createFakePrisma(state);
+      state.identities.set(WS_A, {
+        workspaceId: WS_A,
+        agentRegisteredName: "Maria Khalid",
+        agentDesignation: "Salesperson",
+        agentCellPhone: "437-677-4949",
+        brokerageRegisteredName: "Homelife Miracle Realty Ltd",
+        brokerageFax: null,
+        brokeragePhone: null,
+        brokerageAddress: null,
+      });
+      const edited = await updateWorkspaceAgentProfile({
+        ctx: ownerCtx(),
+        userId: USER_AGENT,
+        prisma: db,
+        raw: {
+          firstName: "Nadia",
+          lastName: "Independent",
+          email: "agent@homelife.test",
+          phone: "647-555-0144",
+          designation: "Broker",
+          recoLicenseNumber: "11112222",
+          recoLicenseExpiresAt: "2028-01-31",
+        },
+      });
+      assert.equal(edited.ok, true);
+      if (!edited.ok) return;
+      assert.equal(edited.profile.firstName, "Nadia");
+      assert.equal(edited.profile.phoneE164, "+16475550144");
+      assert.equal(state.users.get(USER_AGENT)?.name, "Nadia Independent");
+      assert.equal(state.identities.get(WS_A)?.agentRegisteredName, "Maria Khalid");
+      assert.equal(state.identities.get(WS_A)?.agentCellPhone, "437-677-4949");
+      assert.equal(state.identities.get(WS_A)?.agentDesignation, "Salesperson");
+      assert.equal(
+        state.identities.get(WS_B)?.agentRegisteredName,
+        undefined,
+      );
+      console.log("[5b] non-primary agent stays off the public identity... PASS");
+    }
+
+    {
+      const state = seedState();
+      const db = createFakePrisma(state);
+      const workspace = state.workspaces.get(WS_A);
+      if (workspace) workspace.primaryAgentId = USER_AGENT;
+      state.identities.set(WS_A, {
+        workspaceId: WS_A,
+        agentRegisteredName: "Agent Only",
+        agentDesignation: "Salesperson",
+        agentCellPhone: "416-555-0000",
+        brokerageRegisteredName: "Old Brokerage",
+        brokerageFax: null,
+        brokeragePhone: null,
+        brokerageAddress: null,
+      });
+      const edited = await updateWorkspaceAgentProfile({
+        ctx: ownerCtx(),
+        userId: USER_OWNER,
+        prisma: db,
+        raw: {
+          firstName: "Maria",
+          lastName: "Khalid",
+          email: "maria@homelife.test",
+          phone: "905-555-0199",
+          brokerageName: "Updated Brokerage Ltd",
+          recoLicenseNumber: "87654321",
+          recoLicenseExpiresAt: "2028-01-31",
+        },
+      });
+      assert.equal(edited.ok, true);
+      assert.equal(state.users.get(USER_OWNER)?.phone, "(905) 555 - 0199");
+      assert.equal(state.identities.get(WS_A)?.agentRegisteredName, "Agent Only");
+      assert.equal(state.identities.get(WS_A)?.agentCellPhone, "416-555-0000");
+      assert.equal(
+        state.identities.get(WS_A)?.brokerageRegisteredName,
+        "Updated Brokerage Ltd",
+      );
+      console.log("[5c] non-primary owner updates brokerage only... PASS");
     }
 
     {

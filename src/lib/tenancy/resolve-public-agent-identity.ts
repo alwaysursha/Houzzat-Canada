@@ -103,6 +103,9 @@ export const resolvePublicAgentIdentity = cache(async function resolvePublicAgen
               phone: true,
               markets: true,
               active: true,
+              designation: true,
+              firstName: true,
+              lastName: true,
             },
           },
         },
@@ -117,6 +120,10 @@ export const resolvePublicAgentIdentity = cache(async function resolvePublicAgen
   const profile =
     agent?.agentProfile?.active === false ? null : agent?.agentProfile;
   const professional = workspace.professionalIdentity;
+  const profileName = [profile?.firstName, profile?.lastName]
+    .map((part) => part?.trim() || "")
+    .filter(Boolean)
+    .join(" ");
 
   let primaryMembership = null;
   if (primaryAgentId) {
@@ -148,13 +155,17 @@ export const resolvePublicAgentIdentity = cache(async function resolvePublicAgen
   });
 
   return {
-    // Stage 6.11D — registered agent name first; displayName is marketing fallback only.
+    // User.name is canonical. Workspace registered name fills a blank only.
     name: firstNonEmpty(
-      professional?.agentRegisteredName,
       agent?.name,
+      profileName,
+      professional?.agentRegisteredName,
       workspace.branding?.displayName,
     ),
-    title: firstNonEmpty(professional?.agentDesignation),
+    title: firstNonEmpty(
+      profile?.designation,
+      professional?.agentDesignation,
+    ),
     photoUrl,
     bio: firstNonEmpty(profile?.bio),
     brokerageName: firstNonEmpty(
