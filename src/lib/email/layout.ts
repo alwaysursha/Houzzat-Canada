@@ -49,6 +49,8 @@ export function emailLayout(input: {
   subtitle?: string | null;
   bodyHtml: string;
   footerNote?: string | null;
+  /** The single agent or tenant signature, rendered in the footer. */
+  footerSignatureHtml?: string | null;
   /** Circular agent headshot beside the legal footer (branded mail). */
   footerAgentPhotoUrl?: string | null;
   /** Alt text for footerAgentPhotoUrl. */
@@ -114,9 +116,10 @@ export function emailLayout(input: {
   const subtitle = input.subtitle?.trim()
     ? `<p style="margin:8px 0 0;font-size:15px;line-height:1.5;color:#115e59">${escapeHtml(input.subtitle.trim())}</p>`
     : "";
-  const footerHtml = formatEmailFooterNoteHtml(input.footerNote);
+  const footerHtml = resolveRenderedFooterLegalHtml(input.footerNote);
   const footerBlock = formatEmailFooterSignatureHtml({
     footerNoteHtml: footerHtml,
+    signatureHtml: input.footerSignatureHtml,
     photoUrl: input.footerAgentPhotoUrl,
     photoAlt: input.footerAgentPhotoAlt,
     websiteUrl,
@@ -165,26 +168,37 @@ export function emailLayout(input: {
 }
 
 /**
- * Sole branded signature/footer: optional circular headshot + full legal text,
- * then website + preferences/unsubscribe.
+ * One footer: the agent or tenant signature, a divider, the tenant website,
+ * then the legal disclosure and preference links.
  */
 function formatEmailFooterSignatureHtml(input: {
   footerNoteHtml: string;
+  signatureHtml?: string | null;
   photoUrl?: string | null;
   photoAlt?: string | null;
   websiteUrl: string;
   websiteHost: string;
   unsubHtml: string;
 }): string {
-  const photo = input.photoUrl?.trim();
+  const signature = input.signatureHtml?.trim() || "";
+  const photo = signature ? "" : input.photoUrl?.trim() || "";
   const photoAlt = input.photoAlt?.trim() || "Agent photo";
+  const divider = signature
+    ? `<div style="margin:14px 0 12px;border-top:1px solid rgba(6,78,59,0.22);font-size:0;line-height:0">&nbsp;</div>`
+    : "";
   const legalColumn = `
-    <p style="margin:0;font-size:13px;line-height:1.5;font-weight:600;color:#064e3b">
-      ${input.footerNoteHtml}
-    </p>
-    <p style="margin:8px 0 0;font-size:12px;line-height:1.5;color:#115e59">
+    ${signature}
+    ${divider}
+    <p style="margin:0;font-size:13px;line-height:1.5">
       <a href="${escapeAttr(input.websiteUrl)}" style="color:#064e3b;text-decoration:none;font-weight:600">${escapeHtml(input.websiteHost)}</a>
     </p>
+    ${
+      input.footerNoteHtml.trim()
+        ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.5;color:#115e59">
+      ${input.footerNoteHtml}
+    </p>`
+        : ""
+    }
     ${input.unsubHtml}`;
 
   if (!photo) {
@@ -217,6 +231,19 @@ export function infoCard(innerHtml: string) {
 
 export const EMAIL_LAYOUT_DEFAULT_FOOTER_NOTE =
   "GTA Real Estate — Just a click away." as const;
+
+/**
+ * HTML for a footer note that was actually supplied.
+ * An empty string means the caller removed duplicate contact lines and wants
+ * no legal paragraph. Null still uses the historical default note.
+ */
+function resolveRenderedFooterLegalHtml(
+  footerNote: string | null | undefined,
+): string {
+  if (footerNote == null) return formatEmailFooterNoteHtml(null);
+  if (!footerNote.trim()) return "";
+  return formatEmailFooterNoteHtml(footerNote);
+}
 
 /**
  * Escape footer copy and preserve line breaks for HTML email clients.
@@ -281,6 +308,7 @@ function renderHighOctaneEmailDocument(input: {
   subtitle?: string | null;
   bodyHtml: string;
   footerNote?: string | null;
+  footerSignatureHtml?: string | null;
   footerAgentPhotoUrl?: string | null;
   footerAgentPhotoAlt?: string | null;
   unsubscribeUrl?: string | null;
@@ -318,7 +346,8 @@ function renderHighOctaneEmailDocument(input: {
   const subtitle = input.subtitle?.trim()
     ? `<p style="margin:10px 0 0;font-size:15px;line-height:1.5;color:#F4EFE6;font-family:Georgia,'Times New Roman',serif">${escapeHtml(input.subtitle.trim())}</p>`
     : "";
-  const photoUrl = input.footerAgentPhotoUrl?.trim() || "";
+  const signature = input.footerSignatureHtml?.trim() || "";
+  const photoUrl = signature ? "" : input.footerAgentPhotoUrl?.trim() || "";
   const photo = photoUrl
     ? `<img src="${escapeAttr(photoUrl)}" alt="${escapeHtml(input.footerAgentPhotoAlt?.trim() || brandLabel)}" width="56" height="56" style="display:block;width:56px;height:56px;border-radius:0;object-fit:cover;border:0" />`
     : "";
@@ -368,12 +397,14 @@ function renderHighOctaneEmailDocument(input: {
           </tr>
           <tr>
             <td style="width:100%;background:${HIGH_OCTANE_NAVY};padding:22px 28px;border-radius:0;font-family:Arial,Helvetica,sans-serif">
+              ${signature}
+              ${signature ? `<div style="margin:14px 0 12px;border-top:1px solid rgba(200,166,106,0.45);font-size:0;line-height:0">&nbsp;</div>` : ""}
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   ${photo ? `<td valign="top" style="padding:0 14px 0 0">${photo}</td>` : ""}
                   <td valign="top" style="font-family:Arial,Helvetica,sans-serif">
-                    ${noteHtml}
                     <p style="margin:0;font-size:13px;line-height:1.5"><a href="${escapeAttr(websiteUrl)}" style="color:${HIGH_OCTANE_GOLD};text-decoration:none">${escapeHtml(websiteHost)}</a></p>
+                    ${noteHtml}
                     <p style="margin:10px 0 0;font-size:12px;line-height:1.5"><a href="https://houzzatpro.com" style="color:${HIGH_OCTANE_GOLD};text-decoration:underline">Powered by HouzzatPRO.com</a></p>
                     ${preferenceLinks ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.5">${preferenceLinks}</p>` : ""}
                   </td>

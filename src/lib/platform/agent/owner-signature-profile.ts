@@ -198,6 +198,15 @@ export async function updateOwnerSignatureProfile(
       where: { userId: target.user.id },
       data: { phone: parsed.columns.phone },
     });
+    if (
+      workspace.primaryAgentId === target.user.id &&
+      workspace.professionalIdentity
+    ) {
+      await db.workspaceProfessionalIdentity.update({
+        where: { workspaceId },
+        data: { agentCellPhone: parsed.columns.phone },
+      });
+    }
   }
 
   if (typeof patch.jurisdiction === "string") {

@@ -528,26 +528,42 @@ export async function updateWorkspaceAgentProfile(input: {
       partialReco: true,
     },
   );
-  if (loaded.profile.role === "OWNER" && input.ctx.workspaceId) {
+  if (input.ctx.workspaceId) {
+    const workspaceRow = await db.workspace.findUnique({
+      where: { id: input.ctx.workspaceId },
+      select: { primaryAgentId: true },
+    });
+    const isPrimary = workspaceRow?.primaryAgentId === input.userId;
     const websiteIdentity = await db.workspaceProfessionalIdentity.findUnique({
       where: { workspaceId: input.ctx.workspaceId },
       select: { workspaceId: true },
     });
-    const designation =
+    const designationForSite =
       typeof designationRaw === "string" ? designationRaw.trim().slice(0, 80) : null;
     const brokerageRaw =
       rawRecord && "brokerageName" in rawRecord ? rawRecord.brokerageName : undefined;
     const brokerageName =
       typeof brokerageRaw === "string" ? brokerageRaw.trim().slice(0, 160) : "";
-    if (websiteIdentity) {
+    const publicIdentity: {
+      agentRegisteredName?: string;
+      agentCellPhone?: string;
+      agentDesignation?: string | null;
+      brokerageRegisteredName?: string;
+    } = {};
+    if (isPrimary) {
+      publicIdentity.agentRegisteredName = parsed.data.displayName;
+      publicIdentity.agentCellPhone = parsed.data.phone;
+      if (designationForSite !== null) {
+        publicIdentity.agentDesignation = designationForSite || null;
+      }
+    }
+    if (loaded.profile.role === "OWNER" && brokerageName) {
+      publicIdentity.brokerageRegisteredName = brokerageName;
+    }
+    if (websiteIdentity && Object.keys(publicIdentity).length > 0) {
       await db.workspaceProfessionalIdentity.update({
         where: { workspaceId: input.ctx.workspaceId },
-        data: {
-          agentRegisteredName: parsed.data.displayName,
-          agentCellPhone: parsed.data.phone,
-          ...(designation !== null ? { agentDesignation: designation || null } : {}),
-          ...(brokerageName ? { brokerageRegisteredName: brokerageName } : {}),
-        },
+        data: publicIdentity,
       });
     }
   }

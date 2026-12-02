@@ -231,12 +231,13 @@ const houzzatNone = await resolveLeadCustomerEmailChrome(
 assert.ok(houzzatA && houzzatB && houzzatNone);
 assert.equal(houzzatA.chrome.brandLabel, undefined);
 assert.equal(houzzatA.chrome.presentation, undefined);
-assert.match(houzzatA.chrome.agentSignatureHtml ?? "", /Agent A/);
-assert.doesNotMatch(houzzatA.chrome.agentSignatureHtml ?? "", /Agent B/);
-assert.match(houzzatB.chrome.agentSignatureHtml ?? "", /Agent B/);
-assert.doesNotMatch(houzzatB.chrome.agentSignatureHtml ?? "", /Agent A/);
-assert.doesNotMatch(houzzatNone.chrome.agentSignatureHtml ?? "", /Agent A/);
-assert.doesNotMatch(houzzatNone.chrome.agentSignatureHtml ?? "", /Agent B/);
+assert.match(houzzatA.chrome.footerSignatureHtml ?? "", /Agent A/);
+assert.doesNotMatch(houzzatA.chrome.footerSignatureHtml ?? "", /Agent B/);
+assert.match(houzzatB.chrome.footerSignatureHtml ?? "", /Agent B/);
+assert.doesNotMatch(houzzatB.chrome.footerSignatureHtml ?? "", /Agent A/);
+assert.doesNotMatch(houzzatNone.chrome.footerSignatureHtml ?? "", /Agent A/);
+assert.doesNotMatch(houzzatNone.chrome.footerSignatureHtml ?? "", /Agent B/);
+assert.equal(houzzatA.chrome.agentSignatureHtml, undefined);
 
 const houzzatHtml = renderPriceReductionEmail({
   ...listing,

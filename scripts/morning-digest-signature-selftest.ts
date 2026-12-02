@@ -20,7 +20,7 @@ import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "../src/lib/tenancy/templates
 
 const HOUZZAT = "ws-houzzat";
 const OCTANE = "ws-octane";
-const LISTED_AT = new Date("2026-11-24T10:00:00.000Z");
+const LISTED_AT = new Date(Date.now() - 60 * 60 * 1000);
 
 type FixtureAgent = {
   workspaceId: string;
@@ -341,6 +341,10 @@ async function main() {
       if (primary) primary.lastAlertedAt = now;
     },
     sleep: async () => undefined,
+    consumerOrigin: async (workspaceId: string) =>
+      workspaceId === OCTANE
+        ? "https://highoctaneniagara.ca"
+        : "https://houzzat.com",
   };
 
   const first = await runBuyerSavedSearchDigests({ deps });
@@ -410,7 +414,7 @@ async function main() {
     brandDeps,
     { TENANT_EMAIL_BRANDING: "off" },
   );
-  const fallbackHtml = fallback?.chrome.agentSignatureHtml ?? "";
+  const fallbackHtml = fallback?.chrome.footerSignatureHtml ?? "";
   assert.match(fallbackHtml, /Houzzat Desk/);
   assert.match(fallbackHtml, /Royal Lepage Credit Valley Real Estate/);
   assert.doesNotMatch(fallbackHtml, /mailto:/);

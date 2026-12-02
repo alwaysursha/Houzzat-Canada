@@ -150,6 +150,7 @@ function layoutFromChrome(input: {
     title: input.title,
     bodyHtml: input.bodyHtml,
     footerNote: input.chrome.footerNote,
+    footerSignatureHtml: input.chrome.footerSignatureHtml,
     brandLabel: input.chrome.brandLabel,
     brandLogoUrl: input.chrome.brandLogoUrl,
     brandPrimaryColor: input.chrome.brandPrimaryColor,

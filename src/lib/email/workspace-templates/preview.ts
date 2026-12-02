@@ -87,7 +87,7 @@ function brandChrome(brand: EmailTemplatePreviewBrand) {
     footerNote:
       brand.footerNote?.trim() || `${tenant} — Powered by HouzzatPRO`,
     agentFromLabel: agent,
-    agentSignatureHtml: `<strong style="color:#064e3b">${escapeHtml(agent)}</strong><br/>${escapeHtml(tenant)}<br/><span style="color:#047857">Sample agent signature</span>`,
+    footerSignatureHtml: `<table data-houzzat-agent-signature="1" role="presentation"><tr><td><strong style="color:#064e3b">${escapeHtml(agent)}</strong><br/>${escapeHtml(tenant)}<br/><span style="color:#047857">Sample agent signature</span></td></tr></table>`,
     agentSignatureText: `${agent}\n${tenant}\nSample agent signature`,
   };
 }

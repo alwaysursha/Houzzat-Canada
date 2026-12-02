@@ -201,6 +201,34 @@ async function main() {
     "agent_to_customer:m_agent",
   );
 
+  const signature =
+    '<table data-houzzat-agent-signature="1" role="presentation"><tr><td>Ali Syed</td></tr></table>';
+  for (const html of [
+    buildCustomerChatNoticeEmail({
+      agentName: "Ali Syed",
+      readUrl: "https://tenant-a.example/account/chat",
+      chrome: {
+        brandWebsiteUrl: "https://tenant-a.example",
+        footerSignatureHtml: signature,
+      },
+    }).html,
+    buildAgentChatNoticeEmail({
+      leadName: "Chantal Lukowski",
+      viewUrl: "https://tenant-a.example/agent/leads/lead_a",
+      chrome: {
+        brandWebsiteUrl: "https://tenant-a.example",
+        footerSignatureHtml: signature,
+      },
+    }).html,
+  ]) {
+    const footerAt = html.indexOf('data-houzzat-email-footer-signature="1"');
+    const signatureAt = html.indexOf('data-houzzat-agent-signature="1"');
+    assert.equal((html.match(/data-houzzat-agent-signature="1"/g) ?? []).length, 1);
+    assert.ok(footerAt >= 0 && signatureAt > footerAt);
+    assert.equal(html.slice(0, footerAt).includes("Ali Syed</td>"), false);
+    assert.ok(html.slice(signatureAt).includes("tenant-a.example"));
+  }
+
   console.log("chat-message-email-selftest ok");
 }
 

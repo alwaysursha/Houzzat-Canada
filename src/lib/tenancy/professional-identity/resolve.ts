@@ -34,7 +34,18 @@ export async function resolvePublicProfessionalIdentity(
     select: {
       primaryAgentId: true,
       primaryAgent: {
-        select: { image: true },
+        select: {
+          name: true,
+          phone: true,
+          image: true,
+          agentProfile: {
+            select: {
+              designation: true,
+              phone: true,
+              active: true,
+            },
+          },
+        },
       },
       professionalIdentity: {
         select: {
@@ -63,6 +74,9 @@ export async function resolvePublicProfessionalIdentity(
   const identity = workspace.professionalIdentity;
   const branding = workspace.branding;
   const primaryAgentId = workspace.primaryAgentId?.trim() || null;
+  const primary = workspace.primaryAgent;
+  const primaryProfile =
+    primary?.agentProfile?.active === false ? null : primary?.agentProfile;
 
   let primaryMembership = null;
   if (primaryAgentId) {
@@ -94,9 +108,15 @@ export async function resolvePublicProfessionalIdentity(
 
   return {
     agent: {
-      name: trimOrNull(identity?.agentRegisteredName),
-      designation: trimOrNull(identity?.agentDesignation),
-      cellPhone: trimOrNull(identity?.agentCellPhone),
+      name:
+        trimOrNull(primary?.name) || trimOrNull(identity?.agentRegisteredName),
+      designation:
+        trimOrNull(primaryProfile?.designation) ||
+        trimOrNull(identity?.agentDesignation),
+      cellPhone:
+        trimOrNull(primary?.phone) ||
+        trimOrNull(primaryProfile?.phone) ||
+        trimOrNull(identity?.agentCellPhone),
       photoUrl,
     },
     brokerage: {

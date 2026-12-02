@@ -45,6 +45,7 @@ import {
   TENANT_B_TEST_BRANDING_ROW,
   TENANT_B_TEST_WORKSPACE_ID,
 } from "@/lib/tenancy/test-fixtures/tenant-b-brand";
+import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 function read(rel: string) {
@@ -680,6 +681,14 @@ const HOUZZAT_STYLE_FOOTER = [
   "Brampton, ON, L6Z 0E6",
 ].join("\n");
 
+/** Lines that are not the signature's name, phone, email, or brokerage. */
+const HOUZZAT_RENDERED_LEGAL = [
+  "Sales Representative",
+  "Office: 905 - 793 - 5000",
+  "1-10045 Hurontario St.",
+  "Brampton, ON, L6Z 0E6",
+].join("\n");
+
 function testLegalFooterPreserved() {
   const brand = assembleTenantEmailBrand({
     workspaceId: WS,
@@ -726,12 +735,14 @@ function testMultiLineLegalFooterPreserved() {
   assert.match(brand.signatureHtml, /data-houzzat-agent-signature="1"/);
   assert.match(brand.signatureText, /Ali Syed/);
   assert.match(brand.signatureText, /Royal Lepage Credit Valley Real Estate/);
-  // Signature must not swallow the chrome footer block.
+  // Stored footer stays complete. Rendering omits lines the signature already shows.
   assert.notEqual(brand.footerNote, brand.signatureText);
   assert.ok(brand.signaturePhotoUrl);
 
   const chrome = toEmailBrandChrome(brand);
-  assert.equal(chrome.agentSignatureHtml, brand.signatureHtml);
+  assert.equal(chrome.footerNote, HOUZZAT_RENDERED_LEGAL);
+  assert.equal(chrome.footerSignatureHtml, brand.signatureHtml);
+  assert.equal(chrome.agentSignatureHtml, undefined);
   assert.equal(chrome.agentSignatureText, brand.signatureText);
   assert.equal(chrome.footerAgentPhotoUrl, undefined);
 
@@ -743,14 +754,15 @@ function testMultiLineLegalFooterPreserved() {
     ...chrome,
   });
 
-  for (const line of HOUZZAT_STYLE_FOOTER.split("\n")) {
+  for (const line of HOUZZAT_RENDERED_LEGAL.split("\n")) {
     assert.match(rendered.html, new RegExp(escapeRegExp(line)));
     assert.match(rendered.text, new RegExp(escapeRegExp(line)));
   }
-  assert.match(
-    rendered.html,
-    /Ali Syed<br \/>\nSales Representative<br \/>\nRoyal LePage Credit Valley Real Estate/,
-  );
+  assert.doesNotMatch(rendered.html, /Direct: 647 - 221 - 4949/);
+  assert.doesNotMatch(rendered.text, /Direct: 647 - 221 - 4949/);
+  assert.doesNotMatch(rendered.html, /Royal LePage Credit Valley Real Estate/);
+  assert.doesNotMatch(rendered.html, /Ali Syed<br \/>\nSales Representative/);
+  assert.equal(rendered.text.split("\nAli Syed\n").length - 1, 1);
   // Assigned-agent signature once, plus the separate legal footer.
   assert.match(rendered.html, /data-houzzat-email-footer-signature="1"/);
   assert.equal(
@@ -765,9 +777,10 @@ function testMultiLineLegalFooterPreserved() {
   assert.match(rendered.html, /Manage email preferences/);
   assert.match(rendered.html, /Unsubscribe/);
   assert.match(rendered.html, /houzzat\.com/);
-  // Plain-text: complete legal footer once (no duplicate body signature).
-  assert.equal(rendered.text.split(HOUZZAT_STYLE_FOOTER).length - 1, 1);
-  assert.ok(rendered.text.endsWith(HOUZZAT_STYLE_FOOTER));
+  // Plain-text keeps the additional legal lines once, after the signature.
+  assert.equal(rendered.text.split(HOUZZAT_RENDERED_LEGAL).length - 1, 1);
+  assert.ok(rendered.text.endsWith(HOUZZAT_RENDERED_LEGAL));
+  assert.equal(rendered.text.split(HOUZZAT_STYLE_FOOTER).length - 1, 0);
   section("Multi-line Houzzat-style legal footer preserved");
 }
 
@@ -954,10 +967,15 @@ function testBrandedPathsPlainTextLegalFooter() {
   ];
 
   for (const mail of branded) {
-    assertCompleteLegalFooterOnce(mail.text, HOUZZAT_STYLE_FOOTER);
-    for (const line of HOUZZAT_STYLE_FOOTER.split("\n")) {
+    assertCompleteLegalFooterOnce(mail.text, HOUZZAT_RENDERED_LEGAL);
+    for (const line of HOUZZAT_RENDERED_LEGAL.split("\n")) {
       assert.match(mail.html, new RegExp(escapeRegExp(line)));
     }
+    const footerAt = mail.html.indexOf('data-houzzat-email-footer-signature="1"');
+    const footerHtml = mail.html.slice(footerAt);
+    assert.ok(footerAt >= 0);
+    assert.doesNotMatch(footerHtml, /Direct: 647 - 221 - 4949/);
+    assert.doesNotMatch(footerHtml, /Ali Syed<br \/>/);
   }
 
   // Branding OFF / no footerNote: plain text must not invent legal lines;
@@ -985,6 +1003,165 @@ function testBrandedPathsPlainTextLegalFooter() {
   assert.equal(appendEmailFooterText(once, HOUZZAT_STYLE_FOOTER), once);
 
   section("Branded paths append complete legal footer once in plain text");
+}
+
+function testRenderedFooterDropsOnlyDuplicateContactLines() {
+  const stored = [
+    "Ali Syed",
+    "Sales Representative",
+    "Royal LePage Credit Valley Real Estate",
+    "Direct: 647 - 221 - 4949",
+    "Email: ali@example.com",
+    "Office: 905 - 793 - 5000",
+    "1-10045 Hurontario St.",
+    "Brampton, ON, L6Z 0E6",
+    "Royal LePage Credit Valley Real Estate, Independently Owned and Operated.",
+    "Registered with the Real Estate Council of Ontario.",
+  ].join("\n");
+  const brand = assembleTenantEmailBrand({
+    workspaceId: WS,
+    branding: {
+      ...TENANT_B_TEST_BRANDING_ROW,
+      footerLegalText: stored,
+    },
+    identity: identity(WS),
+    agent: agentA({
+      image: PHOTO_A,
+      designation: "Sales Representative",
+    }),
+    websiteUrl: "https://houzzat.com",
+    brokerageRegisteredName: "Royal LePage Credit Valley Real Estate",
+  });
+  assert.equal(brand.footerNote, stored);
+  const rendered = renderAgentMessageEmail({
+    subject: "Houzzat footer",
+    body: "A note for the client.",
+    preferencesManageUrl: "https://houzzat.com/account/email-preferences",
+    unsubscribeIntentUrl: "https://houzzat.com/account/unsubscribe-intent",
+    ...toEmailBrandChrome(brand),
+  });
+  const footerAt = rendered.html.indexOf(
+    'data-houzzat-email-footer-signature="1"',
+  );
+  const signatureAt = rendered.html.indexOf('data-houzzat-agent-signature="1"');
+  const footerHtml = rendered.html.slice(footerAt);
+  assert.ok(signatureAt > footerAt);
+  assert.equal(
+    (rendered.html.match(/data-houzzat-agent-signature="1"/g) ?? []).length,
+    1,
+  );
+  assert.doesNotMatch(footerHtml, /Ali Syed<br \/>/);
+  assert.doesNotMatch(footerHtml, /Direct: 647 - 221 - 4949/);
+  assert.doesNotMatch(footerHtml, /Email: ali@example.com/);
+  assert.match(footerHtml, /Sales Representative/);
+  assert.match(footerHtml, /Office: 905 - 793 - 5000/);
+  assert.match(footerHtml, /1-10045 Hurontario St\./);
+  assert.match(footerHtml, /Brampton, ON, L6Z 0E6/);
+  assert.match(
+    footerHtml,
+    /Independently Owned and Operated\./,
+  );
+  assert.match(footerHtml, /Real Estate Council of Ontario/);
+  assert.match(footerHtml, /houzzat\.com/);
+  assert.match(footerHtml, /Manage email preferences/);
+  assert.match(footerHtml, /Unsubscribe/);
+  const websiteAt = footerHtml.indexOf("houzzat.com");
+  assert.ok(websiteAt > footerHtml.indexOf('data-houzzat-agent-signature="1"'));
+  assert.ok(footerHtml.indexOf("Office: 905") > websiteAt);
+
+  const contactOnly = assembleTenantEmailBrand({
+    workspaceId: WS,
+    branding: {
+      ...TENANT_B_TEST_BRANDING_ROW,
+      footerLegalText: [
+        "Ali Syed",
+        "Direct: 647-221-4949",
+        "ali@example.com",
+        "Royal LePage Credit Valley Real Estate",
+      ].join("\n"),
+    },
+    identity: identity(WS),
+    agent: agentA({ image: null }),
+    websiteUrl: "https://houzzat.com",
+    brokerageRegisteredName: "Royal LePage Credit Valley Real Estate",
+  });
+  assert.equal(contactOnly.footerNote.split("\n").length, 4);
+  const contactChrome = toEmailBrandChrome(contactOnly);
+  assert.equal(contactChrome.footerNote, "");
+  const contactHtml = renderAgentMessageEmail({
+    subject: "Contact only",
+    body: "Hello",
+    preferencesManageUrl: "https://houzzat.com/account/email-preferences",
+    unsubscribeIntentUrl: "https://houzzat.com/account/unsubscribe-intent",
+    ...contactChrome,
+  }).html;
+  assert.doesNotMatch(contactHtml, /Ali Syed<br \/>/);
+  assert.match(contactHtml, /houzzat\.com/);
+  assert.match(contactHtml, /Unsubscribe/);
+  assert.doesNotMatch(contactHtml, /GTA Real Estate/);
+
+  const octaneStored = [
+    "Jordan Blake",
+    "Broker",
+    "Right at Home Realty Brokerage",
+    "Direct: 905-555-0101",
+    "jordan@octane.test",
+    "Independently Owned and Operated.",
+    "12 Niagara Street, Niagara-on-the-Lake",
+  ].join("\n");
+  const octane = assembleTenantEmailBrand({
+    workspaceId: "ws-octane",
+    workspaceSlug: HIGH_OCTANE_STAGING_WORKSPACE_SLUG,
+    branding: {
+      ...TENANT_B_TEST_BRANDING_ROW,
+      displayName: "HIGH OCTANE",
+      footerLegalText: octaneStored,
+    },
+    identity: identity("ws-octane"),
+    agent: {
+      userId: "agent-jordan",
+      name: "Jordan Blake",
+      email: "jordan@octane.test",
+      phone: "905-555-0101",
+      image: null,
+      designation: "Broker",
+    },
+    websiteUrl: "https://highoctaneniagara.ca",
+    brokerageRegisteredName: "Right at Home Realty Brokerage",
+  });
+  assert.equal(octane.footerNote, octaneStored);
+  assert.equal(octane.presentation, "high-octane");
+  const octaneHtml = renderAgentMessageEmail({
+    subject: "HIGH OCTANE footer",
+    body: "A note for the client.",
+    preferencesManageUrl: "https://highoctaneniagara.ca/account/email-preferences",
+    unsubscribeIntentUrl: "https://highoctaneniagara.ca/account/unsubscribe-intent",
+    ...toEmailBrandChrome(octane),
+  }).html;
+  assert.match(octaneHtml, /data-email-presentation="high-octane"/);
+  const octaneSignatureAt = octaneHtml.indexOf(
+    'data-houzzat-agent-signature="1"',
+  );
+  const octaneFooter = octaneHtml.slice(octaneSignatureAt);
+  assert.ok(octaneSignatureAt > octaneHtml.indexOf("#071629"));
+  assert.equal(
+    (octaneHtml.match(/data-houzzat-agent-signature="1"/g) ?? []).length,
+    1,
+  );
+  assert.equal((octaneFooter.match(/Jordan Blake/g) ?? []).length, 1);
+  assert.equal(
+    (octaneFooter.match(/Right at Home Realty Brokerage/g) ?? []).length,
+    1,
+  );
+  assert.doesNotMatch(octaneHtml, /Direct: 905-555-0101/);
+  assert.match(octaneHtml, /Broker/);
+  assert.match(octaneHtml, /Independently Owned and Operated\./);
+  assert.match(octaneHtml, /12 Niagara Street, Niagara-on-the-Lake/);
+  assert.match(octaneHtml, /highoctaneniagara\.ca/);
+  assert.match(octaneHtml, /Manage email preferences/);
+  assert.match(octaneHtml, /Unsubscribe/);
+  assert.match(octaneHtml, /#F4EFE6/);
+  section("Rendered footer drops duplicate contact lines only");
 }
 
 function testFooterIsSoleSignatureBlock() {
@@ -1018,9 +1195,18 @@ function testFooterIsSoleSignatureBlock() {
   const footerIdx = rendered.html.indexOf(
     'data-houzzat-email-footer-signature="1"',
   );
+  const signatureIdx = rendered.html.indexOf('data-houzzat-agent-signature="1"');
   const legalIdx = rendered.html.indexOf("Sales Representative<br");
   assert.ok(footerIdx >= 0);
-  assert.ok(legalIdx > footerIdx);
+  assert.ok(signatureIdx > footerIdx);
+  assert.ok(rendered.html.indexOf("Hello") < signatureIdx);
+  assert.ok(legalIdx > signatureIdx);
+  const afterSignature = rendered.html.slice(signatureIdx);
+  const websiteAfterSignature = afterSignature.indexOf("houzzat.com");
+  assert.ok(websiteAfterSignature > 0);
+  assert.ok(
+    websiteAfterSignature < afterSignature.indexOf("Sales Representative<br"),
+  );
   assert.ok(brand.signaturePhotoUrl);
   assert.match(
     rendered.html,
@@ -1178,6 +1364,7 @@ async function main() {
   testNoAgentEmailInSignature();
   testLegalFooterPreserved();
   testMultiLineLegalFooterPreserved();
+  testRenderedFooterDropsOnlyDuplicateContactLines();
   testEmptyFooterFallsBack();
   testFooterHtmlEscapingAndInjection();
   testBrandedPathsPlainTextLegalFooter();

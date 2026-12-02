@@ -49,6 +49,9 @@ type WorkspaceRow = {
       phone: string | null;
       markets: string[];
       active: boolean;
+      designation?: string | null;
+      firstName?: string | null;
+      lastName?: string | null;
     } | null;
   } | null;
 };
@@ -266,6 +269,44 @@ async function main() {
     sparse.client,
   );
   assert.equal(sparseIdentity.name, "Named Agent");
+  const canonical = prismaFor({
+    "ws-canonical": workspace({
+      name: "Canonical Name",
+      email: "canonical@tenant.test",
+      professionalIdentity: {
+        agentRegisteredName: "Stale Registered",
+        agentDesignation: "Stale Title",
+        agentCellPhone: "000-000-0000",
+        brokerageRegisteredName: "Brokerage Co",
+        brokeragePhone: null,
+      },
+      primaryAgent: {
+        id: "agent-user",
+        name: "Canonical Name",
+        email: "canonical@tenant.test",
+        phone: "416-555-0199",
+        image: null,
+        agentProfile: {
+          bio: null,
+          phone: "111-111-1111",
+          markets: [],
+          active: true,
+          designation: "Broker",
+          firstName: "Old",
+          lastName: "Split",
+        },
+      },
+    }),
+  });
+  const canonicalIdentity = await resolvePublicAgentIdentity(
+    "ws-canonical",
+    canonical.client,
+  );
+  assert.equal(canonicalIdentity.name, "Canonical Name");
+  assert.equal(canonicalIdentity.title, "Broker");
+  assert.equal(canonicalIdentity.phone, "416-555-0199");
+  assert.equal(canonicalIdentity.email, "canonical@tenant.test");
+  assert.equal(canonicalIdentity.brokerageName, "Brokerage Co");
   assert.equal(sparseIdentity.title, null);
   assert.equal(sparseIdentity.photoUrl, null);
   assert.equal(sparseIdentity.phone, null);

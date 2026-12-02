@@ -71,6 +71,7 @@ export type BuyerDigestDeps = {
   push: typeof sendPushToUserFirstEnabled;
   persistCursor: (userId: string, searchId: string, now: Date) => Promise<void>;
   sleep: (ms: number) => Promise<unknown>;
+  consumerOrigin: (workspaceId: string) => Promise<string>;
 };
 
 function defaultBuyerDigestDeps(): BuyerDigestDeps {
@@ -126,6 +127,7 @@ function defaultBuyerDigestDeps(): BuyerDigestDeps {
       ]);
     },
     sleep,
+    consumerOrigin: (workspaceId) => resolveWorkspaceConsumerOrigin(workspaceId),
   };
 }
 
@@ -288,7 +290,7 @@ export async function runBuyerSavedSearchDigests(opts?: {
       }
 
       const publicOrigin = user.workspaceId
-        ? await resolveWorkspaceConsumerOrigin(user.workspaceId)
+        ? await deps.consumerOrigin(user.workspaceId)
         : SITE_URL.replace(/\/$/, "");
       const searchHref = savedQueryToSearchHref(plan.query);
       const searchName =

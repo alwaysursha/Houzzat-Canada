@@ -52,6 +52,14 @@ const SIGNATURE_MARKER = 'data-houzzat-agent-signature="1"';
 const SIGNATURE_PHOTO_PX = 80;
 const SAFE_SIGNATURE_ACCENT = "#0F6B4C";
 
+/** Contact values printed in one signature. Title is intentionally absent. */
+export type SignatureContactShown = {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  brokerage: string | null;
+};
+
 export type TenantEmailAgentIdentity = {
   userId: string;
   name: string;
@@ -80,6 +88,11 @@ export type TenantEmailBrand = {
   signatureHtml: string;
   signatureText: string;
   /**
+   * Name, phone, email, and brokerage actually printed in the signature.
+   * Used only to skip those same lines in the rendered legal footer.
+   */
+  signatureContact: SignatureContactShown;
+  /**
    * Resolved circular headshot / canonical photo URL for the layout footer.
    * Null when no verified photo is available (company signature / missing image).
    */
@@ -99,13 +112,18 @@ export type EmailBrandChrome = {
   footerNote?: string | null;
   /** Circular agent headshot shown beside the legal footer (not in the body). */
   footerAgentPhotoUrl?: string | null;
-  /** Accessible alt text for footerAgentPhotoUrl. */
+  /** Alt text for footerAgentPhotoUrl. */
   footerAgentPhotoAlt?: string | null;
   /**
-   * Legacy body signature injection. Production branded chrome leaves these
-   * unset — the layout footer is the sole signature block.
+   * The one agent signature. Layout renders it in the footer.
+   * Production chrome leaves agentSignatureHtml unset so the body does not repeat it.
+   */
+  footerSignatureHtml?: string | null;
+  /**
+   * Legacy body signature injection. Production chrome leaves this unset.
    */
   agentSignatureHtml?: string | null;
+  /** Plain-text form of the same signature, appended once after the body. */
   agentSignatureText?: string | null;
   /** Subtitle helper e.g. agent message "from your X agent". */
   agentFromLabel?: string | null;
@@ -354,11 +372,23 @@ export function buildAgentEmailSignature(input: {
   /** Tenant fallback title when no assigned agent is present. */
   fallbackTitle?: string | null;
   primaryColor: string;
+  /** Dark footer (HIGH OCTANE) needs light type. Other tenants stay on the mint footer. */
+  surface?: "light" | "dark";
   /** Optional persisted email-headshot association for this agent (read-only). */
   emailHeadshotAssociation?: AgentEmailHeadshotAssociationView | null;
-}): { html: string; text: string; photoUrl: string | null } {
+}): {
+  html: string;
+  text: string;
+  photoUrl: string | null;
+  shown: SignatureContactShown;
+} {
   const accent = resolveSignatureAccent(input.primaryColor);
   const brokerage = input.brokerageRegisteredName?.trim() || null;
+  const dark = input.surface === "dark";
+  const nameColor = dark ? "#F4EFE6" : accent;
+  const detailColor = dark ? "#F4EFE6" : "#334155";
+  const linkColor = dark ? "#C8A66A" : accent;
+  const brokerageColor = dark ? "#E7D7B8" : "#475569";
 
   if (input.agent) {
     const membership = verifiedActiveMembership(
@@ -404,28 +434,28 @@ export function buildAgentEmailSignature(input: {
       : "";
 
     const designationHtml = designation
-      ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:#334155">${escapeHtml(designation)}</div>`
+      ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:${detailColor}">${escapeHtml(designation)}</div>`
       : "";
 
     const phoneHtml = phoneDisplay
       ? tel
-        ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(tel)}" style="color:${escapeAttr(accent)};text-decoration:none;font-weight:600">${escapeHtml(phoneDisplay)}</a></div>`
-        : `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:#334155">${escapeHtml(phoneDisplay)}</div>`
+        ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(tel)}" style="color:${escapeAttr(linkColor)};text-decoration:none;font-weight:600">${escapeHtml(phoneDisplay)}</a></div>`
+        : `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${detailColor}">${escapeHtml(phoneDisplay)}</div>`
       : "";
 
     const emailHtml = email
-      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(`mailto:${email}`)}" style="color:${escapeAttr(accent)};text-decoration:none">${escapeHtml(email)}</a></div>`
+      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(`mailto:${email}`)}" style="color:${escapeAttr(linkColor)};text-decoration:none">${escapeHtml(email)}</a></div>`
       : "";
 
     const brokerageHtml = brokerage
-      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:#475569">${escapeHtml(brokerage)}</div>`
+      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${brokerageColor}">${escapeHtml(brokerage)}</div>`
       : "";
 
     const html = `<table ${SIGNATURE_MARKER} role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt">
       <tr>
         ${photoCell}
         <td valign="top" style="padding:0;vertical-align:top;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
-          <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${escapeAttr(accent)}">${escapeHtml(name)}</div>
+          <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${escapeAttr(nameColor)}">${escapeHtml(name)}</div>
           ${designationHtml}
           ${phoneHtml}
           ${emailHtml}
@@ -438,6 +468,12 @@ export function buildAgentEmailSignature(input: {
       html,
       text: textLines.join("\n"),
       photoUrl: photo?.url ?? null,
+      shown: {
+        name,
+        phone: phoneDisplay,
+        email,
+        brokerage,
+      },
     };
   }
 
@@ -461,42 +497,135 @@ export function buildAgentEmailSignature(input: {
 
   const phoneHtml = phoneDisplay
     ? tel
-      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(tel)}" style="color:${escapeAttr(accent)};text-decoration:none;font-weight:600">${escapeHtml(phoneDisplay)}</a></div>`
-      : `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:#334155">${escapeHtml(phoneDisplay)}</div>`
+      ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4"><a href="${escapeAttr(tel)}" style="color:${escapeAttr(linkColor)};text-decoration:none;font-weight:600">${escapeHtml(phoneDisplay)}</a></div>`
+      : `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${detailColor}">${escapeHtml(phoneDisplay)}</div>`
     : "";
   const brokerageHtml = showBrokerage
-    ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:#475569">${escapeHtml(showBrokerage)}</div>`
+    ? `<div style="margin:6px 0 0;font-size:13px;line-height:1.4;color:${brokerageColor}">${escapeHtml(showBrokerage)}</div>`
     : "";
 
   const html = `<table ${SIGNATURE_MARKER} role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt">
     <tr>
       <td valign="top" style="padding:0;vertical-align:top;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif">
-        <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${escapeAttr(accent)}">${escapeHtml(companyName)}</div>
-        ${fallbackTitle ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:#334155">${escapeHtml(fallbackTitle)}</div>` : ""}
+        <div style="margin:0;font-size:16px;line-height:1.3;font-weight:700;color:${escapeAttr(nameColor)}">${escapeHtml(companyName)}</div>
+        ${fallbackTitle ? `<div style="margin:2px 0 0;font-size:13px;line-height:1.35;color:${detailColor}">${escapeHtml(fallbackTitle)}</div>` : ""}
         ${phoneHtml}
         ${brokerageHtml}
       </td>
     </tr>
   </table>`;
 
-  return { html, text: textLines.join("\n"), photoUrl: null };
+  return {
+    html,
+    text: textLines.join("\n"),
+    photoUrl: null,
+    shown: {
+      name: companyName,
+      phone: phoneDisplay,
+      email: null,
+      brokerage: showBrokerage,
+    },
+  };
+}
+
+const SIGNATURE_CONTACT_LABEL =
+  /^(?:direct|cell|mobile|phone|tel|telephone|email|e-mail|brokerage|agent|name|contact|call|text|office|fax)\s*[:.\-–—]?\s+/i;
+
+function collapseContactLine(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function lineWithoutContactLabel(line: string): string {
+  return line.replace(SIGNATURE_CONTACT_LABEL, "").trim();
+}
+
+function sameExactContactLine(
+  line: string,
+  value: string | null,
+  minimumLength: number,
+): boolean {
+  const target = value?.trim() ?? "";
+  if (target.length < minimumLength) return false;
+  const normalizedTarget = collapseContactLine(target).replace(/[.,]+$/g, "");
+  const candidates = [line, lineWithoutContactLabel(line)].map((candidate) =>
+    collapseContactLine(candidate).replace(/[.,]+$/g, ""),
+  );
+  return candidates.some((candidate) => candidate === normalizedTarget);
+}
+
+function sameDisplayedPhoneLine(line: string, phone: string | null): boolean {
+  const shown = (phone ?? "").replace(/\D/g, "");
+  if (shown.length < 10) return false;
+  const shownKey = shown.slice(-10);
+  const runs = line.match(/\d[\d\s().+-]{6,}\d/g) ?? [];
+  if (runs.length !== 1) return false;
+  const lineDigits = runs[0].replace(/\D/g, "");
+  if (lineDigits.length < 10 || lineDigits.slice(-10) !== shownKey) return false;
+  const words = line
+    .replace(runs[0], " ")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+  if (!words) return true;
+  const allowed = new Set([
+    "direct",
+    "cell",
+    "mobile",
+    "phone",
+    "tel",
+    "telephone",
+    "email",
+    "contact",
+    "call",
+    "text",
+    "office",
+    "fax",
+  ]);
+  return words.split(" ").every((word) => allowed.has(word));
+}
+
+/**
+ * Render-only. Drops a legal-footer line when the whole line is the name,
+ * phone, email, or brokerage already printed in the signature.
+ * Longer notices that merely mention those words stay intact.
+ * Returns "" when every line was a duplicate so the renderer can omit the block.
+ * Returns null when there was no footer text to begin with.
+ */
+export function omitDisplayedSignatureContactFromLegalFooter(
+  footerText: string | null | undefined,
+  shown: SignatureContactShown,
+): string | null {
+  const normalized = normalizeTenantEmailFooterLegalText(footerText);
+  if (!normalized) return null;
+  const kept = normalized.split("\n").filter(
+    (line) =>
+      !sameExactContactLine(line, shown.name, 2) &&
+      !sameExactContactLine(line, shown.email, 3) &&
+      !sameExactContactLine(line, shown.brokerage, 3) &&
+      !sameDisplayedPhoneLine(line, shown.phone),
+  );
+  return kept.join("\n");
 }
 
 /**
  * Map assembled brand → renderer chrome.
- * The assigned-agent signature is rendered once in the body. The layout footer
- * stays the legal block. The headshot stays inside the signature, not a second
- * footer portrait.
+ * The signature is rendered once, inside the layout footer. The body does not
+ * receive a second copy. Stored footer text is not rewritten; only the
+ * rendered note omits contact lines the signature already shows.
  */
 export function toEmailBrandChrome(brand: TenantEmailBrand): EmailBrandChrome {
   const agentName = brand.agent?.name?.trim();
+  const renderedFooter = omitDisplayedSignatureContactFromLegalFooter(
+    brand.footerNote,
+    brand.signatureContact,
+  );
   return {
     brandLabel: brand.displayName,
     brandLogoUrl: brand.logoUrl,
     brandPrimaryColor: brand.primaryColor,
     brandWebsiteUrl: brand.websiteUrl,
-    footerNote: brand.footerNote,
-    agentSignatureHtml: brand.signatureHtml,
+    footerNote: renderedFooter ?? brand.footerNote,
+    footerSignatureHtml: brand.signatureHtml,
     agentSignatureText: brand.signatureText,
     agentFromLabel: agentName || brand.displayName,
     presentation: brand.presentation ?? null,
@@ -743,6 +872,8 @@ export function assembleTenantEmailBrand(input: {
     brokerageRegisteredName: input.brokerageRegisteredName ?? null,
     fallbackTitle: input.agent ? null : input.fallbackTitle,
     primaryColor: mapped.colors.primary,
+    surface:
+      input.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG ? "dark" : "light",
     emailHeadshotAssociation: input.emailHeadshotAssociation ?? null,
   });
 
@@ -767,6 +898,7 @@ export function assembleTenantEmailBrand(input: {
     agent: input.agent,
     signatureHtml: signature.html,
     signatureText: signature.text,
+    signatureContact: signature.shown,
     signaturePhotoUrl: signature.photoUrl,
     footerNote,
     poweredByHouzzatPro: mapped.poweredByHouzzatPro,
@@ -932,9 +1064,11 @@ export async function resolveLeadCustomerEmailChrome(
   });
   return {
     chrome: {
-      agentSignatureHtml: assembled.signatureHtml,
+      footerSignatureHtml: assembled.signatureHtml,
       agentSignatureText: assembled.signatureText,
       agentFromLabel: assembled.agent?.name || assembled.displayName,
+      brandWebsiteUrl: assembled.websiteUrl,
+      ...(assembled.presentation ? { presentation: assembled.presentation } : {}),
     },
     replyTo: null,
   };
