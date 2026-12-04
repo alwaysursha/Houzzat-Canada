@@ -2,6 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { LeadStatus } from "@prisma/client";
 import { canAccessLead, requireAgentContextFromRequest } from "@/lib/agent";
+import { parseAdvancedLeadRequest } from "@/lib/agent/advanced-lead-request";
+import { advancedLeadV2EnabledForAgent } from "@/lib/agent/advanced-lead-flag";
+import {
+  createAdvancedManualLead,
+  duplicateResponse,
+} from "@/lib/agent/create-advanced-manual-lead";
+import {
+  isLeadAlreadyExistsError,
+  visibleDuplicateMatches,
+} from "@/lib/agent/advanced-lead-duplicates";
 import { createManualLead } from "@/lib/agent/create-manual-lead";
 import { resolveLeadImportOwnership } from "@/lib/agent/lead-import-ownership";
 import { CALL_NEW_LEAD_TASK_TITLE } from "@/lib/agent/lead-intake";
@@ -60,25 +70,72 @@ export async function POST(request: Request) {
     );
   }
 
-  const parsed = createSchema.safeParse(json);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  if (!advancedLeadV2EnabledForAgent(ctx.user.email)) {
+    const parsed = createSchema.safeParse(json);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    }
+
+    try {
+      const { leadId } = await createManualLead({
+        name: parsed.data.name,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        organizationId: ownership.organizationId,
+        workspaceId: ownership.workspaceId,
+        agentId: ctx.user.id,
+      });
+
+      return NextResponse.json({ ok: true, leadId });
+    } catch (error) {
+      if (isInvalidContactPhoneError(error)) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      if (isAmbiguousLeadIdentityError(error)) {
+        return NextResponse.json({ error: error.message }, { status: 409 });
+      }
+      throw error;
+    }
+  }
+
+  const parsed = parseAdvancedLeadRequest(json);
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { ok: false, error: parsed.message, message: parsed.message, code: "VALIDATION_ERROR" },
+      { status: 400 },
+    );
+  }
+  if (!ownership.workspaceId) {
+    return NextResponse.json(
+      { ok: false, error: "Workspace required.", message: "Workspace required." },
+      { status: 403 },
+    );
   }
 
   try {
-    const { leadId } = await createManualLead({
-      name: parsed.data.name,
-      email: parsed.data.email,
-      phone: parsed.data.phone,
+    const result = await createAdvancedManualLead({
       organizationId: ownership.organizationId,
       workspaceId: ownership.workspaceId,
       agentId: ctx.user.id,
+      request: parsed.value,
     });
-
-    return NextResponse.json({ ok: true, leadId });
+    return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     if (isInvalidContactPhoneError(error)) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: error.message, message: error.message, code: "VALIDATION_ERROR" },
+        { status: 400 },
+      );
+    }
+    if (isLeadAlreadyExistsError(error)) {
+      const matches = visibleDuplicateMatches(error.matches, (match) =>
+        canAccessLead(ctx, {
+          organizationId: ownership.organizationId,
+          workspaceId: ownership.workspaceId,
+          assignedAgentId: match.assignedAgentId,
+        }),
+      );
+      return NextResponse.json(duplicateResponse(matches), { status: 409 });
     }
     if (isAmbiguousLeadIdentityError(error)) {
       return NextResponse.json({ error: error.message }, { status: 409 });

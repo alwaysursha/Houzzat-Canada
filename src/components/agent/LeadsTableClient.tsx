@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import type { LeadStatus } from "@prisma/client";
 import { CallOutcomeDialog } from "@/components/agent/CallOutcomeDialog";
+import { AdvancedLeadForm } from "@/components/agent/AdvancedLeadForm";
 import { MassEmailForm } from "@/components/agent/LeadEmailForm";
 import { useWebCallOutcomeSession } from "@/components/agent/use-web-call-outcome-session";
 import { webCallOutcomeDialogOpen } from "@/lib/agent/call-outcome-web-session";
@@ -209,12 +210,14 @@ export function LeadsTableClient({
   canAssign,
   teamMembers = [],
   view,
+  advancedLeadV2 = false,
 }: {
   leads: LeadRow[];
   canClaimPond: boolean;
   canAssign?: boolean;
   teamMembers?: AssignableAgent[];
   view: string;
+  advancedLeadV2?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -562,6 +565,32 @@ export function LeadsTableClient({
       setAddPhone("");
       router.refresh();
       if (json.leadId) openLead(json.leadId);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function createAdvancedLead(body: Record<string, unknown>) {
+    setAddError(null);
+    setPending(true);
+    try {
+      const res = await fetch("/api/agent/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        message?: string;
+        leadId?: string;
+      };
+      if (!res.ok) {
+        return json.error || json.message || "Could not create lead";
+      }
+      setAddOpen(false);
+      router.refresh();
+      if (json.leadId) openLead(json.leadId);
+      return null;
     } finally {
       setPending(false);
     }
@@ -1481,7 +1510,14 @@ export function LeadsTableClient({
         </table>
       </div>
 
-      {addOpen ? (
+      {addOpen && advancedLeadV2 ? (
+        <AdvancedLeadForm
+          pending={pending}
+          onClose={() => setAddOpen(false)}
+          onCreate={createAdvancedLead}
+        />
+      ) : null}
+      {addOpen && !advancedLeadV2 ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <button
             type="button"

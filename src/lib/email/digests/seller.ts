@@ -3,6 +3,7 @@ import { joinTenantOrigin, resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/
 import { withPropertyAlertUtm } from "@/lib/email/property-alert-links";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
 import { loadCategoryEmailEnabled } from "@/lib/communications/category-email-gate";
+import { impliedConsentAllowsForUser } from "@/lib/communications/implied-consent-delivery";
 import {
   buildCustomerPreferenceEmailChrome,
   preferenceFooterFields,
@@ -147,6 +148,11 @@ export async function runSellerNeighborhoodReports(opts?: {
       }
 
       if (!(await loadCategoryEmailEnabled(user.id, "seller_report"))) {
+        stats.skipped += 1;
+        continue;
+      }
+
+      if (!(await impliedConsentAllowsForUser(user.id))) {
         stats.skipped += 1;
         continue;
       }

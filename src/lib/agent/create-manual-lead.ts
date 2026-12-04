@@ -40,7 +40,8 @@ export type ManualLeadInput = {
 
 /**
  * Upsert customer by email and resolve-or-create a workspace Lead.
- * Existing identity is reused (sticky assignee). Same path as POST /api/agent/leads.
+ * CSV import keeps this path. The desktop Add Lead form uses it while
+ * Advanced Lead Creation V2 is off. The flagged path uses createAdvancedManualLead.
  *
  * CRM classification is written to the Lead only. User.isBuyer / User.isSeller
  * stay Houzzat consumer/account flags and are never mutated here.

@@ -715,6 +715,8 @@ model Workspace {
   members                           WorkspaceMember[]
   invites                           WorkspaceInvite[]
   leads                             Lead[]
+  consentEvents                     ConsentEvent[]
+  leadContactAttestations           LeadContactAttestation[]
   agentTasks                        AgentTask[]
   leadNotes                         LeadNote[]
   leadEmailLogs                     LeadEmailLog[]
@@ -1228,6 +1230,8 @@ model User {
   agentAppointments             Appointment[]                  @relation("AgentAppointments")
   landingPages                  LandingPage[]
   consentEvents                 ConsentEvent[]
+  consentEventsRecorded         ConsentEvent[]                 @relation("ConsentEventRecordedBy")
+  leadContactAttestations       LeadContactAttestation[]
   emailSuppressions             EmailSuppression[]
   communicationPreferences      CommunicationPreference[]
   communicationPreferenceEvents CommunicationPreferenceEvent[]
@@ -1507,7 +1511,8 @@ model Lead {
   tags          LeadTag[]
   origin        LeadOrigin?
   importRows    LeadImportRow[]
-  conversation  Conversation?
+  conversation         Conversation?
+  contactAttestations  LeadContactAttestation[]
 
   @@unique([workspaceId, id])
   /// One non-null customer per Workspace. SQL is partial:
@@ -2097,6 +2102,29 @@ model LandingPage {
   leads      Lead[]
 }
 
+enum ConsentEventProvenance {
+  CUSTOMER_SUBMITTED
+  AGENT_RECORDED
+}
+
+enum ConsentEventBasis {
+  EXPRESS
+  IMPLIED
+}
+
+enum ConsentExpressMethod {
+  VERBAL
+  WRITTEN
+  ELECTRONIC
+}
+
+enum ImpliedConsentRelationship {
+  EXISTING_BUSINESS
+  EXISTING_NON_BUSINESS
+  INQUIRY
+  BUSINESS_CARD
+}
+
 model ConsentEvent {
   id        String   @id @default(cuid())
   userId    String?
@@ -2107,12 +2135,54 @@ model ConsentEvent {
   ip        String?
   userAgent String?
   createdAt DateTime @default(now())
+  /**
+   * Null on historical rows. Those rows stay customer-submitted terms
+   * acceptances. Lookups use workspaceId + userId or leadId, never email alone.
+   */
+  workspaceId          String?
+  recordedByUserId     String?
+  provenance           ConsentEventProvenance?
+  basis                ConsentEventBasis?
+  method               ConsentExpressMethod?
+  obtainedAt           DateTime?
+  scope                String[]                   @default([])
+  authorizedChannels   String[]                   @default([])
+  evidenceRef          String?
+  expressObtainedBy    String?
+  disclosuresConfirmed Boolean?
+  impliedRelationship  ImpliedConsentRelationship?
+  effectiveFrom        DateTime?
+  expiresAt            DateTime?
 
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  recordedBy User?      @relation("ConsentEventRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+  workspace  Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
 
   @@index([userId, kind])
   @@index([leadId])
   @@index([email])
+  @@index([workspaceId, userId])
+  @@index([workspaceId, leadId])
+}
+
+/**
+ * Append-only agent declaration that permission to contact this lead was
+ * documented. This is not a customer ConsentEvent and does not authorize mail.
+ */
+model LeadContactAttestation {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  leadId           String
+  recordedByUserId String
+  statement        String   @db.Text
+  createdAt        DateTime @default(now())
+
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lead       Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  recordedBy User      @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, leadId])
+  @@index([workspaceId, createdAt])
 }
 
 /**

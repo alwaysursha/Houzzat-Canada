@@ -82,6 +82,7 @@
     "route-planner-merge:selftest": "node --import tsx scripts/route-planner-merge-selftest.ts",
     "lead-request:selftest": "node --import tsx scripts/lead-request-intent-selftest.ts",
     "buyer-digest:selftest": "node --import tsx scripts/buyer-digest-saved-search-selftest.ts",
+    "advanced-lead:selftest": "node --import tsx scripts/advanced-lead-create-selftest.ts",
     "signup-lead-push:selftest": "node --import tsx scripts/signup-lead-push-selftest.ts",
     "staff-notify:selftest": "node --import tsx scripts/staff-notify-emitters-selftest.ts",
     "lead-online-signin:selftest": "node --import tsx scripts/lead-online-signin-selftest.ts",

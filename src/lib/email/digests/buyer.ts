@@ -10,6 +10,7 @@ import { SITE_URL } from "@/lib/constants";
 import { joinTenantOrigin, resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/canonical-public-origin";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
 import { loadCategoryEmailEnabled } from "@/lib/communications/category-email-gate";
+import { impliedConsentAllowsForUser } from "@/lib/communications/implied-consent-delivery";
 import {
   buildCustomerPreferenceEmailChrome,
   preferenceFooterFields,
@@ -63,6 +64,8 @@ export type BuyerDigestDeps = {
   listUsers: (opts?: { userId?: string }) => Promise<BuyerDigestUser[]>;
   findPrimary: (userId: string) => Promise<BuyerDigestPrimary | null>;
   categoryEnabled: (userId: string) => Promise<boolean>;
+  /** False only when this user's implied consent for the digest has expired. */
+  impliedConsentAllows: (userId: string) => Promise<boolean>;
   findListings: typeof findNewListingsForSavedQuery;
   preferenceChrome: typeof buildCustomerPreferenceEmailChrome;
   leadChrome: typeof resolveLeadCustomerEmailChrome;
@@ -108,6 +111,7 @@ function defaultBuyerDigestDeps(): BuyerDigestDeps {
         },
       }),
     categoryEnabled: (userId) => loadCategoryEmailEnabled(userId, "buyer_digest"),
+    impliedConsentAllows: impliedConsentAllowsForUser,
     findListings: findNewListingsForSavedQuery,
     preferenceChrome: buildCustomerPreferenceEmailChrome,
     leadChrome: resolveLeadCustomerEmailChrome,
@@ -268,6 +272,11 @@ export async function runBuyerSavedSearchDigests(opts?: {
       }
 
       if (!(await deps.categoryEnabled(user.id))) {
+        stats.skipped += 1;
+        continue;
+      }
+
+      if (!(await deps.impliedConsentAllows(user.id))) {
         stats.skipped += 1;
         continue;
       }
