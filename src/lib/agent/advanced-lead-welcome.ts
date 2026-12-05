@@ -5,6 +5,7 @@
  * permission required before a message can be sent.
  */
 
+import { isTenantCustomerAccessUrl } from "@/lib/auth/email-access-policy";
 import {
   ctaButton,
   emailLayout,
@@ -75,7 +76,7 @@ export function planAdvancedLeadWelcome(input: {
   }
   if (!input.emailAlertsEnabled) return { send: false, reason: "opted_out" };
   if (input.alreadySent) return { send: false, reason: "already_sent" };
-  if (!isTenantAccountUrl(input.accountUrl)) {
+  if (!isTenantCustomerAccessUrl(input.accountUrl)) {
     return { send: false, reason: "invalid_account_url" };
   }
   return { send: true };
@@ -196,19 +197,6 @@ function profileSentence(profiles: { buyer: boolean; seller: boolean }): string 
     return "Your seller profile is available, so you can follow your property and neighbourhood from your account.";
   }
   return "Your buyer profile is available, so you can explore properties and keep track of searches that match what you're looking for.";
-}
-
-function isTenantAccountUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      url.hostname.length > 0 &&
-      url.pathname === "/auth/sign-in"
-    );
-  } catch {
-    return false;
-  }
 }
 
 function withSignature(text: string, signature: string | null | undefined): string {

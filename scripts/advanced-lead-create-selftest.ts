@@ -359,6 +359,8 @@ function testGlobalFlagDoesNotTreatEmptyAllowListAsEveryone() {
   );
 }
 
+const WELCOME_ACCESS_TOKEN = "a".repeat(64);
+
 function welcomeInput(profiles: { buyer: boolean; seller: boolean }) {
   return {
     requested: true,
@@ -370,7 +372,7 @@ function welcomeInput(profiles: { buyer: boolean; seller: boolean }) {
     emailAlertsEnabled: true,
     alreadySent: false,
     businessName: "HIGH OCTANE Real Estate",
-    accountUrl: "https://www.highoctaneniagara.ca/auth/sign-in",
+    accountUrl: `https://www.highoctaneniagara.ca/api/auth/email-access/start?next=%2Faccount&token=${WELCOME_ACCESS_TOKEN}`,
     chrome: {
       presentation: "high-octane" as const,
       brandLabel: "HIGH OCTANE Real Estate",
@@ -399,8 +401,9 @@ async function testWelcomeEmail() {
       assert.equal(rendered.text.includes("https://houzzat.com"), false);
       assert.match(
         rendered.html,
-        /https:\/\/www\.highoctaneniagara\.ca\/auth\/sign-in/,
+        /https:\/\/www\.highoctaneniagara\.ca\/api\/auth\/email-access\/start/,
       );
+      assert.match(rendered.html, /next=%2Faccount/);
       assert.match(rendered.text, /buyer profile/);
       assert.equal(/password/i.test(rendered.text), false);
       assert.equal(/verified account/i.test(rendered.text), false);
@@ -413,14 +416,14 @@ async function testWelcomeEmail() {
 
   const seller = renderAdvancedLeadWelcomeEmail({
     ...welcomeInput({ buyer: false, seller: true }),
-    accountUrl: "https://re-max-realty.houzzatpro.com/auth/sign-in",
+    accountUrl: `https://re-max-realty.houzzatpro.com/api/auth/email-access/start?next=%2Fowner&token=${WELCOME_ACCESS_TOKEN}`,
     businessName: "RE/MAX REALTY",
     chrome: { brandWebsiteUrl: "https://re-max-realty.houzzatpro.com" },
   });
   assert.match(seller.text, /seller profile/);
   assert.match(
     seller.html,
-    /https:\/\/re-max-realty\.houzzatpro\.com\/auth\/sign-in/,
+    /https:\/\/re-max-realty\.houzzatpro\.com\/api\/auth\/email-access\/start/,
   );
   assert.equal(seller.html.includes("https://houzzat.com"), false);
 

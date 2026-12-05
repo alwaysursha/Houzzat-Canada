@@ -3,6 +3,7 @@ import type {
   OwnerListingStatus,
   Prisma,
 } from "@prisma/client";
+import { sealCustomerEmailHref } from "@/lib/auth/email-access";
 import { SITE_URL } from "@/lib/constants";
 import { excludeStagingSnapshotWhere } from "@/lib/tenancy/templates/high-octane-staging-snapshot";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
@@ -239,7 +240,19 @@ async function createAlert(input: {
     }
   }
 
-  const rendered = (() => {
+  const sealedListingUrl = async (mlsNumber: string) => {
+    const raw = alertListingUrl(mlsNumber);
+    if (!input.workspaceId) return raw;
+    return (
+      (await sealCustomerEmailHref({
+        workspaceId: input.workspaceId,
+        userId: input.userId,
+        href: raw,
+      })) ?? raw
+    );
+  };
+
+  const rendered = await (async () => {
     const t = input.template;
     if (!t) return null;
     if (t.type === "price_reduction") {
@@ -250,7 +263,7 @@ async function createAlert(input: {
         mlsNumber: t.mlsNumber,
         oldPrice: t.oldPrice,
         newPrice: t.newPrice,
-        listingUrl: alertListingUrl(t.mlsNumber),
+        listingUrl: await sealedListingUrl(t.mlsNumber),
         ...footer,
         ...brandChrome,
         imageUrl: t.imageUrl,
@@ -268,7 +281,7 @@ async function createAlert(input: {
         mlsNumber: t.mlsNumber,
         statusLabel: t.statusLabel,
         priceLabel: t.priceLabel,
-        listingUrl: alertListingUrl(t.mlsNumber),
+        listingUrl: await sealedListingUrl(t.mlsNumber),
         areaName: t.areaName,
         ...footer,
         ...brandChrome,
@@ -293,7 +306,7 @@ async function createAlert(input: {
         city: t.city,
         mlsNumber: t.mlsNumber,
         price: t.price,
-        listingUrl: alertListingUrl(t.mlsNumber),
+        listingUrl: await sealedListingUrl(t.mlsNumber),
         ...footer,
         ...brandChrome,
         imageUrl: t.imageUrl,
@@ -310,7 +323,7 @@ async function createAlert(input: {
       city: t.city,
       mlsNumber: t.mlsNumber,
       changes: t.changes,
-      listingUrl: alertListingUrl(t.mlsNumber),
+      listingUrl: await sealedListingUrl(t.mlsNumber),
       ...footer,
       ...brandChrome,
       imageUrl: t.imageUrl,
@@ -337,7 +350,7 @@ async function createAlert(input: {
         mlsNumber: input.mlsNumber ?? "",
         changes: input.body.split("\n").filter(Boolean),
         listingUrl: input.mlsNumber
-          ? alertListingUrl(input.mlsNumber)
+          ? await sealedListingUrl(input.mlsNumber)
           : SITE_URL,
         ...footer,
         ...brandChrome,

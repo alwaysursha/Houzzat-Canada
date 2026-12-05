@@ -1,3 +1,4 @@
+import { redactEmailAccessSecrets } from "@/lib/auth/email-access-policy";
 import { SITE_URL } from "@/lib/constants";
 import { resolveDefaultOrganizationId } from "@/lib/agent";
 import { resolveChildCrmOwnership } from "@/lib/crm-ownership";
@@ -52,8 +53,8 @@ export async function logClientEmail(input: {
       sentById: input.sentById ?? null,
       toEmail: input.toEmail,
       subject: input.rendered.subject,
-      body: input.rendered.text,
-      htmlBody: input.rendered.html,
+      body: redactEmailAccessSecrets(input.rendered.text),
+      htmlBody: redactEmailAccessSecrets(input.rendered.html),
       kind: input.rendered.kind,
       mlsNumber: input.mlsNumber ?? null,
       providerId: input.providerId ?? null,

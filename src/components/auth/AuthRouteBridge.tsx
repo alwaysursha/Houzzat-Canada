@@ -65,7 +65,11 @@ export function AuthRouteBridge({ mode }: { mode: AuthMode }) {
         await performHardSignOut();
         return;
       }
-      openAuth({ mode, callbackUrl });
+      const notice =
+        searchParams.get("notice") === "expired"
+          ? "That secure link expired or was already used. Continue with your email and mobile number to open the page."
+          : null;
+      openAuth({ mode, callbackUrl, notice });
       router.replace(backgroundPath(callbackUrl));
     })();
   }, [mode, openAuth, router, searchParams]);

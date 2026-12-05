@@ -14,6 +14,8 @@ import {
   resolveAuthRedirectUrl,
 } from "@/lib/tenancy/auth-origin";
 import { recordActivityEvent } from "@/lib/analytics/record-activity";
+import { emailAccessProvider } from "@/lib/auth/email-access-provider";
+import { EMAIL_ACCESS_PROVIDER_ID } from "@/lib/auth/email-access-policy";
 import { mobileWorkspaceHandoffProvider } from "@/lib/auth/mobile-handoff-provider";
 import {
   authorizeEmailVerificationToken,
@@ -330,6 +332,7 @@ const providers: Provider[] = [
       };
     },
   }),
+  emailAccessProvider,
   mobileWorkspaceHandoffProvider,
 ];
 
@@ -409,7 +412,8 @@ export const {
       if (
         account?.provider &&
         account.provider !== "credentials" &&
-        account.provider !== VERIFY_EMAIL_PROVIDER_ID
+        account.provider !== VERIFY_EMAIL_PROVIDER_ID &&
+        account.provider !== EMAIL_ACCESS_PROVIDER_ID
       ) {
         return false;
       }

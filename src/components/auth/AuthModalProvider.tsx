@@ -45,6 +45,8 @@ type OpenAuthOptions = {
   intent?: CaptureIntentType | null;
   /** Signup form convenience only. Never stored and never sent as identity. */
   signupPrefill?: AuthSignupPrefill | null;
+  /** Known sign-in notice. Presentation only. */
+  notice?: string | null;
 };
 
 type AuthModalContextValue = {
@@ -53,6 +55,7 @@ type AuthModalContextValue = {
   callbackUrl: string | null;
   intent: CaptureIntentType | null;
   signupPrefill: AuthSignupPrefill | null;
+  accessNotice: string | null;
   openAuth: (options?: OpenAuthOptions) => void;
   closeAuth: () => void;
   setMode: (mode: AuthMode) => void;
@@ -121,8 +124,16 @@ function AuthModalPanel({
     mlsNumber: string | null;
   }) => void;
 }) {
-  const { open, mode, callbackUrl, intent, signupPrefill, closeAuth, setMode } =
-    useAuthModal();
+  const {
+    open,
+    mode,
+    callbackUrl,
+    intent,
+    signupPrefill,
+    accessNotice,
+    closeAuth,
+    setMode,
+  } = useAuthModal();
   const overlayRef = useRef<HTMLDivElement>(null);
   const [loginAgain, setLoginAgain] = useState(false);
   const [prefillEmail, setPrefillEmail] = useState<string | null>(null);
@@ -345,7 +356,7 @@ function AuthModalPanel({
                 <SignInForm
                   callbackUrl={callbackUrl}
                   initialEmail={prefillEmail}
-                  notice={authNotice}
+                  notice={authNotice ?? accessNotice}
                   onSuccess={closeAuth}
                   onSwitchMode={() => setMode("sign-up")}
                 />
@@ -404,7 +415,7 @@ function AuthModalPanel({
                 <SignInForm
                   callbackUrl={callbackUrl}
                   initialEmail={prefillEmail}
-                  notice={authNotice}
+                  notice={authNotice ?? accessNotice}
                   onSuccess={closeAuth}
                   onSwitchMode={() => setMode("sign-up")}
                 />
@@ -451,6 +462,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
   const [signupPrefill, setSignupPrefill] = useState<AuthSignupPrefill | null>(
     null,
   );
+  const [accessNotice, setAccessNotice] = useState<string | null>(null);
   const [phase, setPhase] = useState<PanelPhase>("auth");
   const [tourPrompt, setTourPrompt] = useState<{
     mlsNumber: string;
@@ -461,6 +473,7 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     setCallbackUrl(options?.callbackUrl ?? null);
     setIntent(options?.intent ?? null);
     setSignupPrefill(options?.signupPrefill ?? null);
+    setAccessNotice(options?.notice ?? null);
     setPhase("auth");
     setOpen(true);
   }, []);
@@ -521,11 +534,21 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
       callbackUrl,
       intent,
       signupPrefill,
+      accessNotice,
       openAuth,
       closeAuth,
       setMode,
     }),
-    [open, mode, callbackUrl, intent, signupPrefill, openAuth, closeAuth],
+    [
+      open,
+      mode,
+      callbackUrl,
+      intent,
+      signupPrefill,
+      accessNotice,
+      openAuth,
+      closeAuth,
+    ],
   );
 
   return (

@@ -5,6 +5,11 @@
  */
 
 import { runAdvancedLeadWelcome, type WelcomeEmailStatus } from "@/lib/agent/advanced-lead-welcome";
+import { sealCustomerEmailHref } from "@/lib/auth/email-access";
+import {
+  isTenantCustomerAccessUrl,
+  welcomeAccessPath,
+} from "@/lib/auth/email-access-policy";
 import { normalizeIdentityEmail } from "@/lib/auth/workspace-identity";
 import { lookupEmailSuppression } from "@/lib/communications/suppression";
 import { prismaEmailSuppressionStore } from "@/lib/communications/stores";
@@ -67,7 +72,19 @@ export async function sendAdvancedLeadWelcomeEmail(input: {
       chrome?.chrome.brandLabel?.trim() ||
       workspace?.name?.trim() ||
       "your real estate team";
-    const accountUrl = joinTenantOrigin(origin, "/auth/sign-in");
+    const destination = joinTenantOrigin(
+      origin,
+      welcomeAccessPath(input.profiles),
+    );
+    const sealed = await sealCustomerEmailHref({
+      workspaceId: input.workspaceId,
+      userId: input.customerId,
+      href: destination,
+    });
+    const accountUrl =
+      sealed && isTenantCustomerAccessUrl(sealed)
+        ? sealed
+        : joinTenantOrigin(origin, "/auth/sign-in");
 
     return await runAdvancedLeadWelcome(
       {

@@ -152,6 +152,7 @@ const PLATFORM_SENDER_KINDS = new Set([
   "verify_email_nudge",
   "password_reset",
   "welcome",
+  "email_access",
 ]);
 
 /** Account security mail stays on the existing HouzzatPRO sender. */

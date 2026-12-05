@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/constants";
+import { sealCustomerEmailHref } from "@/lib/auth/email-access";
 import { joinTenantOrigin, resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/canonical-public-origin";
 import { withPropertyAlertUtm } from "@/lib/email/property-alert-links";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
@@ -212,6 +213,25 @@ export async function runSellerNeighborhoodReports(opts?: {
             workspaceId: user.workspaceId,
           });
       }
+      const sealLine = async (
+        line: ReturnType<typeof toLine>,
+      ): Promise<ReturnType<typeof toLine>> => {
+        if (!user.workspaceId) return line;
+        const sealed = await sealCustomerEmailHref({
+          workspaceId: user.workspaceId,
+          userId: user.id,
+          href: line.listingUrl,
+        });
+        return { ...line, listingUrl: sealed ?? line.listingUrl };
+      };
+      const ownerUrl = joinTenantOrigin(publicOrigin, "/owner");
+      const ctaUrl = user.workspaceId
+        ? ((await sealCustomerEmailHref({
+            workspaceId: user.workspaceId,
+            userId: user.id,
+            href: ownerUrl,
+          })) ?? ownerUrl)
+        : ownerUrl;
       const rendered = renderNeighborhoodWeeklyEmail({
         name: user.name,
         homeLabel: label,
@@ -221,11 +241,17 @@ export async function runSellerNeighborhoodReports(opts?: {
         medianSoldLabel: activity.medianSoldPrice
           ? formatPrice(activity.medianSoldPrice)
           : null,
-        newListings: activity.newListings.map((l) => toLine(l, publicOrigin)),
-        soldListings: activity.soldListings.map((l) =>
-          toLine(l, publicOrigin, { sold: true }),
+        newListings: await Promise.all(
+          activity.newListings.map((listing) =>
+            sealLine(toLine(listing, publicOrigin)),
+          ),
         ),
-        ctaUrl: joinTenantOrigin(publicOrigin, "/owner"),
+        soldListings: await Promise.all(
+          activity.soldListings.map((listing) =>
+            sealLine(toLine(listing, publicOrigin, { sold: true })),
+          ),
+        ),
+        ctaUrl,
         ...preferenceFooterFields(chrome),
         ...(leadMail?.chrome ?? {}),
         publishedSellerNeighbourhoodDigestTemplate:

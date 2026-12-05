@@ -1,4 +1,5 @@
 import type { AppointmentStatus, AppointmentType } from "@prisma/client";
+import { sealCustomerEmailHref } from "@/lib/auth/email-access";
 import { emailLayout, escapeAttr, escapeHtml } from "@/lib/email/layout";
 import { sendNotification } from "@/lib/notifications";
 import {
@@ -175,6 +176,7 @@ export function renderAppointmentCustomerEmail(input: {
   chrome: EmailBrandChrome;
   replyTo?: string | null;
   websiteUrl?: string | null;
+  accountUrl?: string | null;
 }): { subject: string; text: string; html: string } {
   const typeLabel = appointmentTypeLabel(input.type);
   const copy = appointmentStatusCopy(input.status, typeLabel);
@@ -191,7 +193,12 @@ export function renderAppointmentCustomerEmail(input: {
     : "Hi,";
   const accent = input.chrome.brandPrimaryColor?.trim() || "#047857";
   const website = input.websiteUrl?.trim() || input.chrome.brandWebsiteUrl?.trim() || null;
-  const accountUrl = website ? `${website.replace(/\/$/, "")}/account` : null;
+  const accountUrl =
+    input.accountUrl !== undefined
+      ? input.accountUrl
+      : website
+        ? `${website.replace(/\/$/, "")}/account`
+        : null;
   const replyTo = input.replyTo?.trim() || null;
 
   const rows = [
@@ -353,6 +360,16 @@ export async function sendAppointmentCustomerEmail(input: {
   const brand = await loadLeadFacingBrand(input);
   if (!brand) return;
   const chrome = toEmailBrandChrome(brand);
+  const website = brand.websiteUrl?.trim() || chrome.brandWebsiteUrl?.trim() || null;
+  const plainAccountUrl = website ? `${website.replace(/\/$/, "")}/account` : null;
+  const accountUrl =
+    plainAccountUrl && input.customerId
+      ? ((await sealCustomerEmailHref({
+          workspaceId: input.workspaceId,
+          userId: input.customerId,
+          href: plainAccountUrl,
+        })) ?? plainAccountUrl)
+      : plainAccountUrl;
   const rendered = renderAppointmentCustomerEmail({
     recipientName: input.recipientName,
     type: input.type,
@@ -365,6 +382,7 @@ export async function sendAppointmentCustomerEmail(input: {
     chrome,
     replyTo: brand.replyTo,
     websiteUrl: brand.websiteUrl,
+    accountUrl,
   });
   const confirmed = input.status === "CONFIRMED";
   await sendNotification({
