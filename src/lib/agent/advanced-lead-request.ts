@@ -16,6 +16,7 @@ export const advancedLeadRequestSchema = z
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().email().max(200),
     phone: z.string().trim().max(40).optional(),
+    sendWelcomeEmail: z.boolean().optional(),
     attestation: z.object({
       confirmed: z.literal(true),
       statement: z.literal(LEAD_CONTACT_ATTESTATION),

@@ -21,6 +21,7 @@ export function AdvancedLeadForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [attested, setAttested] = useState(false);
+  const [sendWelcomeEmail, setSendWelcomeEmail] = useState(false);
   const [buyer, setBuyer] = useState(true);
   const [seller, setSeller] = useState(false);
   const [city, setCity] = useState("");
@@ -87,6 +88,7 @@ export function AdvancedLeadForm({
       email: email.trim(),
       phone: phone.trim() || undefined,
       attestation: { confirmed: true, statement: LEAD_CONTACT_ATTESTATION },
+      sendWelcomeEmail,
       profiles: { buyer, seller },
       buyerSearch: buyer
         ? {
@@ -161,6 +163,15 @@ export function AdvancedLeadForm({
             required
           />
           <span>{LEAD_CONTACT_ATTESTATION}</span>
+        </label>
+        <label className="flex min-h-11 items-start gap-2 text-sm text-[#334155]">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={sendWelcomeEmail}
+            onChange={(event) => setSendWelcomeEmail(event.target.checked)}
+          />
+          <span>Send Welcome Email to this lead</span>
         </label>
         <details className="rounded-md border border-[#d8dee6] p-3">
           <summary className="cursor-pointer text-sm font-semibold text-[#1e2a38]">

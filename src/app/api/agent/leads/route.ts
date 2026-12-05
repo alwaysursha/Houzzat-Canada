@@ -8,6 +8,7 @@ import {
   createAdvancedManualLead,
   duplicateResponse,
 } from "@/lib/agent/create-advanced-manual-lead";
+import { sendAdvancedLeadWelcomeEmail } from "@/lib/agent/advanced-lead-welcome-send";
 import {
   isLeadAlreadyExistsError,
   visibleDuplicateMatches,
@@ -119,7 +120,19 @@ export async function POST(request: Request) {
       agentId: ctx.user.id,
       request: parsed.value,
     });
-    return NextResponse.json({ ok: true, ...result });
+    const welcomeEmail = await sendAdvancedLeadWelcomeEmail({
+      requested: parsed.value.sendWelcomeEmail === true,
+      email: parsed.value.email,
+      name: parsed.value.name,
+      attestationConfirmed: parsed.value.attestation.confirmed,
+      profiles: result.profiles,
+      workspaceId: ownership.workspaceId,
+      leadId: result.leadId,
+      customerId: result.customerId,
+      agentId: ctx.user.id,
+      organizationId: ownership.organizationId,
+    });
+    return NextResponse.json({ ok: true, ...result, welcomeEmail });
   } catch (error) {
     if (isInvalidContactPhoneError(error)) {
       return NextResponse.json(

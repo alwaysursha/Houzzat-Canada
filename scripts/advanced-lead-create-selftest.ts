@@ -17,10 +17,19 @@ import {
   workspaceLeadDuplicateUserWhere,
 } from "../src/lib/agent/advanced-lead-duplicates";
 import {
+  advancedLeadEmailActivationEnabled,
+  advancedLeadV2EnabledForAgent,
+} from "../src/lib/agent/advanced-lead-flag";
+import {
   LEAD_CONTACT_ATTESTATION,
   parseAdvancedLeadRequest,
   type AdvancedLeadRequest,
 } from "../src/lib/agent/advanced-lead-request";
+import {
+  planAdvancedLeadWelcome,
+  renderAdvancedLeadWelcomeEmail,
+  runAdvancedLeadWelcome,
+} from "../src/lib/agent/advanced-lead-welcome";
 import { latestConsentAllowsDelivery } from "../src/lib/communications/implied-consent-delivery";
 import { detectClientWorkspaceOverride } from "../src/lib/tenancy/public-lead-workspace";
 
@@ -312,7 +321,178 @@ function testEmailActivationStaysOffUntilEnabled() {
   }
 }
 
-function main() {
+function testGlobalFlagDoesNotTreatEmptyAllowListAsEveryone() {
+  const env = {
+    ADVANCED_LEAD_V2: "1",
+    ADVANCED_LEAD_V2_EMAIL_ACTIVATION: "1",
+  } as NodeJS.ProcessEnv;
+  assert.equal(advancedLeadV2EnabledForAgent("agent@houzzat.ca", env), false);
+  assert.equal(advancedLeadV2EnabledForAgent("other@tenant.ca", env), false);
+  assert.equal(advancedLeadEmailActivationEnabled(env), true);
+
+  const oneAgent = {
+    ...env,
+    ADVANCED_LEAD_V2_AGENT_EMAILS: "agent@houzzat.ca",
+  } as NodeJS.ProcessEnv;
+  assert.equal(advancedLeadV2EnabledForAgent("agent@houzzat.ca", oneAgent), true);
+  assert.equal(advancedLeadV2EnabledForAgent("other@tenant.ca", oneAgent), false);
+
+  const everyone = {
+    ...env,
+    ADVANCED_LEAD_V2_AGENT_EMAILS: "*",
+  } as NodeJS.ProcessEnv;
+  assert.equal(advancedLeadV2EnabledForAgent("other@tenant.ca", everyone), true);
+  assert.equal(advancedLeadV2EnabledForAgent("agent@houzzat.ca", everyone), true);
+  assert.equal(advancedLeadV2EnabledForAgent("  ", everyone), false);
+  assert.equal(
+    advancedLeadV2EnabledForAgent("other@tenant.ca", {
+      ADVANCED_LEAD_V2: "0",
+      ADVANCED_LEAD_V2_AGENT_EMAILS: "*",
+    } as NodeJS.ProcessEnv),
+    false,
+  );
+  assert.equal(
+    advancedLeadEmailActivationEnabled({
+      ADVANCED_LEAD_V2: "1",
+    } as NodeJS.ProcessEnv),
+    false,
+  );
+}
+
+function welcomeInput(profiles: { buyer: boolean; seller: boolean }) {
+  return {
+    requested: true,
+    email: "casey@example.com",
+    name: "Casey Buyer",
+    attestationConfirmed: true,
+    profiles,
+    suppressed: false as const,
+    emailAlertsEnabled: true,
+    alreadySent: false,
+    businessName: "HIGH OCTANE Real Estate",
+    accountUrl: "https://www.highoctaneniagara.ca/auth/sign-in",
+    chrome: {
+      presentation: "high-octane" as const,
+      brandLabel: "HIGH OCTANE Real Estate",
+      brandWebsiteUrl: "https://www.highoctaneniagara.ca",
+      agentSignatureText: "Alex Agent, HIGH OCTANE",
+    },
+  };
+}
+
+async function testWelcomeEmail() {
+  const skipped = planAdvancedLeadWelcome({
+    ...welcomeInput({ buyer: true, seller: false }),
+    requested: false,
+  });
+  assert.equal(skipped.send, false);
+  if (!skipped.send) assert.equal(skipped.reason, "not_requested");
+
+  let calls = 0;
+  const sent = await runAdvancedLeadWelcome(
+    welcomeInput({ buyer: true, seller: false }),
+    async (rendered) => {
+      calls += 1;
+      assert.equal(rendered.kind, "welcome");
+      assert.equal(rendered.subject, "Welcome to HIGH OCTANE Real Estate");
+      assert.equal(rendered.html.includes("https://houzzat.com"), false);
+      assert.equal(rendered.text.includes("https://houzzat.com"), false);
+      assert.match(
+        rendered.html,
+        /https:\/\/www\.highoctaneniagara\.ca\/auth\/sign-in/,
+      );
+      assert.match(rendered.text, /buyer profile/);
+      assert.equal(/password/i.test(rendered.text), false);
+      assert.equal(/verified account/i.test(rendered.text), false);
+      assert.match(rendered.text, /Alex Agent, HIGH OCTANE/);
+      return { status: "sent" as const };
+    },
+  );
+  assert.equal(sent, "sent");
+  assert.equal(calls, 1);
+
+  const seller = renderAdvancedLeadWelcomeEmail({
+    ...welcomeInput({ buyer: false, seller: true }),
+    accountUrl: "https://re-max-realty.houzzatpro.com/auth/sign-in",
+    businessName: "RE/MAX REALTY",
+    chrome: { brandWebsiteUrl: "https://re-max-realty.houzzatpro.com" },
+  });
+  assert.match(seller.text, /seller profile/);
+  assert.match(
+    seller.html,
+    /https:\/\/re-max-realty\.houzzatpro\.com\/auth\/sign-in/,
+  );
+  assert.equal(seller.html.includes("https://houzzat.com"), false);
+
+  const both = renderAdvancedLeadWelcomeEmail(
+    welcomeInput({ buyer: true, seller: true }),
+  );
+  assert.match(both.text, /buyer and seller profiles/);
+
+  const noSend = async (
+    patch: Partial<ReturnType<typeof welcomeInput>>,
+  ) => {
+    let attempted = 0;
+    const status = await runAdvancedLeadWelcome(
+      { ...welcomeInput({ buyer: true, seller: false }), ...patch },
+      async () => {
+        attempted += 1;
+        return { status: "sent" as const };
+      },
+    );
+    assert.equal(attempted, 0);
+    assert.equal(status, "skipped");
+  };
+  await noSend({ requested: false });
+  await noSend({ suppressed: true });
+  await noSend({ suppressed: "unknown" });
+  await noSend({ emailAlertsEnabled: false });
+  await noSend({ alreadySent: true });
+  await noSend({ attestationConfirmed: false });
+  await noSend({ email: "not-an-email" });
+
+  const failed = await runAdvancedLeadWelcome(
+    welcomeInput({ buyer: true, seller: false }),
+    async () => {
+      throw new Error("mailbox unavailable");
+    },
+  );
+  assert.equal(failed, "failed");
+
+  const queued = await runAdvancedLeadWelcome(
+    welcomeInput({ buyer: false, seller: true }),
+    async () => ({ status: "queued" as const }),
+  );
+  assert.equal(queued, "queued");
+
+  const form = readFileSync("src/components/agent/AdvancedLeadForm.tsx", "utf8");
+  const checkbox = form.indexOf("Send Welcome Email to this lead");
+  const advanced = form.indexOf("Advanced Settings");
+  assert.ok(checkbox > 0 && advanced > checkbox);
+  assert.match(
+    form,
+    /const \[sendWelcomeEmail, setSendWelcomeEmail\] = useState\(false\)/,
+  );
+
+  const route = readFileSync("src/app/api/agent/leads/route.ts", "utf8");
+  const createdAt = route.indexOf("createAdvancedManualLead");
+  const welcomeAt = route.indexOf("sendAdvancedLeadWelcomeEmail({");
+  assert.ok(createdAt > 0 && welcomeAt > createdAt);
+  const duplicate = route.slice(route.indexOf("if (isLeadAlreadyExistsError"));
+  assert.equal(duplicate.includes("sendAdvancedLeadWelcomeEmail"), false);
+
+  const sender = readFileSync(
+    "src/lib/agent/advanced-lead-welcome-send.ts",
+    "utf8",
+  );
+  assert.equal(sender.includes("scheduleCustomerIntroductionSms"), false);
+  assert.equal(sender.includes("listing.create"), false);
+  assert.equal(sender.split("sendAndLogClientEmail(").length, 2);
+  const welcome = readFileSync("src/lib/agent/advanced-lead-welcome.ts", "utf8");
+  assert.equal(welcome.includes("sms"), false);
+}
+
+async function main() {
   process.env.ADVANCED_LEAD_V2 = "1";
   process.env.ADVANCED_LEAD_V2_EMAIL_ACTIVATION = "1";
   testParserRequiresAttestation();
@@ -325,7 +505,12 @@ function main() {
   testDuplicatesStayInWorkspace();
   testBuyerOnlyKeepsExistingSeller();
   testSourcesDoNotPublishOrImpersonate();
+  testGlobalFlagDoesNotTreatEmptyAllowListAsEveryone();
+  await testWelcomeEmail();
   console.log("advanced-lead-create-ok");
 }
 
-main();
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
