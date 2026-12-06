@@ -83,6 +83,7 @@
     "lead-request:selftest": "node --import tsx scripts/lead-request-intent-selftest.ts",
     "buyer-digest:selftest": "node --import tsx scripts/buyer-digest-saved-search-selftest.ts",
     "advanced-lead:selftest": "node --import tsx scripts/advanced-lead-create-selftest.ts",
+    "mobile-lead-create:selftest": "node --import tsx scripts/mobile-lead-create-selftest.ts",
     "smart-email-login:selftest": "node --import tsx scripts/smart-email-login-selftest.ts",
     "signup-lead-push:selftest": "node --import tsx scripts/signup-lead-push-selftest.ts",
     "staff-notify:selftest": "node --import tsx scripts/staff-notify-emitters-selftest.ts",
