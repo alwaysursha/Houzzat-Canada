@@ -29,14 +29,6 @@ export function PrestigeCollectionHome({
   return (
     <div className={styles.home} data-site-template="prestige-collection-one">
       <section className={styles.hero}>
-        {/* Atmosphere only. Not a listing and not a subscriber portrait. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/templates/prestige-collection/hero.jpg"
-          alt=""
-          className={styles.heroMedia}
-          fetchPriority="high"
-        />
         <div className={styles.heroShade} />
         <div className={`${styles.wrap} ${styles.heroGrid}`}>
           <div>
