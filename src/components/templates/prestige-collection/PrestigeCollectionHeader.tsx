@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
+import { Magnetic, PRESTIGE_EASE_OUT } from "./PrestigeMotion";
 import styles from "./prestige-collection.module.css";
 
 const NAV = [
@@ -49,6 +51,7 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [menuPath, setMenuPath] = useState(`${pathname}?${search}`);
+  const closeTimer = useRef(0);
 
   if (menuPath !== `${pathname}?${search}`) {
     setMenuPath(`${pathname}?${search}`);
@@ -71,11 +74,33 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
   }, []);
 
   const name = view.agentName || view.brandName;
+  const openMenu = (label: string) => {
+    window.clearTimeout(closeTimer.current);
+    setMenu(label);
+  };
+  const scheduleClose = () => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => setMenu(null), 140);
+  };
 
   return (
-    <header className={solid || open ? `${styles.header} ${styles.headerSolid}` : styles.header}>
+    <>
+    <motion.header
+      initial={{ y: -70, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ duration: 0.9, delay: 0.15, ease: PRESTIGE_EASE_OUT }}
+      className={solid || open ? `${styles.header} ${styles.headerSolid}` : styles.header}
+    >
       <div className={`${styles.wrap} ${styles.bar}`}>
-        <Link href="/" className={styles.brand} aria-label={`${view.brandName} home`}>
+        <Link
+          href="/"
+          className={styles.brand}
+          aria-label={`${view.brandName} home`}
+          onClick={() => {
+            if (pathname === "/") document.dispatchEvent(new Event("prestige:scroll-top"));
+            setOpen(false);
+          }}
+        >
           {view.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={view.logoUrl} alt="" />
@@ -95,32 +120,45 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
               <div
                 key={link.label}
                 className={styles.navItem}
-                onMouseEnter={() => link.items.length > 0 && setMenu(link.label)}
-                onMouseLeave={() => setMenu(null)}
+                onMouseEnter={() => link.items.length > 0 && openMenu(link.label)}
+                onMouseLeave={() => link.items.length > 0 && scheduleClose()}
               >
                 <Link href={link.href} className={active ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink}>
                   {link.label}
                 </Link>
-                {menu === link.label && link.items.length > 0 ? (
-                  <div className={styles.dropdown}>
-                    <div className={styles.dropdownInner}>
-                      {link.items.map((item) => (
-                        <Link key={item.href} href={item.href} className={styles.dropLink} onClick={() => setMenu(null)}>
-                          <span>
-                            <strong>{item.label}</strong>
-                            <span>{item.meta}</span>
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
+                <AnimatePresence>
+                  {menu === link.label && link.items.length > 0 ? (
+                    <motion.div
+                      key={`${link.label}-menu`}
+                      className={styles.dropdown}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={{ duration: 0.28, ease: PRESTIGE_EASE_OUT }}
+                    >
+                      <div className={styles.dropdownInner}>
+                        {link.items.map((item) => (
+                          <Link key={item.href} href={item.href} className={styles.dropLink} onClick={() => setMenu(null)}>
+                            <span>
+                              <strong>{item.label}</strong>
+                              <span>{item.meta}</span>
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </div>
             );
           })}
         </nav>
         <div className={styles.tools}>
-          {view.agentPhone ? <a className={styles.iconBtn} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+          {view.agentPhone ? (
+            <Magnetic strength={0.12}>
+              <a className={styles.iconBtn} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a>
+            </Magnetic>
+          ) : null}
           <Link className={styles.iconBtn} href="/account/saved">Saved</Link>
           {status === "authenticated" ? (
             <Link className={styles.iconBtn} href="/account">Account</Link>
@@ -132,14 +170,41 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
           </button>
         </div>
       </div>
+    </motion.header>
+    <AnimatePresence>
       {open ? (
-        <div className={`${styles.wrap} ${styles.drawer}`}>
-          {NAV.map((link) => (
-            <Link key={link.label} href={link.href} onClick={() => setOpen(false)}>{link.label}</Link>
-          ))}
-          <Link href="/contact" onClick={() => setOpen(false)}>Contact</Link>
-        </div>
+        <motion.div
+          key="mobile-menu"
+          className={styles.menu}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.4 }}
+          data-lenis-prevent
+        >
+          <div className={styles.menuScroll}>
+            {NAV.map((link, index) => (
+              <motion.div
+                key={link.label}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 10 }}
+                transition={{ delay: 0.06 + index * 0.05, duration: 0.55, ease: PRESTIGE_EASE_OUT }}
+                className={styles.menuItem}
+              >
+                <Link href={link.href} onClick={() => setOpen(false)}>
+                  <span>0{index + 1}</span>
+                  {link.label}
+                </Link>
+              </motion.div>
+            ))}
+            <Link className={styles.button} href="/contact" onClick={() => setOpen(false)}>Book a consultation</Link>
+            {view.agentPhone ? <a className={styles.menuPhone} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+            {name ? <p className={styles.script}>{name}</p> : null}
+          </div>
+        </motion.div>
       ) : null}
-    </header>
+    </AnimatePresence>
+    </>
   );
 }

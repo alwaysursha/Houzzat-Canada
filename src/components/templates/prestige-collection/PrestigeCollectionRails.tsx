@@ -13,6 +13,7 @@ import {
 } from "@/lib/listings/constants";
 import { listingPath } from "@/lib/listings/listing-path";
 import type { ListingCard as ListingCardData } from "@/lib/listings/types";
+import { Reveal, SplitWords } from "./PrestigeMotion";
 import styles from "./prestige-collection.module.css";
 
 type Rails = { featured: ListingCardData[]; sold: ListingCardData[] };
@@ -87,7 +88,9 @@ function Rail({
         <div className={styles.sectionHead}>
           <div>
             <p className={styles.indexRow}><span className={styles.kicker}>{index}</span><span className={styles.rule} /><span className={styles.label}>{eyebrow}</span></p>
-            <h2 className={styles.title}>{title} <em className={styles.serif}>{accent}</em></h2>
+            <h2 className={styles.title}>
+              <SplitWords text={title} /> <em className={styles.serif}><SplitWords text={accent} delay={0.12} /></em>
+            </h2>
           </div>
           <Link className={styles.linkLine} href={href}>{aside}</Link>
         </div>
@@ -95,11 +98,12 @@ function Rail({
         {listings && listings.length === 0 ? <p className={styles.muted}>{empty}</p> : null}
         {listings && listings.length > 0 ? (
           <div className={`${styles.grid} ${styles.cards}`}>
-            {listings.map((listing) => {
+            {listings.map((listing, index) => {
               const closed = isClosedListingStatus(listing.status);
               const address = formatListingAddress(listing).join(", ");
               return (
-                <ListingLink key={listing.mlsNumber} href={listingPath(listing)} className={styles.listing}>
+                <Reveal key={listing.mlsNumber} delay={index * 0.05}>
+                <ListingLink href={listingPath(listing)} className={styles.listing} data-cursor="view">
                   {listing.primaryImageUrl ? (
                     <ListingPhoto src={listing.primaryImageUrl} alt="" width={1200} height={900} />
                   ) : (
@@ -118,6 +122,7 @@ function Rail({
                     </span>
                   </span>
                 </ListingLink>
+                </Reveal>
               );
             })}
           </div>

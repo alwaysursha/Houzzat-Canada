@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { SplitWords } from "./PrestigeMotion";
 import styles from "./prestige-collection.module.css";
 
 const ASSET = "/templates/prestige-collection";
@@ -30,7 +31,9 @@ export function PrestigePageBanner() {
       <img src={`${ASSET}/${page.image}`} alt="" />
       <div className={styles.wrap}>
         <p className={styles.kicker}>{page.eyebrow}</p>
-        <h1 className={styles.title}>{page.title} <em className={styles.serif}>{page.accent}</em></h1>
+        <h1 className={styles.title}>
+          <SplitWords text={page.title} /> <em className={styles.serif}><SplitWords text={page.accent} delay={0.1} /></em>
+        </h1>
       </div>
     </header>
   );

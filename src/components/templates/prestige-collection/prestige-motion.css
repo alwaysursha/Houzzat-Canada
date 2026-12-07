@@ -1,0 +1,21 @@
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+@media (pointer: fine) {
+  html.prestige-cursor,
+  html.prestige-cursor * {
+    cursor: none !important;
+  }
+
+  html.prestige-cursor input,
+  html.prestige-cursor textarea,
+  html.prestige-cursor select {
+    cursor: auto !important;
+  }
+}
