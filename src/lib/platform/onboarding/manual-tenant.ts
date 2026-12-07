@@ -5,10 +5,16 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { writePlatformAuditEvent } from "@/lib/platform/audit";
 import { notifyOfferInvitationEmail } from "@/lib/platform/offers/offer-invitation-emails";
-import { sendCommercialOffer } from "@/lib/platform/offers/manage";
+import {
+  assessDraftOfferForPreparation,
+  linkDraftOfferForPreparedWorkspace,
+  sendCommercialOffer,
+} from "@/lib/platform/offers/manage";
+import { CommercialOfferActionError } from "@/lib/platform/offers/errors";
 import { resendCommercialOfferInvitation } from "@/lib/platform/offers/resend-invitation";
 import { ProvisioningActionError } from "@/lib/platform/provisioning/errors";
 import {
+  assertComplimentaryProvisioningAuthorized,
   COMPLIMENTARY_WORKSPACE_AUTHORIZATION,
   provisionComplimentaryWorkspace,
   type ComplimentaryProvisionResult,
@@ -496,4 +502,208 @@ export async function deriveManualOnboardingIndicators(input: {
       value: workspace.ownerActivations.length > 0 ? "Sent" : "Not Sent",
     },
   ];
+}
+
+/**
+ * Create the first workspace before payment.
+ * Uses complimentary provisioning, stamps the internal subscription as
+ * prepayment, and optionally links an existing draft offer. Does not send
+ * email, create a Stripe customer, or charge the subscriber.
+ */
+export async function prepareWorkspaceBeforePayment(input: {
+  prisma: PrismaClient;
+  operatorId: string;
+  authorization: string;
+  slug: string;
+  displayName: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone: string;
+  brokerageName: string;
+  brokeragePhone: string;
+  planCode: string;
+  prospectId?: string | null;
+  offerId?: string | null;
+}): Promise<{
+  outcome: "created" | "already_present";
+  workspaceId: string;
+  slug: string;
+  hostname: string;
+  subscriptionId: string;
+  offerId: string | null;
+  emailSent: false;
+  paymentInvitationSent: false;
+  ownerActivationSent: false;
+}> {
+  const db = input.prisma;
+  await assertComplimentaryProvisioningAuthorized(
+    db,
+    input.operatorId,
+    input.authorization,
+  );
+
+  const offerId = input.offerId?.trim() || null;
+  const prospectId = input.prospectId?.trim() || null;
+  if (offerId && !prospectId) {
+    throw new ProvisioningActionError(
+      "Select the prospect that owns the draft offer.",
+      "PROSPECT_REQUIRED",
+    );
+  }
+  if (!input.brokeragePhone.trim()) {
+    throw new ProvisioningActionError(
+      "Brokerage telephone number is required.",
+      "INVALID_BROKERAGE_PHONE",
+    );
+  }
+
+  let negotiated: {
+    recurring: number;
+    setup: number;
+    includedSeats: number;
+    additionalSeats: number;
+    planCode: string;
+    billingCadence: string;
+  } | null = null;
+  if (offerId && prospectId) {
+    const offer = await db.commercialOffer.findUnique({
+      where: { id: offerId },
+      select: {
+        id: true,
+        prospectId: true,
+        status: true,
+        workspaceId: true,
+        planCode: true,
+        billingCadence: true,
+        negotiatedRecurringAmountCents: true,
+        setupFeeCents: true,
+        includedSeats: true,
+        additionalSeats: true,
+      },
+    });
+    const existingWorkspace = await db.workspace.findUnique({
+      where: { slug: input.slug.trim().toLowerCase() },
+      select: { id: true },
+    });
+    const decision = assessDraftOfferForPreparation({
+      offer,
+      prospectId,
+      workspaceId: existingWorkspace?.id ?? null,
+    });
+    if (!decision.ok) {
+      switch (decision.code) {
+        case "OFFER_NOT_FOUND":
+          throw new CommercialOfferActionError(decision.message, decision.code, 404);
+        case "OFFER_PROSPECT_MISMATCH":
+        case "OFFER_NOT_DRAFT":
+        case "OFFER_WORKSPACE_CONFLICT":
+          throw new CommercialOfferActionError(decision.message, decision.code, 409);
+        default: {
+          const unreachable: never = decision.code;
+          throw new CommercialOfferActionError(
+            `Offer cannot be linked (${unreachable}).`,
+            "OFFER_LINK_REJECTED",
+            409,
+          );
+        }
+      }
+    }
+    if (decision.offer.planCode !== input.planCode.trim()) {
+      throw new ProvisioningActionError(
+        "Workspace plan must match the draft offer. The offer was not changed.",
+        "PLAN_MISMATCH",
+        409,
+      );
+    }
+    negotiated = {
+      recurring: decision.offer.negotiatedRecurringAmountCents,
+      setup: decision.offer.setupFeeCents,
+      includedSeats: decision.offer.includedSeats,
+      additionalSeats: decision.offer.additionalSeats,
+      planCode: decision.offer.planCode,
+      billingCadence: decision.offer.billingCadence,
+    };
+  }
+
+  const created = await provisionComplimentaryWorkspace({
+    prisma: db,
+    operatorId: input.operatorId,
+    authorization: input.authorization,
+    slug: input.slug,
+    displayName: input.displayName,
+    ownerName: input.ownerName,
+    ownerEmail: input.ownerEmail,
+    ownerPhone: input.ownerPhone,
+    brokerageName: input.brokerageName,
+    brokeragePhone: input.brokeragePhone,
+    planCode: input.planCode,
+  });
+
+  const prepared = await prepareManualTenantWorkspace({
+    prisma: db,
+    operatorId: input.operatorId,
+    authorization: PREPARE_TENANT_WORKSPACE_AUTHORIZATION,
+    workspaceId: created.workspaceId,
+  });
+
+  if (offerId && prospectId) {
+    try {
+      await linkDraftOfferForPreparedWorkspace({
+        prisma: db,
+        offerId,
+        prospectId,
+        workspaceId: created.workspaceId,
+      });
+    } catch (error) {
+      if (error instanceof CommercialOfferActionError) {
+        throw new CommercialOfferActionError(
+          `${error.message} Workspace ${created.slug} is prepared and was not duplicated. Submit the same form again to link this draft if it is still unlinked.`,
+          error.code,
+          error.status,
+        );
+      }
+      throw error;
+    }
+    const after = await db.commercialOffer.findUnique({
+      where: { id: offerId },
+      select: {
+        negotiatedRecurringAmountCents: true,
+        setupFeeCents: true,
+        includedSeats: true,
+        additionalSeats: true,
+        planCode: true,
+        billingCadence: true,
+        status: true,
+      },
+    });
+    if (
+      !negotiated ||
+      !after ||
+      after.status !== "DRAFT" ||
+      after.negotiatedRecurringAmountCents !== negotiated.recurring ||
+      after.setupFeeCents !== negotiated.setup ||
+      after.includedSeats !== negotiated.includedSeats ||
+      after.additionalSeats !== negotiated.additionalSeats ||
+      after.planCode !== negotiated.planCode ||
+      after.billingCadence !== negotiated.billingCadence
+    ) {
+      throw new ProvisioningActionError(
+        "Negotiated offer pricing changed during workspace preparation.",
+        "OFFER_TERMS_CHANGED",
+        409,
+      );
+    }
+  }
+
+  return {
+    outcome: created.outcome,
+    workspaceId: created.workspaceId,
+    slug: created.slug,
+    hostname: created.hostname,
+    subscriptionId: created.subscriptionId,
+    offerId,
+    emailSent: false,
+    paymentInvitationSent: prepared.paymentInvitationSent,
+    ownerActivationSent: prepared.ownerActivationSent,
+  };
 }

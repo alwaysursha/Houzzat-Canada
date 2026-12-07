@@ -10,6 +10,9 @@ import {
   COMPLIMENTARY_WORKSPACE_AUTHORIZATION,
   provisionComplimentaryWorkspace,
 } from "../src/lib/platform/provisioning/complimentary";
+import { prepareWorkspaceBeforePayment } from "../src/lib/platform/onboarding/manual-tenant";
+import { provisioningPhoneSeedFromProspect } from "../src/lib/platform/activation/sync-owner-canonical-profile";
+import { CommercialOfferActionError } from "../src/lib/platform/offers/errors";
 import { assignUnpublishedWorkspaceTheme } from "../src/lib/platform/templates/assign-unpublished-theme";
 import { ProvisioningActionError } from "../src/lib/platform/provisioning/errors";
 import {
@@ -57,6 +60,7 @@ function project(row: Row, select?: Record<string, unknown>): Row {
 function createMemoryPrisma() {
   const tables = new Map<string, Row[]>();
   let nextId = 1;
+  let concealSlug: string | null = null;
   const id = (prefix: string) => `${prefix}_${nextId++}`;
   const table = (name: string) => {
     const rows = tables.get(name) ?? [];
@@ -81,6 +85,16 @@ function createMemoryPrisma() {
         where: { id?: string; slug?: string };
         select?: Record<string, unknown>;
       }) {
+        if (
+          concealSlug &&
+          !args.where.id &&
+          args.where.slug === concealSlug &&
+          args.select &&
+          "members" in args.select
+        ) {
+          concealSlug = null;
+          return null;
+        }
         const row =
           table("workspace").find((item) =>
             args.where.id ? item.id === args.where.id : item.slug === args.where.slug,
@@ -111,6 +125,14 @@ function createMemoryPrisma() {
         return out;
       },
       async create(args: { data: Row; select?: Record<string, unknown> }) {
+        if (
+          typeof args.data.slug === "string" &&
+          table("workspace").some((item) => item.slug === args.data.slug)
+        ) {
+          const error = new Error("Unique constraint failed") as Error & { code?: string };
+          error.code = "P2002";
+          throw error;
+        }
         return project(insert("workspace", { status: "ACTIVE", ...args.data }), args.select);
       },
       async update(args: { where: { id: string }; data: Row }) {
@@ -218,6 +240,32 @@ function createMemoryPrisma() {
       async create(args: { data: Row; select?: Record<string, unknown> }) {
         return project(insert("subscription", args.data), args.select);
       },
+      async update(args: { where: { id: string }; data: Row }) {
+        const row = table("subscription").find((item) => item.id === args.where.id);
+        if (!row) throw new Error("subscription missing");
+        Object.assign(row, args.data);
+        return { ...row };
+      },
+    },
+    commercialOffer: {
+      async findUnique(args: {
+        where: { id?: string; workspaceId?: string | null };
+        select?: Record<string, unknown>;
+      }) {
+        const row =
+          table("offer").find((item) =>
+            args.where.id
+              ? item.id === args.where.id
+              : item.workspaceId === args.where.workspaceId,
+          ) ?? null;
+        return row ? project(row, args.select) : null;
+      },
+      async update(args: { where: { id: string }; data: Row }) {
+        const row = table("offer").find((item) => item.id === args.where.id);
+        if (!row) throw new Error("offer missing");
+        Object.assign(row, args.data);
+        return { ...row };
+      },
     },
     workspaceEntitlement: {
       async upsert(args: {
@@ -312,6 +360,9 @@ function createMemoryPrisma() {
     },
     rows(name: string) {
       return table(name);
+    },
+    concealSlugOnce(slug: string) {
+      concealSlug = slug;
     },
   };
   return api;
@@ -594,6 +645,202 @@ assert.equal(trialHost.ok, false);
 if (previousScope === undefined) delete process.env.TENANT_DOMAIN_SCOPE;
 else process.env.TENANT_DOMAIN_SCOPE = previousScope;
 clearHostResolutionCacheForTests();
+
+const preparedDb = createMemoryPrisma();
+seedOperator(preparedDb);
+preparedDb.rows("offer").push({
+  id: "offer_draft",
+  prospectId: "prospect_example",
+  status: "DRAFT",
+  workspaceId: null,
+  planCode: "TEAM",
+  billingCadence: "MONTHLY",
+  negotiatedRecurringAmountCents: 29900,
+  setupFeeCents: 34900,
+  includedSeats: 4,
+  additionalSeats: 0,
+});
+const otherBefore = {
+  id: "ws_other",
+  slug: "other-tenant",
+  name: "Other Tenant",
+  status: "ACTIVE",
+};
+preparedDb.rows("workspace").push({ ...otherBefore });
+const brokeragePhone = provisioningPhoneSeedFromProspect("9055550199");
+assert.ok(brokeragePhone);
+const preparedInput = {
+  prisma: preparedDb as unknown as PrismaClient,
+  operatorId: "op_admin",
+  authorization: COMPLIMENTARY_WORKSPACE_AUTHORIZATION,
+  slug: "example-brand",
+  displayName: "Team Example Brand",
+  ownerName: "Example Owner",
+  ownerEmail: "owner@example-brand.test",
+  ownerPhone: "4165550100",
+  brokerageName: "Example Brokerage Inc",
+  brokeragePhone: "9055550199",
+  planCode: "TEAM",
+  prospectId: "prospect_example",
+  offerId: "offer_draft",
+};
+const prepared = await prepareWorkspaceBeforePayment(preparedInput);
+assert.equal(prepared.outcome, "created");
+assert.equal(prepared.slug, "example-brand");
+assert.equal(prepared.hostname, "example-brand.houzzatpro.com");
+assert.equal(prepared.emailSent, false);
+assert.equal(prepared.paymentInvitationSent, false);
+assert.equal(prepared.ownerActivationSent, false);
+assert.equal(prepared.offerId, "offer_draft");
+const preparedIdentity = preparedDb.rows("identity").find((row) => row.workspaceId === prepared.workspaceId);
+assert.equal(preparedIdentity?.agentRegisteredName, "Example Owner");
+assert.equal(preparedIdentity?.agentCellPhone, provisioningPhoneSeedFromProspect("4165550100")?.phone);
+assert.equal(preparedIdentity?.brokerageRegisteredName, "Example Brokerage Inc");
+assert.equal(preparedIdentity?.brokeragePhone, brokeragePhone.phone);
+const preparedSubscription = preparedDb.rows("subscription").find((row) => row.id === prepared.subscriptionId);
+assert.equal(preparedSubscription?.source, "INTERNAL");
+assert.equal(preparedSubscription?.recurringAmountCents, 0);
+assert.equal(preparedSubscription?.setupFeeCents, 0);
+assert.equal(preparedSubscription?.stripeSubscriptionId, null);
+assert.equal(preparedSubscription?.offerId, null);
+assert.equal(
+  (preparedSubscription?.commercialSnapshotJson as { manualOnboarding?: string }).manualOnboarding,
+  "PREPAYMENT",
+);
+assert.equal(preparedDb.rows("branding").find((row) => row.workspaceId === prepared.workspaceId)?.themeId, null);
+const linkedOffer = preparedDb.rows("offer").find((row) => row.id === "offer_draft");
+assert.equal(linkedOffer?.workspaceId, prepared.workspaceId);
+assert.equal(linkedOffer?.status, "DRAFT");
+assert.equal(linkedOffer?.negotiatedRecurringAmountCents, 29900);
+assert.equal(linkedOffer?.setupFeeCents, 34900);
+const repeated = await prepareWorkspaceBeforePayment(preparedInput);
+assert.equal(repeated.outcome, "already_present");
+assert.equal(repeated.workspaceId, prepared.workspaceId);
+assert.equal(preparedDb.rows("workspace").filter((row) => row.slug === "example-brand").length, 1);
+const beforeRace = preparedDb.counts();
+preparedDb.concealSlugOnce("example-brand");
+const raced = await prepareWorkspaceBeforePayment(preparedInput);
+assert.equal(raced.outcome, "already_present");
+assert.equal(raced.workspaceId, prepared.workspaceId);
+assert.equal(preparedDb.counts().workspaces, beforeRace.workspaces);
+assert.equal(preparedDb.counts().users, beforeRace.users);
+assert.equal(preparedDb.counts().subscriptions, beforeRace.subscriptions);
+assert.equal(
+  preparedDb.rows("offer").find((row) => row.id === "offer_draft")?.additionalSeats,
+  0,
+);
+await assert.rejects(
+  () =>
+    prepareWorkspaceBeforePayment({
+      ...preparedInput,
+      planCode: "SOLO",
+      offerId: null,
+      prospectId: null,
+    }),
+  (error: unknown) => error instanceof ProvisioningActionError && error.code === "PLAN_MISMATCH",
+);
+assert.equal(
+  preparedDb.rows("subscription").find((row) => row.id === prepared.subscriptionId)?.planCode,
+  "TEAM",
+);
+assert.equal(
+  preparedDb.rows("offer").find((row) => row.id === "offer_draft")?.negotiatedRecurringAmountCents,
+  29900,
+);
+assert.equal(
+  preparedDb.rows("offer").find((row) => row.id === "offer_draft")?.setupFeeCents,
+  34900,
+);
+assert.equal(preparedDb.rows("offer").length, 1);
+assert.deepEqual(
+  preparedDb.rows("workspace").find((row) => row.id === "ws_other"),
+  otherBefore,
+);
+
+await assert.rejects(
+  () =>
+    prepareWorkspaceBeforePayment({
+      ...preparedInput,
+      slug: "second-brand",
+      displayName: "Second Brand",
+      ownerEmail: "second@example-brand.test",
+      offerId: "offer_missing",
+    }),
+  (error: unknown) => error instanceof CommercialOfferActionError && error.code === "OFFER_NOT_FOUND",
+);
+await assert.rejects(
+  () =>
+    prepareWorkspaceBeforePayment({
+      ...preparedInput,
+      slug: "cross-brand",
+      displayName: "Cross Brand",
+      ownerEmail: "cross@example-brand.test",
+      prospectId: "prospect_other",
+    }),
+  (error: unknown) =>
+    error instanceof CommercialOfferActionError && error.code === "OFFER_PROSPECT_MISMATCH",
+);
+assert.equal(preparedDb.rows("workspace").some((row) => row.slug === "cross-brand"), false);
+
+preparedDb.rows("user").push({
+  id: "user_taken",
+  email: "taken@example-brand.test",
+  workspaceId: "ws_other",
+  password: "hash",
+});
+await assert.rejects(
+  () =>
+    prepareWorkspaceBeforePayment({
+      ...preparedInput,
+      slug: "taken-brand",
+      displayName: "Taken Brand",
+      ownerEmail: "taken@example-brand.test",
+      offerId: null,
+      prospectId: null,
+    }),
+  (error: unknown) => error instanceof ProvisioningActionError && error.code === "EXISTING_USER",
+);
+
+await assert.rejects(
+  () =>
+    provisionComplimentaryWorkspace({
+      ...preparedInput,
+      slug: "example-brand",
+      displayName: "Different Name",
+      ownerEmail: "other-owner@example-brand.test",
+    }),
+  (error: unknown) => error instanceof ProvisioningActionError && error.code === "EXISTING_TENANT",
+);
+
+preparedDb.rows("domain").push({
+  hostname: "fresh-host.houzzatpro.com",
+  workspaceId: "ws_other",
+  kind: "PLATFORM",
+  role: "PRIMARY",
+  status: "ACTIVE",
+});
+await assert.rejects(
+  () =>
+    provisionComplimentaryWorkspace({
+      ...preparedInput,
+      slug: "fresh-host",
+      displayName: "Fresh Host",
+      ownerEmail: "fresh@example-brand.test",
+      offerId: undefined,
+      prospectId: undefined,
+    }),
+  (error: unknown) => error instanceof ProvisioningActionError && error.code === "DOMAIN_FAILED",
+);
+
+await assert.rejects(
+  () =>
+    provisionComplimentaryWorkspace({
+      ...launchInput(preparedDb),
+      slug: "www",
+      displayName: "Public Site",
+    }),
+  (error: unknown) => error instanceof ProvisioningActionError && error.code === "INVALID_HOSTNAME",
+);
 
 console.log("high-octane-complimentary-provision-selftest: ok");
 }

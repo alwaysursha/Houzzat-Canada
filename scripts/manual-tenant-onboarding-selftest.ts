@@ -24,6 +24,13 @@ import { ProvisioningActionError } from "../src/lib/platform/provisioning/errors
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function main() {
+const internalSubscription = {
+  id: "sub_internal",
+  source: "INTERNAL",
+  stripeSubscriptionId: null,
+  stripeCheckoutSessionId: null,
+  commercialSnapshotJson: { kind: "COMPLIMENTARY" } as { kind: string; manualOnboarding?: string },
+};
 const reused = await prepareManualTenantWorkspace({
   prisma: fakePrisma({
     workspace: {
@@ -31,13 +38,7 @@ const reused = await prepareManualTenantWorkspace({
       slug: "high-octane-real-estate",
       name: "HIGH OCTANE Real Estate",
       status: "ACTIVE",
-      currentSubscription: {
-        id: "sub_internal",
-        source: "INTERNAL",
-        stripeSubscriptionId: null,
-        stripeCheckoutSessionId: null,
-        commercialSnapshotJson: { kind: "COMPLIMENTARY" },
-      },
+      currentSubscription: internalSubscription,
       members: [{ user: { email: "saad@highoctaneniagara.ca" } }],
     },
   }),
@@ -53,6 +54,9 @@ assert.equal(reused.workspaceId, "ws_high_octane");
 assert.equal(reused.emailSent, false);
 assert.equal(reused.paymentInvitationSent, false);
 assert.equal(reused.ownerActivationSent, false);
+assert.equal(internalSubscription.commercialSnapshotJson.manualOnboarding, "PREPAYMENT");
+assert.equal(internalSubscription.stripeSubscriptionId, null);
+assert.equal(internalSubscription.stripeCheckoutSessionId, null);
 
 let createdCalls = 0;
 const created = await prepareManualTenantWorkspace({

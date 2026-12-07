@@ -744,24 +744,89 @@ function createFakePrisma(state: FakeState): PrismaClient {
     workspaceMember: {
       async findUnique({
         where,
+        select,
       }: {
         where: {
           id?: string;
           workspaceId_userId?: { workspaceId: string; userId: string };
         };
+        select?: { user?: unknown; workspace?: unknown };
       }) {
+        const present = (hit: FakeMember) => {
+          if (!select?.user && !select?.workspace) return { ...hit };
+          const user = state.users.get(hit.userId);
+          const workspace = state.workspaces.get(hit.workspaceId);
+          return {
+            role: hit.role,
+            status: hit.status,
+            user: user
+              ? {
+                  name: user.name,
+                  phone: user.phone ?? null,
+                  agentProfile: null,
+                }
+              : null,
+            workspace: workspace
+              ? {
+                  primaryAgentId: null,
+                  professionalIdentity: null,
+                }
+              : null,
+          };
+        };
         if (where.id) {
           const hit = state.members.find((m) => m.id === where.id);
-          return hit ? { ...hit } : null;
+          return hit ? present(hit) : null;
         }
         if (where.workspaceId_userId) {
           const { workspaceId, userId } = where.workspaceId_userId;
           const hit = state.members.find(
             (m) => m.workspaceId === workspaceId && m.userId === userId,
           );
-          return hit ? { ...hit } : null;
+          return hit ? present(hit) : null;
         }
         return null;
+      },
+      async findMany({
+        where,
+      }: {
+        where: { workspaceId?: string; role?: string; status?: string };
+      }) {
+        return state.members
+          .filter((member) => {
+            if (where.workspaceId && member.workspaceId !== where.workspaceId) {
+              return false;
+            }
+            if (where.role && member.role !== where.role) return false;
+            if (where.status && member.status !== where.status) return false;
+            return true;
+          })
+          .map((member) => ({
+            ...member,
+            user: { email: state.users.get(member.userId)?.email ?? "" },
+          }));
+      },
+      async count({
+        where,
+      }: {
+        where?: {
+          workspaceId?: string;
+          status?: string;
+          userId?: { not?: string };
+          user?: { agentProfile?: { is?: { active?: boolean } } };
+        };
+      }) {
+        return state.members.filter((member) => {
+          if (where?.workspaceId && member.workspaceId !== where.workspaceId) {
+            return false;
+          }
+          if (where?.status && member.status !== where.status) return false;
+          if (where?.userId?.not && member.userId === where.userId.not) {
+            return false;
+          }
+          if (where?.user?.agentProfile?.is) return false;
+          return true;
+        }).length;
       },
       async create({ data }: { data: Record<string, unknown> }) {
         const member: FakeMember = {
@@ -870,9 +935,17 @@ function createFakePrisma(state: FakeState): PrismaClient {
         return { ...row };
       },
     },
+    lead: {
+      async count() {
+        return 0;
+      },
+    },
     agentProfile: {
       async findUnique() {
         return null;
+      },
+      async create({ data }: { data: Record<string, unknown> }) {
+        return { id: id("ap"), ...data };
       },
       async upsert({
         create,
@@ -2030,6 +2103,183 @@ async function main() {
     assertProtectedUnchanged(state, before);
     console.log(
       "[9] Domain step failure keeps workspace non-ACTIVE... PASS",
+    );
+  }
+
+  // Prepared workspace → paid subscription. Synthetic terms only.
+  {
+    const state = emptyState();
+    seedProtectedWorkspaces(state);
+    const before = snapshotProtected(state);
+    const seeded = seedPaidSubscription(state, {
+      status: "ACTIVE",
+      planCode: "TEAM",
+      includedSeats: 4,
+      additionalSeats: 0,
+      acceptedEmail: "owner@example-brand.test",
+      contactName: "Example Owner",
+      businessName: "Team Example Brand",
+      brokerageName: "Example Brokerage Inc",
+      phone: "4165550100",
+    });
+    const offer = state.offers.get(seeded.offerId)!;
+    offer.workspaceId = "ws_prepared";
+    offer.negotiatedRecurringAmountCents = 29900;
+    offer.setupFeeCents = 34900;
+    offer.billingCadence = "MONTHLY";
+
+    const ownerId = "user_prepared";
+    state.users.set(ownerId, {
+      id: ownerId,
+      email: "owner@example-brand.test",
+      name: "Example Owner",
+      role: "AGENT",
+      password: null,
+      isBuyer: false,
+      isSeller: false,
+      platformOperatorId: null,
+      phone: "4165550100",
+      workspaceId: "ws_prepared",
+    });
+    state.workspaces.set("ws_prepared", {
+      id: "ws_prepared",
+      slug: "example-brand",
+      name: "Team Example Brand",
+      status: "ACTIVE",
+      currentSubscriptionId: "sub_internal",
+      billingOwnerUserId: ownerId,
+      brokerageAffiliation: "Example Brokerage Inc",
+    });
+    state.members.push({
+      id: "mem_prepared",
+      workspaceId: "ws_prepared",
+      userId: ownerId,
+      role: "OWNER",
+      status: "ACTIVE",
+      joinedAt: new Date("2026-06-01T00:00:00.000Z"),
+    });
+    state.subscriptions.set("sub_internal", {
+      id: "sub_internal",
+      workspaceId: "ws_prepared",
+      offerId: null,
+      billingCustomerId: "bc_internal",
+      source: "INTERNAL",
+      status: "ACTIVE",
+      planCode: "TEAM",
+      entitlementProfileCode: "TEAM",
+      includedSeats: 4,
+      additionalSeats: 0,
+      commercialSnapshotJson: {
+        kind: "COMPLIMENTARY",
+        manualOnboarding: "PREPAYMENT",
+        planCode: "TEAM",
+        stripe: false,
+      },
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: null,
+    });
+    state.billingCustomers.set("bc_internal", {
+      id: "bc_internal",
+      email: "owner@example-brand.test",
+      workspaceId: "ws_prepared",
+      prospectId: null,
+      source: "INTERNAL",
+      stripeCustomerId: null,
+    });
+    state.brandings.set("ws_prepared", {
+      workspaceId: "ws_prepared",
+      tier: "GENERIC",
+      displayName: "Team Example Brand",
+      themeId: null,
+      contactEmail: "owner@example-brand.test",
+      brokeragePhone: "9055550199",
+    });
+    state.domains.push({
+      id: "dom_prepared",
+      workspaceId: "ws_prepared",
+      hostname: "example-brand.houzzatpro.com",
+      kind: "PLATFORM",
+      role: "PRIMARY",
+      status: "ACTIVE",
+      verifiedAt: new Date("2026-06-01T00:00:00.000Z"),
+      verificationToken: null,
+    });
+
+    const prisma = createFakePrisma(state);
+    const result = await provisionPaidSubscription({
+      subscriptionId: seeded.subscriptionId,
+      prisma,
+    });
+    assert.equal(result.outcome, "succeeded", result.lastError ?? "no error");
+    assert.equal(result.workspaceId, "ws_prepared");
+
+    const workspaces = tenantWorkspaces(state);
+    assert.equal(workspaces.length, 1);
+    assert.equal(workspaces[0]!.slug, "example-brand");
+    assert.equal(workspaces[0]!.name, "Team Example Brand");
+    assert.equal(workspaces[0]!.status, "ACTIVE");
+    assert.equal(workspaces[0]!.currentSubscriptionId, seeded.subscriptionId);
+
+    const owners = state.users;
+    const sameEmail = [...owners.values()].filter(
+      (user) => user.email === "owner@example-brand.test",
+    );
+    assert.equal(sameEmail.length, 1);
+    assert.equal(sameEmail[0]!.id, ownerId);
+    assert.equal(
+      state.members.filter(
+        (member) =>
+          member.workspaceId === "ws_prepared" && member.role === "OWNER",
+      ).length,
+      1,
+    );
+
+    const internal = state.subscriptions.get("sub_internal")!;
+    const paid = state.subscriptions.get(seeded.subscriptionId)!;
+    assert.equal(internal.status, "CANCELLED");
+    assert.equal(paid.status, "ACTIVE");
+    assert.equal(paid.source, "STRIPE");
+    assert.equal(paid.workspaceId, "ws_prepared");
+    assert.equal(paid.planCode, "TEAM");
+    assert.equal(paid.includedSeats, 4);
+    assert.equal(
+      [...state.subscriptions.values()].filter(
+        (row) => row.workspaceId === "ws_prepared" && row.status === "ACTIVE",
+      ).length,
+      1,
+    );
+
+    const linked = state.offers.get(seeded.offerId)!;
+    assert.equal(linked.workspaceId, "ws_prepared");
+    assert.equal(linked.negotiatedRecurringAmountCents, 29900);
+    assert.equal(linked.setupFeeCents, 34900);
+    assert.equal(linked.includedSeats, 4);
+    assert.equal(linked.additionalSeats, 0);
+    assert.equal(linked.planCode, "TEAM");
+
+    const branding = state.brandings.get("ws_prepared")!;
+    assert.equal(branding.displayName, "Team Example Brand");
+    assert.equal(branding.brokeragePhone, "9055550199");
+    assert.equal(branding.themeId, null);
+    assert.equal(
+      state.domains.filter((domain) => domain.workspaceId === "ws_prepared")
+        .length,
+      1,
+    );
+    assert.equal(
+      state.domains.find((domain) => domain.workspaceId === "ws_prepared")!
+        .hostname,
+      "example-brand.houzzatpro.com",
+    );
+    assert.equal(
+      read("src/lib/platform/provisioning/steps.ts").includes(
+        "workspaceProfessionalIdentity",
+      ),
+      false,
+    );
+    assertProtectedUnchanged(state, before);
+    console.log(
+      "[10] Prepared workspace is reused by the paid subscription... PASS",
     );
   }
 

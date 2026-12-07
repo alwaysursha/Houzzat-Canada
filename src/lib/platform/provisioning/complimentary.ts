@@ -14,7 +14,6 @@ import { ProvisioningActionError } from "@/lib/platform/provisioning/errors";
 import { ensureWorkspacePlatformDomain } from "@/lib/platform/provisioning/create-platform-domain";
 import { provisionWorkspaceCrmRoutingSettingsIfAbsent } from "@/lib/platform/provisioning/crm-routing";
 import { PROVISIONING_RESERVED_SLUGS } from "@/lib/platform/provisioning/constants";
-import { slugifyWorkspaceName } from "@/lib/platform/provisioning/slug";
 import { platformHostnameForWorkspaceSlug } from "@/lib/tenancy/platform-hostname";
 import { upsertProfessionalIdentityFields } from "@/lib/tenancy/professional-identity/manage";
 import { requireMasterAdminAssignableThemeId } from "@/lib/tenancy/templates";
@@ -34,6 +33,8 @@ export type ComplimentaryProvisionInput = {
   ownerEmail: string;
   ownerPhone: string;
   brokerageName: string;
+  /** Stored on WorkspaceProfessionalIdentity. Omitted values do not clear a saved number. */
+  brokeragePhone?: string | null;
   planCode: string;
   themeId?: string | null;
 };
@@ -65,6 +66,114 @@ function assertPlanCode(planCode: string): PlanCode {
   );
 }
 
+export async function assertComplimentaryProvisioningAuthorized(
+  db: PrismaClient,
+  operatorId: string,
+  authorization: string,
+): Promise<void> {
+  if (authorization !== COMPLIMENTARY_WORKSPACE_AUTHORIZATION) {
+    throw new ProvisioningActionError(
+      "Complimentary provisioning requires explicit Master Admin authorization.",
+      "AUTHORIZATION_REQUIRED",
+    );
+  }
+  await requireMasterAdmin(db, operatorId);
+}
+
+const complimentaryWorkspaceSelect = {
+  id: true,
+  status: true,
+  name: true,
+  currentSubscription: {
+    select: {
+      id: true,
+      source: true,
+      status: true,
+      planCode: true,
+      stripeSubscriptionId: true,
+      stripeCheckoutSessionId: true,
+    },
+  },
+  members: {
+    where: { role: "OWNER" as const, status: "ACTIVE" as const },
+    select: { user: { select: { id: true, email: true, password: true } } },
+    take: 5,
+  },
+};
+
+function assertReusableComplimentaryWorkspace(
+  workspace: {
+    status: string;
+    name: string;
+    currentSubscription: {
+      source: string;
+      status: string;
+      planCode: string | null;
+      stripeSubscriptionId: string | null;
+      stripeCheckoutSessionId: string | null;
+    } | null;
+    members: Array<{ user: { email: string } | null }>;
+  },
+  displayName: string,
+  ownerEmail: string,
+  planCode: string,
+): void {
+  const subscription = workspace.currentSubscription;
+  if (subscription && subscription.planCode !== planCode) {
+    throw new ProvisioningActionError(
+      "This workspace is already prepared on a different plan. The offer and subscription were not changed.",
+      "PLAN_MISMATCH",
+      409,
+    );
+  }
+  const owner = workspace.members[0]?.user ?? null;
+  const reusable =
+    workspace.status === "ACTIVE" &&
+    workspace.name === displayName &&
+    (owner == null || owner.email === ownerEmail) &&
+    (subscription == null ||
+      (subscription.source === "INTERNAL" &&
+        subscription.status === "ACTIVE" &&
+        subscription.stripeSubscriptionId == null &&
+        subscription.stripeCheckoutSessionId == null));
+  if (!reusable) {
+    throw new ProvisioningActionError(
+      "Workspace slug already belongs to another tenant.",
+      "EXISTING_TENANT",
+      409,
+    );
+  }
+}
+
+async function createWorkspaceOrRejectDuplicate(
+  db: PrismaClient,
+  data: {
+    slug: string;
+    name: string;
+    status: "ACTIVE";
+    brokerageAffiliation: string;
+  },
+): Promise<{ id: string } | "conflict"> {
+  try {
+    return await db.workspace.create({
+      data,
+      select: { id: true },
+    });
+  } catch (error) {
+    if (isUniqueConstraint(error)) return "conflict";
+    throw error;
+  }
+}
+
+function isUniqueConstraint(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2002"
+  );
+}
+
 async function requireMasterAdmin(db: PrismaClient, operatorId: string): Promise<void> {
   const operator = await db.platformOperator.findUnique({
     where: { id: operatorId },
@@ -82,15 +191,12 @@ async function requireMasterAdmin(db: PrismaClient, operatorId: string): Promise
 export async function provisionComplimentaryWorkspace(
   input: ComplimentaryProvisionInput,
 ): Promise<ComplimentaryProvisionResult> {
-  if (input.authorization !== COMPLIMENTARY_WORKSPACE_AUTHORIZATION) {
-    throw new ProvisioningActionError(
-      "Complimentary provisioning requires explicit Master Admin authorization.",
-      "AUTHORIZATION_REQUIRED",
-    );
-  }
-
   const db = input.prisma;
-  await requireMasterAdmin(db, input.operatorId);
+  await assertComplimentaryProvisioningAuthorized(
+    db,
+    input.operatorId,
+    input.authorization,
+  );
 
   const slug = input.slug.trim().toLowerCase();
   const displayName = input.displayName.trim();
@@ -108,12 +214,8 @@ export async function provisionComplimentaryWorkspace(
       "INVALID_IDENTITY",
     );
   }
-  if (slugifyWorkspaceName(displayName) !== slug) {
-    throw new ProvisioningActionError(
-      "Workspace slug must match the business name.",
-      "SLUG_MISMATCH",
-    );
-  }
+  // Display name and slug are independent. Format, reserved names, uniqueness,
+  // and hostname policy still apply, and existing workspaces are not renamed.
   if ((PROVISIONING_RESERVED_SLUGS as readonly string[]).includes(slug)) {
     throw new ProvisioningActionError(
       "This slug belongs to an existing platform tenant.",
@@ -129,75 +231,75 @@ export async function provisionComplimentaryWorkspace(
   if (!phone) {
     throw new ProvisioningActionError("Owner phone is not usable.", "INVALID_PHONE");
   }
-
-  const plan = getPlanDefinition(planCode);
-  const existing = await db.workspace.findUnique({
-    where: { slug },
-    select: {
-      id: true,
-      status: true,
-      name: true,
-      currentSubscription: {
-        select: {
-          id: true,
-          source: true,
-          status: true,
-          stripeSubscriptionId: true,
-          stripeCheckoutSessionId: true,
-        },
-      },
-      members: {
-        where: { role: "OWNER", status: "ACTIVE" },
-        select: { user: { select: { id: true, email: true, password: true } } },
-        take: 5,
-      },
-    },
-  });
-
-  const owner = existing?.members[0]?.user ?? null;
-  if (existing) {
-    const subscription = existing.currentSubscription;
-    const sameComplimentary =
-      existing.status === "ACTIVE" &&
-      existing.name === displayName &&
-      owner?.email === ownerEmail &&
-      subscription?.source === "INTERNAL" &&
-      subscription.status === "ACTIVE" &&
-      subscription.stripeSubscriptionId == null &&
-      subscription.stripeCheckoutSessionId == null;
-    if (!sameComplimentary) {
+  const brokeragePhoneInput = input.brokeragePhone?.trim() ?? "";
+  let brokeragePhoneDisplay: string | null = null;
+  if (brokeragePhoneInput) {
+    const brokeragePhone = provisioningPhoneSeedFromProspect(brokeragePhoneInput);
+    if (!brokeragePhone) {
       throw new ProvisioningActionError(
-        "Workspace slug already belongs to another tenant.",
-        "EXISTING_TENANT",
-        409,
+        "Enter a valid brokerage telephone number.",
+        "INVALID_BROKERAGE_PHONE",
       );
     }
+    brokeragePhoneDisplay = brokeragePhone.phone;
+  }
+
+  const plan = getPlanDefinition(planCode);
+  let resolved = await db.workspace.findUnique({
+    where: { slug },
+    select: complimentaryWorkspaceSelect,
+  });
+  if (resolved) {
+    assertReusableComplimentaryWorkspace(resolved, displayName, ownerEmail, planCode);
+  }
+
+  let createdWorkspaceId: string | null = null;
+  if (!resolved) {
+    const created = await createWorkspaceOrRejectDuplicate(db, {
+      slug,
+      name: displayName,
+      status: "ACTIVE",
+      brokerageAffiliation: brokerageName,
+    });
+    if (created === "conflict") {
+      resolved = await db.workspace.findUnique({
+        where: { slug },
+        select: complimentaryWorkspaceSelect,
+      });
+      if (!resolved) {
+        throw new ProvisioningActionError(
+          "A workspace with this slug already exists. Submit the same form again to reuse it, or open the existing workspace.",
+          "SLUG_TAKEN",
+          409,
+        );
+      }
+      assertReusableComplimentaryWorkspace(resolved, displayName, ownerEmail, planCode);
+    } else {
+      createdWorkspaceId = created.id;
+    }
+  }
+
+  const createdNow = resolved == null;
+  const owner = resolved?.members[0]?.user ?? null;
+  const workspace = resolved ?? { id: createdWorkspaceId ?? "" };
+  if (!workspace.id) {
+    throw new ProvisioningActionError(
+      "Workspace preparation did not produce a workspace.",
+      "WORKSPACE_NOT_CREATED",
+    );
   }
 
   const emailOwner = await db.user.findFirst({
     where: { email: ownerEmail },
     select: { id: true, workspaceId: true },
   });
-  if (emailOwner && emailOwner.workspaceId !== existing?.id) {
+  if (emailOwner && emailOwner.workspaceId !== workspace.id) {
     throw new ProvisioningActionError(
-      "Owner email already belongs to another workspace.",
+      "Owner email already belongs to another workspace. Open that workspace, or use a different owner email.",
       "EXISTING_USER",
       409,
     );
   }
-
-  const createdNow = !existing;
-  const workspace =
-    existing ??
-    (await db.workspace.create({
-      data: {
-        slug,
-        name: displayName,
-        status: "ACTIVE",
-        brokerageAffiliation: brokerageName,
-      },
-      select: { id: true },
-    }));
 
   let user =
     owner ??
@@ -209,20 +311,36 @@ export async function provisionComplimentaryWorkspace(
       : null);
 
   if (!user) {
-    user = await db.user.create({
-      data: {
-        email: ownerEmail,
-        workspaceId: workspace.id,
-        name: ownerName,
-        role: "AGENT",
-        password: null,
-        isBuyer: false,
-        isSeller: false,
-        phone: phone.phone,
-        phoneE164: phone.phoneE164,
-      },
-      select: { id: true, password: true },
-    });
+    try {
+      user = await db.user.create({
+        data: {
+          email: ownerEmail,
+          workspaceId: workspace.id,
+          name: ownerName,
+          role: "AGENT",
+          password: null,
+          isBuyer: false,
+          isSeller: false,
+          phone: phone.phone,
+          phoneE164: phone.phoneE164,
+        },
+        select: { id: true, password: true },
+      });
+    } catch (error) {
+      if (!isUniqueConstraint(error)) throw error;
+      const raced = await db.user.findFirst({
+        where: { email: ownerEmail },
+        select: { id: true, password: true, workspaceId: true },
+      });
+      if (!raced || raced.workspaceId !== workspace.id) {
+        throw new ProvisioningActionError(
+          "Owner email already belongs to another workspace. Open that workspace, or use a different owner email.",
+          "EXISTING_USER",
+          409,
+        );
+      }
+      user = { id: raced.id, password: raced.password };
+    }
   }
 
   const membership = await db.workspaceMember.findUnique({
@@ -232,15 +350,26 @@ export async function provisionComplimentaryWorkspace(
     select: { id: true },
   });
   if (!membership) {
-    await db.workspaceMember.create({
-      data: {
-        workspaceId: workspace.id,
-        userId: user.id,
-        role: "OWNER",
-        status: "ACTIVE",
-        joinedAt: new Date(),
-      },
-    });
+    try {
+      await db.workspaceMember.create({
+        data: {
+          workspaceId: workspace.id,
+          userId: user.id,
+          role: "OWNER",
+          status: "ACTIVE",
+          joinedAt: new Date(),
+        },
+      });
+    } catch (error) {
+      if (!isUniqueConstraint(error)) throw error;
+      const raced = await db.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: { workspaceId: workspace.id, userId: user.id },
+        },
+        select: { id: true },
+      });
+      if (!raced) throw error;
+    }
   }
 
   await db.workspace.update({
@@ -275,12 +404,16 @@ export async function provisionComplimentaryWorkspace(
     });
   }
 
+  const priorIdentity = await db.workspaceProfessionalIdentity.findUnique({
+    where: { workspaceId: workspace.id },
+    select: { brokeragePhone: true },
+  });
   await upsertProfessionalIdentityFields(db, workspace.id, {
     agentRegisteredName: ownerName,
     agentDesignation: null,
     agentCellPhone: phone.phone,
     brokerageRegisteredName: brokerageName,
-    brokeragePhone: null,
+    brokeragePhone: brokeragePhoneDisplay ?? priorIdentity?.brokeragePhone ?? null,
     brokerageFax: null,
     brokerageAddress: null,
   });
@@ -313,11 +446,19 @@ export async function provisionComplimentaryWorkspace(
     where: { workspaceId: workspace.id, source: "INTERNAL" },
     select: {
       id: true,
+      planCode: true,
       stripeSubscriptionId: true,
       stripeCheckoutSessionId: true,
       stripePriceId: true,
     },
   });
+  if (subscription && subscription.planCode !== planCode) {
+    throw new ProvisioningActionError(
+      "This workspace is already prepared on a different plan. The offer and subscription were not changed.",
+      "PLAN_MISMATCH",
+      409,
+    );
+  }
   if (!subscription) {
     subscription = await db.subscription.create({
       data: {
@@ -345,6 +486,7 @@ export async function provisionComplimentaryWorkspace(
       },
       select: {
         id: true,
+        planCode: true,
         stripeSubscriptionId: true,
         stripeCheckoutSessionId: true,
         stripePriceId: true,

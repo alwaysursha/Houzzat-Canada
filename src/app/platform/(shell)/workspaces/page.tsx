@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PrepareWorkspaceLauncher } from "@/components/platform/PrepareWorkspaceLauncher";
 import {
   PlatformBadge,
   PlatformEmptyState,
@@ -48,8 +49,10 @@ export default async function PlatformWorkspacesPage({ searchParams }: PageProps
     <>
       <PlatformPageHeader
         title="Workspaces"
-        description="Tenant workspaces with commercial metadata only. Read-only — no suspend or edit controls."
-      />
+        description="Tenant workspaces. The table stays read-only. Prepare a workspace before payment without charging or sending email."
+      >
+        <PrepareWorkspaceLauncher />
+      </PlatformPageHeader>
 
       {errorMessage ? (
         <PlatformErrorState title="Workspaces unavailable" message={errorMessage} />
