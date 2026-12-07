@@ -621,7 +621,12 @@ function testLegacyPreservedAndNoDuplicateSends() {
 
   const buyerSrc = read("src/lib/email/digests/buyer.ts");
   const sellerSrc = read("src/lib/email/digests/seller.ts");
-  assert.equal((buyerSrc.match(/sendAndLogClientEmail\(/g) ?? []).length, 1);
+  // Buyer digest injects the shared sender once and calls that dependency once.
+  assert.equal((buyerSrc.match(/send:\s*sendAndLogClientEmail\b/g) ?? []).length, 1);
+  assert.equal((buyerSrc.match(/deps\.send\(/g) ?? []).length, 1);
+  assert.equal((buyerSrc.match(/sendAndLogClientEmail\(/g) ?? []).length, 0);
+  assert.match(buyerSrc, /preferenceFooterFields\(chrome\)/);
+  assert.match(buyerSrc, /leadMail\?\.chrome/);
   assert.equal((sellerSrc.match(/sendAndLogClientEmail\(/g) ?? []).length, 1);
   assert.match(buyerSrc, /loadPublishedSavedSearchDigestOverride/);
   assert.match(sellerSrc, /loadPublishedSellerNeighbourhoodDigestOverride/);
