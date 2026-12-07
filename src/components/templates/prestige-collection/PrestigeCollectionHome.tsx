@@ -41,15 +41,14 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
     <div className={styles.home} data-site-template="prestige-collection-one">
       <PrestigeHero view={view} />
       <Marquee areas={areas} />
-      <PrestigeCollectionRails />
-
+      <PrestigeCollectionRails>
       <Reveal as="section" className={styles.section}>
         <div className={`${styles.wrap} ${styles.split}`} id="about">
           <div>
             <p className={styles.script}>{name}</p>
             <p className={styles.eyebrow}>
               <span className={styles.rule} />
-              <span>{view.designation || "Profile"}</span>
+              <span>{view.designation || view.brandName}</span>
               {view.brokerageName ? <span>{view.brokerageName}</span> : null}
             </p>
             <figure className={styles.portrait}>
@@ -57,7 +56,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={view.portraitUrl} alt="" />
               ) : (
-                <div className={styles.emptyPortrait}>Portrait is added from the workspace profile.</div>
+                <div className={styles.emptyPortrait} aria-hidden="true" />
               )}
             </figure>
           </div>
@@ -66,7 +65,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
             <h2 className={styles.title}>
               <SplitWords text="Considered representation," /> <em className={styles.serif}><SplitWords text="from first brief to keys." delay={0.12} /></em>
             </h2>
-            <p className={styles.lede}>{view.bio || "A biography appears when it is saved on the workspace profile."}</p>
+            {view.bio ? <p className={styles.lede}>{view.bio}</p> : null}
             <div className={styles.actions}>
               <Link className={styles.buttonGhost} href="/about">About {name}</Link>
               {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
@@ -121,6 +120,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
           )}
         </div>
       </section>
+      </PrestigeCollectionRails>
 
       <section className={styles.section}>
         <div className={styles.wrap}>
@@ -169,7 +169,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
             <h2 className={styles.title}>
               <SplitWords text="Let's find" /> <em className={styles.serif}><SplitWords text="the one." delay={0.12} /></em>
             </h2>
-            <p className={styles.lede}>A search, a sale, or a question uses the existing contact and chat tools.</p>
+            <p className={styles.lede}>Whether you are beginning a search, considering a sale or simply want a clear read on the market, the first conversation is straightforward and without obligation.</p>
             <div className={styles.actions}>
               <Link className={styles.button} href="/contact">Book a private call</Link>
               {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
@@ -217,13 +217,22 @@ function Section({
 }
 
 function Marquee({ areas }: { areas: string[] }) {
-  const items = areas.length > 0 ? areas : ["Residential", "Commercial", "For lease", "Sold", "Private appointments"];
+  const specialities = ["Residential", "Commercial", "Leased", "Sold", "Private appointments", "By referral"];
+  return (
+    <section className={styles.marquee} aria-label="Service areas and specialities">
+      {areas.length > 0 ? <MarqueeRow items={areas} /> : null}
+      <MarqueeRow items={specialities} reverse={areas.length > 0} />
+    </section>
+  );
+}
+
+function MarqueeRow({ items, reverse = false }: { items: string[]; reverse?: boolean }) {
   const row = [...items, ...items];
   return (
-    <div className={styles.marquee} aria-label="Service areas">
-      <div className={styles.marqueeTrack}>
-        {row.map((item, index) => <span key={`${item}-${index}`}>{item}</span>)}
-      </div>
+    <div className={reverse ? `${styles.marqueeTrack} ${styles.marqueeReverse}` : styles.marqueeTrack} aria-hidden="true">
+      {row.map((item, index) => (
+        <span key={`${item}-${index}`}>{item}<i /></span>
+      ))}
     </div>
   );
 }

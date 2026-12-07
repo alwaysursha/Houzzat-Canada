@@ -61,11 +61,14 @@ export function MarketingBelowHeader({
     (royalCollection || prestigeCollection ? !isPro : !immersive);
 
   useEffect(() => {
-    try {
-      setFramed(window.self !== window.top);
-    } catch {
-      setFramed(true);
-    }
+    const frame = requestAnimationFrame(() => {
+      try {
+        setFramed(window.self !== window.top);
+      } catch {
+        setFramed(true);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   if (isPro) {
@@ -77,9 +80,9 @@ export function MarketingBelowHeader({
   return (
     <SeoLocationProvider>
       <div className="flex min-h-0 flex-1 flex-col">
-        {!hideChrome ? <HomepagePersonalizationBanner cities={cities} /> : null}
-        {!hideChrome ? <SavedSearchChipBar cities={cities} /> : null}
-        <main className="min-h-0 flex-1">
+        {!hideChrome && !(prestigeCollection && pathname === "/") ? <HomepagePersonalizationBanner cities={cities} /> : null}
+        {!hideChrome && !(prestigeCollection && pathname === "/") ? <SavedSearchChipBar cities={cities} /> : null}
+        <main className={prestigeCollection && pathname !== "/" ? "min-h-0 flex-1 pt-[88px]" : "min-h-0 flex-1"}>
           {!hideChrome && pathname !== "/" ? (
             <AccountVerifiedSuccessBanner />
           ) : null}
