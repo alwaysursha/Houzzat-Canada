@@ -179,6 +179,169 @@ async function linkDraftOfferToWorkspace(
   });
 }
 
+export type DraftOfferPreparationRow = {
+  id: string;
+  prospectId: string;
+  status: string;
+  workspaceId: string | null;
+  planCode: string;
+  billingCadence: string;
+  negotiatedRecurringAmountCents: number;
+  setupFeeCents: number;
+  includedSeats: number;
+  additionalSeats: number;
+};
+
+export type DraftOfferLinkRejectionCode =
+  | "OFFER_NOT_FOUND"
+  | "OFFER_PROSPECT_MISMATCH"
+  | "OFFER_NOT_DRAFT"
+  | "OFFER_WORKSPACE_CONFLICT";
+
+export type DraftOfferLinkDecision =
+  | { ok: true; alreadyLinked: boolean; offer: DraftOfferPreparationRow }
+  | { ok: false; code: DraftOfferLinkRejectionCode; message: string };
+
+/** Read-only eligibility for linking a draft offer. Does not change terms. */
+export function assessDraftOfferForPreparation(input: {
+  offer: DraftOfferPreparationRow | null;
+  prospectId: string;
+  workspaceId: string | null;
+}): DraftOfferLinkDecision {
+  const offer = input.offer;
+  if (!offer) {
+    return {
+      ok: false,
+      code: "OFFER_NOT_FOUND",
+      message: "Draft offer was not found.",
+    };
+  }
+  if (offer.prospectId !== input.prospectId) {
+    return {
+      ok: false,
+      code: "OFFER_PROSPECT_MISMATCH",
+      message: "This offer belongs to a different prospect and was not linked.",
+    };
+  }
+  if (offer.status !== "DRAFT") {
+    return {
+      ok: false,
+      code: "OFFER_NOT_DRAFT",
+      message: "Only a draft offer can be linked. The offer was not sent or changed.",
+    };
+  }
+  if (offer.workspaceId && offer.workspaceId !== input.workspaceId) {
+    return {
+      ok: false,
+      code: "OFFER_WORKSPACE_CONFLICT",
+      message: "This offer is already linked to a different workspace.",
+    };
+  }
+  return {
+    ok: true,
+    alreadyLinked: offer.workspaceId != null && offer.workspaceId === input.workspaceId,
+    offer,
+  };
+}
+
+function rejectDraftOfferLink(
+  decision: Extract<DraftOfferLinkDecision, { ok: false }>,
+): never {
+  switch (decision.code) {
+    case "OFFER_NOT_FOUND":
+      throw new CommercialOfferActionError(decision.message, decision.code, 404);
+    case "OFFER_PROSPECT_MISMATCH":
+    case "OFFER_NOT_DRAFT":
+    case "OFFER_WORKSPACE_CONFLICT":
+      throw new CommercialOfferActionError(decision.message, decision.code, 409);
+    default: {
+      const unreachable: never = decision.code;
+      throw new CommercialOfferActionError(
+        `Offer cannot be linked (${unreachable}).`,
+        "OFFER_LINK_REJECTED",
+        409,
+      );
+    }
+  }
+}
+
+/**
+ * Link a draft offer to a prepared workspace without editing negotiated terms
+ * and without sending the offer.
+ */
+export async function linkDraftOfferForPreparedWorkspace(input: {
+  prisma: PrismaClient;
+  offerId: string;
+  prospectId: string;
+  workspaceId: string;
+}): Promise<{ alreadyLinked: boolean }> {
+  const db = input.prisma;
+  const offer = await db.commercialOffer.findUnique({
+    where: { id: input.offerId },
+    select: {
+      id: true,
+      prospectId: true,
+      status: true,
+      workspaceId: true,
+      planCode: true,
+      billingCadence: true,
+      negotiatedRecurringAmountCents: true,
+      setupFeeCents: true,
+      includedSeats: true,
+      additionalSeats: true,
+    },
+  });
+  const decision = assessDraftOfferForPreparation({
+    offer,
+    prospectId: input.prospectId,
+    workspaceId: input.workspaceId,
+  });
+  if (!decision.ok) rejectDraftOfferLink(decision);
+  const before = {
+    negotiatedRecurringAmountCents: decision.offer.negotiatedRecurringAmountCents,
+    setupFeeCents: decision.offer.setupFeeCents,
+    planCode: decision.offer.planCode,
+    billingCadence: decision.offer.billingCadence,
+    includedSeats: decision.offer.includedSeats,
+    additionalSeats: decision.offer.additionalSeats,
+    status: decision.offer.status,
+  };
+  if (!decision.alreadyLinked) {
+    await linkDraftOfferToWorkspace(db, input.offerId, input.workspaceId);
+  }
+  const after = await db.commercialOffer.findUnique({
+    where: { id: input.offerId },
+    select: {
+      negotiatedRecurringAmountCents: true,
+      setupFeeCents: true,
+      planCode: true,
+      billingCadence: true,
+      includedSeats: true,
+      additionalSeats: true,
+      status: true,
+      workspaceId: true,
+    },
+  });
+  if (
+    !after ||
+    after.workspaceId !== input.workspaceId ||
+    after.status !== before.status ||
+    after.negotiatedRecurringAmountCents !== before.negotiatedRecurringAmountCents ||
+    after.setupFeeCents !== before.setupFeeCents ||
+    after.planCode !== before.planCode ||
+    after.billingCadence !== before.billingCadence ||
+    after.includedSeats !== before.includedSeats ||
+    after.additionalSeats !== before.additionalSeats
+  ) {
+    throw new CommercialOfferActionError(
+      "Negotiated offer terms changed during linking.",
+      "OFFER_TERMS_CHANGED",
+      409,
+    );
+  }
+  return { alreadyLinked: decision.alreadyLinked };
+}
+
 export async function createDraftCommercialOffer(input: {
   prospectId: string;
   operatorId: string;
