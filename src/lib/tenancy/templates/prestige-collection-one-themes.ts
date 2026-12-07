@@ -1,8 +1,8 @@
 /**
  * Prestige Collection — Signature One.
  * Operator-assigned. Not offered in the owner Website Design catalog.
- * Supplied atmosphere photographs were not license-cleared, so this template
- * ships without them. Tenant portraits come from the workspace profile.
+ * Licensed atmosphere photography ships with the template. A subscriber portrait
+ * comes only from that workspace profile.
  */
 import {
   PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,

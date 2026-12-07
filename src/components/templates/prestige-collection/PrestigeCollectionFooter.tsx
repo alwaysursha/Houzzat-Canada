@@ -2,64 +2,88 @@ import Link from "next/link";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import styles from "./prestige-collection.module.css";
 
-const DISCOVER = [
-  { href: "/search?transactionType=SALE", label: "Homes for sale" },
-  { href: "/search?transactionType=LEASE", label: "Homes for lease" },
-  { href: "/search?status=SOLD&transactionType=SALE", label: "Sold properties" },
-  { href: "/open-houses", label: "Open houses" },
-  { href: "/pre-construction", label: "Preconstruction" },
-  { href: "/communities", label: "Communities" },
-] as const;
-
-const TOOLS = [
-  { href: "/home-valuation", label: "Estimated property value" },
-  { href: "/tools/affordability", label: "Affordability" },
-  { href: "/tools/seller-readiness", label: "Seller readiness" },
-  { href: "/route-planner", label: "Route planner" },
-  { href: "/blog", label: "Journal" },
-  { href: "/about", label: "About" },
+const COLUMNS = [
+  {
+    title: "Buy",
+    links: [
+      { label: "All residences", href: "/search?transactionType=SALE" },
+      { label: "New listings", href: "/search?transactionType=SALE&sort=newest" },
+      { label: "Open houses", href: "/open-houses" },
+      { label: "Recently sold", href: "/search?status=SOLD&transactionType=SALE" },
+    ],
+  },
+  {
+    title: "Rent",
+    links: [
+      { label: "Homes for lease", href: "/search?transactionType=LEASE" },
+      { label: "Commercial", href: "/search?segment=COMMERCIAL&transactionType=SALE" },
+    ],
+  },
+  {
+    title: "Sell",
+    links: [
+      { label: "Home valuation", href: "/home-valuation" },
+      { label: "Seller readiness", href: "/tools/seller-readiness" },
+      { label: "Buyer affordability", href: "/tools/affordability" },
+    ],
+  },
+  {
+    title: "Studio",
+    links: [
+      { label: "About", href: "/about" },
+      { label: "Neighbourhoods", href: "/communities" },
+      { label: "Contact", href: "/contact" },
+      { label: "Saved searches", href: "/account/searches" },
+    ],
+  },
 ] as const;
 
 export function PrestigeCollectionFooter({ view }: { view: PrestigeCollectionView }) {
+  const name = view.agentName || view.brandName;
   return (
     <footer className={styles.footer}>
-      <div className={`${styles.wrap} ${styles.footerGrid}`}>
-        <div>
-          <p className={styles.script}>{view.brandName}</p>
-          {view.brokerageName ? <p className={styles.muted}>{view.brokerageName}</p> : null}
-          {view.brokeragePhone ? <p className={styles.muted}>{view.brokeragePhone}</p> : null}
-          {view.agentPhone ? <p className={styles.muted}>{view.agentPhone}</p> : null}
-          {view.email ? <p className={styles.muted}>{view.email}</p> : null}
+      <div className={styles.wrap}>
+        <div className={styles.footerTop}>
+          <div>
+            {view.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={view.logoUrl} alt="" height={48} />
+            ) : (
+              <p className={styles.kicker}>{view.brandName}</p>
+            )}
+            <p className={styles.title}>A rarer kind of home. <em className={styles.serif}>A quieter way to find it.</em></p>
+            <p className={styles.muted}>{name}{view.designation ? ` · ${view.designation}` : ""}{view.brokerageName ? ` · ${view.brokerageName}` : ""}</p>
+            <div className={styles.actions}>
+              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+              {view.email ? <a className={styles.linkLine} href={`mailto:${view.email}`}>{view.email}</a> : null}
+            </div>
+          </div>
+          <div className={styles.panel}>
+            <p className={styles.kicker}>The private list</p>
+            <p>New listings and open houses use the existing saved-search and email tools.</p>
+            <div className={styles.actions}>
+              <Link className={styles.button} href="/account/searches">Saved searches</Link>
+              <Link className={styles.buttonGhost} href="/preferences/email">Email preferences</Link>
+            </div>
+          </div>
         </div>
-        <div>
-          <p className={styles.kicker}>Discover</p>
-          {DISCOVER.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
+        <div className={styles.columns}>
+          {COLUMNS.map((column) => (
+            <div key={column.title}>
+              <h3>{column.title}</h3>
+              {column.links.map((link) => (
+                <Link key={link.href} href={link.href}>{link.label}</Link>
+              ))}
+            </div>
           ))}
         </div>
-        <div>
-          <p className={styles.kicker}>Tools</p>
-          {TOOLS.map((item) => (
-            <Link key={item.href} href={item.href}>
-              {item.label}
-            </Link>
-          ))}
-        </div>
-        <div>
-          <p className={styles.kicker}>Account</p>
-          <Link href="/account">Saved homes and searches</Link>
-          <Link href="/account/searches">Property alerts</Link>
-          <Link href="/contact">Contact</Link>
+        <div className={styles.legal}>
+          <span>Listings appear when an authorized feed is connected.</span>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <span>Powered by HouzzatPRO</span>
         </div>
       </div>
-      <p className={`${styles.wrap} ${styles.legal}`}>
-        Listing information appears only when this workspace has an authorized feed.
-        Powered by HouzzatPRO.
-      </p>
     </footer>
   );
 }

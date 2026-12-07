@@ -10,6 +10,7 @@ import { SeoLocationProvider } from "@/components/site/SeoLocationContext";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { AgentSignatureFooter } from "@/components/templates/agent-signature/AgentSignatureFooter";
 import { PrestigeCollectionFooter } from "@/components/templates/prestige-collection/PrestigeCollectionFooter";
+import { PrestigePageBanner } from "@/components/templates/prestige-collection/PrestigePageBanner";
 import { RoyalCollectionFooter } from "@/components/templates/royal-collection-one/RoyalCollectionFooter";
 import { TeamSignatureFooter } from "@/components/templates/team-signature/TeamSignatureFooter";
 import type { MarketingChromeBrand } from "@/lib/tenancy/resolve-marketing-tenancy";
@@ -82,6 +83,7 @@ export function MarketingBelowHeader({
           {!hideChrome && pathname !== "/" ? (
             <AccountVerifiedSuccessBanner />
           ) : null}
+          {prestigeCollection && pathname !== "/" ? <PrestigePageBanner /> : null}
           {children}
         </main>
         {/* Bottom-nav clearance after footer — not on main (avoids a blank band above the footer). */}
