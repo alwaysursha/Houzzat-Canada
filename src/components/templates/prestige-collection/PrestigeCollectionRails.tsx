@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ListingPhoto } from "@/components/listings/ListingPhoto";
 import { ListingLink } from "@/components/listings/ListingLink";
@@ -18,7 +18,7 @@ import styles from "./prestige-collection.module.css";
 
 type Rails = { featured: ListingCardData[]; sold: ListingCardData[] };
 
-export function PrestigeCollectionRails() {
+export function PrestigeCollectionRails({ children }: { children?: ReactNode }) {
   const [rails, setRails] = useState<Rails | null>(null);
 
   useEffect(() => {
@@ -49,6 +49,7 @@ export function PrestigeCollectionRails() {
         listings={rails?.featured ?? null}
         empty="Listings appear here when this workspace has an authorized feed."
       />
+      {children}
       <Rail
         index="05"
         eyebrow="Recent results"

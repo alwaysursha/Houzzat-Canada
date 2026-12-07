@@ -125,6 +125,9 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
               >
                 <Link href={link.href} className={active ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink}>
                   {link.label}
+                  {link.items.length > 0 ? (
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.5 6 8l4-3.5" fill="none" stroke="currentColor" strokeWidth="1" /></svg>
+                  ) : null}
                 </Link>
                 <AnimatePresence>
                   {menu === link.label && link.items.length > 0 ? (
@@ -156,16 +159,27 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
         <div className={styles.tools}>
           {view.agentPhone ? (
             <Magnetic strength={0.12}>
-              <a className={styles.iconBtn} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a>
+              <a className={styles.phoneLink} href={`tel:${view.agentPhone}`}>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h2.2l1 2.4-1.3 1a9 9 0 0 0 4.2 4.2l1-1.3 2.4 1V12a1 1 0 0 1-1 1A11.5 11.5 0 0 1 2 3.5a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" strokeWidth="1" /></svg>
+                {view.agentPhone}
+              </a>
             </Magnetic>
           ) : null}
-          <Link className={styles.iconBtn} href="/account/saved">Saved</Link>
+          <Link className={styles.iconBtn} href="/account/saved" aria-label="Saved properties">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.2 2.6 8.1A3.2 3.2 0 0 1 8 4.2a3.2 3.2 0 0 1 5.4 3.9L8 13.2Z" fill="none" stroke="currentColor" strokeWidth="1.1" /></svg>
+          </Link>
           {status === "authenticated" ? (
             <Link className={styles.iconBtn} href="/account">Account</Link>
           ) : (
             <AuthOpenButton className={styles.iconBtn} mode="sign-in" callbackUrl="/account">Sign in</AuthOpenButton>
           )}
-          <button type="button" className={styles.burger} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          <Magnetic strength={0.22}>
+            <Link className={styles.call} href="/contact">
+              Book a call
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
+            </Link>
+          </Magnetic>
+          <button type="button" className={styles.burger} aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((value) => !value)}>
             {open ? "Close" : "Menu"}
           </button>
         </div>
@@ -198,7 +212,7 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
                 </Link>
               </motion.div>
             ))}
-            <Link className={styles.button} href="/contact" onClick={() => setOpen(false)}>Book a consultation</Link>
+            <Link className={styles.button} href="/contact" onClick={() => setOpen(false)}>Book a call</Link>
             {view.agentPhone ? <a className={styles.menuPhone} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
             {name ? <p className={styles.script}>{name}</p> : null}
           </div>
