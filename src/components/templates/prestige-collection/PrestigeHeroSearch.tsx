@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { PrestigeSuggestedSearch } from "@/lib/tenancy/templates/prestige-workspace-content";
 import styles from "./prestige-collection.module.css";
 
 const TABS = [
@@ -27,7 +28,13 @@ function searchHref(tab: (typeof TABS)[number], query: string, min: string, max:
   return `/search?${params.toString()}`;
 }
 
-export function PrestigeHeroSearch({ suggestions }: { suggestions: string[] }) {
+export function PrestigeHeroSearch({
+  territory,
+  suggestions,
+}: {
+  territory: string;
+  suggestions: PrestigeSuggestedSearch[];
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("buy");
   const [query, setQuery] = useState("");
@@ -37,8 +44,8 @@ export function PrestigeHeroSearch({ suggestions }: { suggestions: string[] }) {
   const chips = suggestions.slice(0, 3);
   if (!current) return null;
 
-  const go = (nextQuery = query) => {
-    router.push(searchHref(current, nextQuery, min, max));
+  const go = () => {
+    router.push(searchHref(current, query, min, max));
   };
 
   return (
@@ -65,7 +72,7 @@ export function PrestigeHeroSearch({ suggestions }: { suggestions: string[] }) {
             </button>
           ))}
         </div>
-        <span className={styles.tabNote}>Published listings</span>
+        <span className={styles.tabNote}>{territory}</span>
       </div>
       <div className={styles.searchBody}>
         <div className={styles.searchField}>
@@ -108,8 +115,8 @@ export function PrestigeHeroSearch({ suggestions }: { suggestions: string[] }) {
         <div className={styles.suggestRow}>
           <span>Try</span>
           {chips.map((chip) => (
-            <button key={chip} type="button" onClick={() => go(chip)}>
-              {chip}
+            <button key={chip.href} type="button" onClick={() => router.push(chip.href)}>
+              {chip.label}
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M1 8h14M9 2l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.2" />
               </svg>

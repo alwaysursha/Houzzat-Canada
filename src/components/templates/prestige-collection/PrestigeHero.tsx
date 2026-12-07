@@ -17,9 +17,6 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
   const imageY = useTransform(scrollYProgress, [0, 1], ["0%", reduce ? "0%" : "12%"]);
   const overlay = useTransform(scrollYProgress, [0, 1], [reduce ? 1 : 0.42, reduce ? 1 : 0.72]);
   const name = view.agentName || view.brandName;
-  const areas = view.serviceAreas;
-  const territory = areas.length > 0 ? areas.slice(0, 3).join(", ") : "the communities this team serves";
-
   return (
     <section ref={ref} className={styles.hero}>
       <motion.div className={styles.heroMotion} style={{ y: imageY }}>
@@ -29,14 +26,17 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
       </motion.div>
       <motion.div className={styles.heroShade} style={{ opacity: overlay }} />
       <div className={styles.heroSide} />
-      <div className={`${styles.wrap} ${styles.heroGrid}`}>
+      <div className={`${styles.wrap} ${styles.heroFrame}`}>
+        <div className={styles.heroStack}>
+        <div className={styles.heroBody}>
+        <div className={styles.heroGrid}>
         <div className={styles.heroCopy}>
           <motion.p className={styles.eyebrow} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.5 }}>
             <span className={styles.rule} />
-            <span>{areas[0] || view.brandName}</span>
+            <span>{view.territory}</span>
             {view.brokerageName ? <span>{view.brokerageName}</span> : null}
           </motion.p>
-          <h1 className={styles.display}>
+          <h1 className={`${styles.display} ${styles.heroTitle}`}>
             <HeroLine delay={0.15}>A rarer</HeroLine>
             <HeroLine delay={0.28}>
               <em className={styles.serif}>kind of home.</em>
@@ -62,7 +62,7 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
         </motion.figure>
         <motion.div className={styles.heroLede} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.7 }}>
           <p className={styles.lede}>
-            Residential and commercial real estate across {territory} — represented with discretion, prepared with intent, and paced around your life.
+            Residential and commercial real estate across {view.territory} — represented with discretion, prepared with intent, and paced around your life.
           </p>
           <div className={styles.actions}>
             <Link className={styles.button} href="/search?transactionType=SALE">
@@ -72,18 +72,21 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
             <Link className={styles.linkLine} href="/home-valuation">What is my home worth?</Link>
           </div>
         </motion.div>
-        <motion.div className={styles.span} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.85, ease: PRESTIGE_EASE_OUT }}>
+        </div>
+        <motion.div className={styles.searchBlock} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.85, ease: PRESTIGE_EASE_OUT }}>
           <div className={styles.searchLabel}>
             <span>Search the collection</span>
             <span>City · neighbourhood · address · description</span>
           </div>
-          <PrestigeHeroSearch suggestions={areas} />
+          <PrestigeHeroSearch territory={view.territory} suggestions={view.suggestedSearches} />
           <motion.div className={styles.meta} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, delay: 1.05 }}>
             <p><span>Representation</span><strong>Residential & commercial</strong></p>
-            <p><span>Territory</span><strong>{territory}</strong></p>
+            <p><span>Territory</span><strong>{view.territory}</strong></p>
             <p><span>Access</span><strong>By private appointment</strong></p>
           </motion.div>
         </motion.div>
+        </div>
+        </div>
       </div>
     </section>
   );

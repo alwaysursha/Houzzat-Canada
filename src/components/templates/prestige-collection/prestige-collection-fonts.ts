@@ -6,14 +6,13 @@ import localFont from "next/font/local";
  * are SIL Open Font License.
  */
 const sans = localFont({
-  src: [
-    { path: "./fonts/archivo-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/archivo-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/archivo-600.woff2", weight: "600", style: "normal" },
-  ],
+  src: "./fonts/archivo-variable-latin.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-pc-sans",
   display: "swap",
-  adjustFontFallback: "Arial",
+  adjustFontFallback: false,
+  declarations: [{ prop: "font-stretch", value: "62% 125%" }],
 });
 
 const serif = localFont({
