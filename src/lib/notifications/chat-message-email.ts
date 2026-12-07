@@ -9,6 +9,7 @@
  * once, so a retry does not send a second email.
  */
 import type { MessageChannel, MessageKind, MessageSenderKind } from "@prisma/client";
+import { sealCustomerEmailHref } from "@/lib/auth/email-access";
 import { chatsPageHref } from "@/lib/agent/chats-inbox-query";
 import { CUSTOMER_CHAT_PAGE_HREF } from "@/lib/customer-chat/query";
 import { isValidMailbox } from "@/lib/email/custom-sending-policy";
@@ -90,6 +91,11 @@ export type ChatMessageEmailDeps = {
     dispatchId: string,
     status: "SENT" | "FAILED" | "SKIPPED",
   ) => Promise<void>;
+  sealHref?: (input: {
+    workspaceId: string;
+    userId: string;
+    href: string;
+  }) => Promise<string | null>;
   send?: (input: {
     toEmail: string;
     subject: string;
@@ -342,6 +348,9 @@ export async function deliverChatMessageEmail(
   const claim = deps.claim ?? defaultClaim;
   const finish = deps.finish ?? defaultFinish;
   const send = deps.send ?? defaultSend;
+  const seal = Object.prototype.hasOwnProperty.call(deps, "sealHref")
+    ? deps.sealHref
+    : sealCustomerEmailHref;
 
   let dispatchId: string | null = null;
   try {
@@ -369,9 +378,17 @@ export async function deliverChatMessageEmail(
         return;
       }
       toEmail = email;
+      const plainReadUrl = customerChatReadUrl(origin);
+      const readUrl = seal
+        ? ((await seal({
+            workspaceId: lead.workspaceId,
+            userId: customer.id,
+            href: plainReadUrl,
+          })) ?? plainReadUrl)
+        : plainReadUrl;
       rendered = buildCustomerChatNoticeEmail({
         agentName: input.message.senderName,
-        readUrl: customerChatReadUrl(origin),
+        readUrl,
         chrome: chrome?.chrome,
       });
     } else {

@@ -1,0 +1,55 @@
+name: Smart email login verify
+
+# Compile this branch in GitHub Actions. It does not deploy, and it does not
+# use production database, email, or auth secrets.
+on:
+  push:
+    branches: [houzzatpro/smart-email-login]
+
+jobs:
+  typecheck-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AUTH_SECRET: smart-email-login-verify-not-production
+      NEXTAUTH_SECRET: smart-email-login-verify-not-production
+      DATABASE_URL: postgresql://verify:verify@127.0.0.1:5432/smart_email_login_verify
+      DIRECT_URL: postgresql://verify:verify@127.0.0.1:5432/smart_email_login_verify
+      VERCEL: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Keep the build off production data
+        run: |
+          case "$DATABASE_URL" in
+            *127.0.0.1*) ;;
+            *) echo "database host is not the isolated verify host"; exit 1 ;;
+          esac
+          if [ -n "${RESEND_API_KEY:-}" ]; then
+            echo "email delivery must stay unset"
+            exit 1
+          fi
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm db:generate
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit --pretty false --incremental false
+
+      - name: Production build
+        run: pnpm build

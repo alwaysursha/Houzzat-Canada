@@ -293,6 +293,7 @@ async function main() {
     listUsers: async () => users,
     findPrimary: async (userId: string) => primaries.get(userId) ?? null,
     categoryEnabled: async () => true,
+    impliedConsentAllows: async () => true,
     findListings: async (query: unknown, opts: { since: Date }) => {
       const city =
         query && typeof query === "object" && "city" in query

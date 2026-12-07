@@ -70,6 +70,7 @@ const KNOWN_KINDS: Record<string, ClassifiedCommunication> = {
   verify_email: { class: "transactional", category: "account_security" },
   verify_email_nudge: { class: "transactional", category: "account_security" },
   password_reset: { class: "transactional", category: "account_security" },
+  email_access: { class: "transactional", category: "account_security" },
   welcome: { class: "transactional", category: "account_security" },
   contact_update_request: { class: "service", category: "contact_update" },
   price_reduction: { class: "alert", category: "property_watch" },

@@ -1,7 +1,9 @@
 /**
- * Stage 4.3A — GET /api/mobile/v2/leads
+ * GET /api/mobile/v2/leads and POST /api/mobile/v2/leads.
  *
  * Workspace-scoped Mobile v2 Leads API for HouzzatPRO Native CRM.
+ * POST creates a lead with the production Advanced Lead V2 service.
+ * The workspace comes from the mobile session, never from the body.
  *
  * TENANCY & AUTHORIZATION RULES:
  * - Requires a valid mobile_workspace_access token.
@@ -17,11 +19,16 @@
 
 import { NextResponse } from "next/server";
 import { LeadStatus } from "@prisma/client";
+import { sendAdvancedLeadWelcomeEmail } from "@/lib/agent/advanced-lead-welcome-send";
+import { createAdvancedManualLead } from "@/lib/agent/create-advanced-manual-lead";
 import { computeHotnessMap } from "@/lib/agent/hotness";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { selectPrimaryLeadsByCustomer } from "@/lib/agent/select-primary-leads-by-customer";
+import { handleMobileAdvancedLeadCreate } from "@/lib/mobile/v2/create-manual-lead";
+import { authorizeMobileWorkspaceAccess } from "@/lib/mobile/v2/workspace-access";
 import { prisma } from "@/lib/prisma";
 import { authenticateMobileRequest } from "@/lib/mobile/v2/auth-guard";
+import { resolveOrganizationForWorkspaceLeadDesk } from "@/lib/workspace-lead-desk";
 
 export const runtime = "nodejs";
 
@@ -382,6 +389,35 @@ export async function GET(request: Request) {
     const message = err instanceof Error ? err.message : "Internal server error";
     return NextResponse.json(
       { ok: false, code: "SERVER_ERROR", message },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const access = await authorizeMobileWorkspaceAccess(request);
+    const json = await request.json().catch(() => null);
+    const agent =
+      access.ok
+        ? await prisma.user.findUnique({
+            where: { id: access.userId },
+            select: { email: true, disabledAt: true },
+          })
+        : null;
+    const result = await handleMobileAdvancedLeadCreate({
+      access,
+      agentEmail: agent?.email ?? null,
+      agentDisabled: access.ok && (!agent || agent.disabledAt != null),
+      body: json,
+      resolveOrganizationId: resolveOrganizationForWorkspaceLeadDesk,
+      createLead: createAdvancedManualLead,
+      sendWelcome: sendAdvancedLeadWelcomeEmail,
+    });
+    return NextResponse.json(result.body, { status: result.status });
+  } catch {
+    return NextResponse.json(
+      { ok: false, code: "SERVER_ERROR", message: "Internal server error" },
       { status: 500 },
     );
   }

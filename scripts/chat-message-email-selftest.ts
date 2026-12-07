@@ -103,6 +103,7 @@ function harness(options?: {
     finish: async (id, status) => {
       finished.push(`${id}:${status}`);
     },
+    sealHref: async ({ href }) => href,
     send: async (input) => {
       if (options?.failSend) throw new Error("resend down");
       sent.push(input);

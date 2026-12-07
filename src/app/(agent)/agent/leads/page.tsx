@@ -10,6 +10,7 @@ import {
   LeadsTableClient,
   type LeadRow,
 } from "@/components/agent/LeadsTableClient";
+import { advancedLeadV2EnabledForAgent } from "@/lib/agent/advanced-lead-flag";
 import { leadScopeWhere, requireAgentContext } from "@/lib/agent";
 import { listAssignableCrmAgents } from "@/lib/agent/assignable-agents";
 import { resolveDeskView } from "@/lib/agent/brokerage";
@@ -304,6 +305,7 @@ export default async function AgentLeadsPage({
           canAssign={ctx.isPlatformAdmin}
           teamMembers={assignableAgents}
           view={view}
+          advancedLeadV2={advancedLeadV2EnabledForAgent(ctx.user.email)}
         />
       ) : (
         <div className="flex flex-col gap-3 overflow-x-hidden pb-2 lg:flex-row lg:overflow-x-auto">

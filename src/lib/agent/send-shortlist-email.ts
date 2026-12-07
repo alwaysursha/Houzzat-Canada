@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { sealCustomerEmailHref } from "@/lib/auth/email-access";
 import { SITE_URL } from "@/lib/constants";
 import { excludeStagingSnapshotWhere } from "@/lib/tenancy/templates/high-octane-staging-snapshot";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
@@ -206,22 +207,31 @@ export async function sendShortlistEmail(
   ).replace(/\/$/, "");
   const shareUrl = `${publicOrigin}/share/homes/${token}`;
 
-  const emailListings = cards.map((c) => {
+  const emailListings = await Promise.all(cards.map(async (c) => {
     const baths = Number.isInteger(c.baths)
       ? String(c.baths)
       : c.baths.toFixed(1);
+    const plainListingUrl = `${publicOrigin}${listingPath(c)}`;
+    const listingUrl =
+      lead.customerId && lead.workspaceId
+        ? ((await sealCustomerEmailHref({
+            workspaceId: lead.workspaceId,
+            userId: lead.customerId,
+            href: plainListingUrl,
+          })) ?? plainListingUrl)
+        : plainListingUrl;
     return {
       mlsNumber: c.mlsNumber,
       addressLine: formatListingAddressOneLine(c),
       city: c.city,
       priceLabel: formatListPrice(c.listPrice, c.transactionType),
-      listingUrl: `${publicOrigin}${listingPath(c)}`,
+      listingUrl,
       bedsLabel: formatListingBedsLabel(c),
       bathsLabel: baths,
       sqftLabel: c.sqft ? `${c.sqft.toLocaleString("en-CA")} sqft` : null,
       imageUrl: c.primaryImageUrl,
     };
-  });
+  }));
 
   const chrome =
     lead.customerId && lead.workspaceId
@@ -253,10 +263,18 @@ export async function sendShortlistEmail(
       workspaceId: lead.workspaceId,
     });
   }
+  const sealedShareUrl =
+    lead.customerId && lead.workspaceId
+      ? ((await sealCustomerEmailHref({
+          workspaceId: lead.workspaceId,
+          userId: lead.customerId,
+          href: shareUrl,
+        })) ?? shareUrl)
+      : shareUrl;
   const rendered = renderShortlistEmail({
     name: lead.customer?.name,
     agentName,
-    shareUrl,
+    shareUrl: sealedShareUrl,
     note,
     listings: emailListings,
     ...preferenceFooterFields(chrome),
