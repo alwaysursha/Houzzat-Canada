@@ -30,6 +30,7 @@ import { resolvePublicTeamRosterForWorkspace } from "@/lib/tenancy/team-roster/p
 import {
   DEFAULT_TEMPLATE_ID,
   getTemplate,
+  isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
   isTeamSignatureTemplateId,
   parseThemeId,
@@ -191,7 +192,11 @@ function resolvePresentedTemplateId(
     themeId
   ) {
     const parsed = parseThemeId(themeId);
-    if (parsed && isRoyalCollectionOneTemplateId(parsed.templateId)) {
+    if (
+      parsed &&
+      (isRoyalCollectionOneTemplateId(parsed.templateId) ||
+        isPrestigeCollectionOneTemplateId(parsed.templateId))
+    ) {
       const template = getTemplate(parsed.templateId);
       if (template) return template.id;
     }
@@ -252,7 +257,8 @@ export const resolveMarketingPresentationBrand = cache(
       const isPremiumPreview =
         previewTemplateId === "agent-signature" ||
         previewTemplateId === "team-signature" ||
-        isRoyalCollectionOneTemplateId(previewTemplateId);
+        isRoyalCollectionOneTemplateId(previewTemplateId) ||
+        isPrestigeCollectionOneTemplateId(previewTemplateId);
       presentationTenancy = {
         ...tenancy,
         brand: {
@@ -290,7 +296,9 @@ export const resolveMarketingPresentationBrand = cache(
     templateId !== DEFAULT_TEMPLATE_ID
       ? resolvePublicAgentIdentity(tenancy.workspaceId)
       : Promise.resolve(null),
-    plan.teamRosterEnabled && isTeamSignatureTemplateId(templateId)
+    plan.teamRosterEnabled &&
+    (isTeamSignatureTemplateId(templateId) ||
+      isPrestigeCollectionOneTemplateId(templateId))
       ? resolvePublicTeamRosterForWorkspace(tenancy.workspaceId)
       : Promise.resolve(null),
   ]);

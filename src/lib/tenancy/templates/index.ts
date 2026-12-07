@@ -3,12 +3,14 @@
  */
 import { AGENT_SIGNATURE_THEMES } from "./agent-signature-themes";
 import { DEFAULT_SIGNATURE_THEMES } from "./default-signature-themes";
+import { PRESTIGE_COLLECTION_ONE_THEMES } from "./prestige-collection-one-themes";
 import { ROYAL_COLLECTION_ONE_THEMES } from "./royal-collection-one-themes";
 import { TEAM_SIGNATURE_THEMES } from "./team-signature-themes";
 import {
   AGENT_SIGNATURE_TEMPLATE_ID,
   DEFAULT_TEMPLATE_ID,
   IMPLEMENTED_TEMPLATE_IDS,
+  PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
   RESERVED_TEMPLATE_IDS,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
   TEAM_SIGNATURE_TEMPLATE_ID,
@@ -27,6 +29,7 @@ export {
   DEFAULT_TEMPLATE_ID,
   TEAM_SIGNATURE_TEMPLATE_ID,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
+  PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
   IMPLEMENTED_TEMPLATE_IDS,
   RESERVED_TEMPLATE_IDS,
   TEMPLATE_CATEGORIES,
@@ -90,6 +93,22 @@ const ROYAL_COLLECTION_ONE_TEMPLATE: TemplateDefinition = {
 };
 
 /**
+ * Premium template. Hidden from the owner catalog until approved.
+ * A workspace renders it only when its saved theme is the signature theme.
+ */
+const PRESTIGE_COLLECTION_ONE_TEMPLATE: TemplateDefinition = {
+  id: PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
+  category: "TEAM",
+  categoryLabel: "Prestige Collection",
+  label: "Prestige Collection — Signature One",
+  description:
+    "Premium team and agent website. Available after a workspace is explicitly assigned this theme.",
+  selectable: false,
+  presentationReady: false,
+  themes: PRESTIGE_COLLECTION_ONE_THEMES,
+};
+
+/**
  * Stage 6.11E.2 / V1 launch — Team Signature is commercially selectable.
  */
 const TEAM_SIGNATURE_TEMPLATE: TemplateDefinition = {
@@ -109,6 +128,7 @@ const TEMPLATES_BY_ID: Record<ImplementedTemplateId, TemplateDefinition> = {
   [AGENT_SIGNATURE_TEMPLATE_ID]: AGENT_SIGNATURE_TEMPLATE,
   [TEAM_SIGNATURE_TEMPLATE_ID]: TEAM_SIGNATURE_TEMPLATE,
   [ROYAL_COLLECTION_ONE_TEMPLATE_ID]: ROYAL_COLLECTION_ONE_TEMPLATE,
+  [PRESTIGE_COLLECTION_ONE_TEMPLATE_ID]: PRESTIGE_COLLECTION_ONE_TEMPLATE,
 };
 
 const THEMES_BY_ID = new Map<string, TemplateThemeDefinition>([
@@ -116,6 +136,7 @@ const THEMES_BY_ID = new Map<string, TemplateThemeDefinition>([
   ...AGENT_SIGNATURE_THEMES.map((theme) => [theme.id, theme] as const),
   ...TEAM_SIGNATURE_THEMES.map((theme) => [theme.id, theme] as const),
   ...ROYAL_COLLECTION_ONE_THEMES.map((theme) => [theme.id, theme] as const),
+  ...PRESTIGE_COLLECTION_ONE_THEMES.map((theme) => [theme.id, theme] as const),
 ]);
 
 /** OWNER-selectable templates for onboarding Website Design. */
@@ -191,7 +212,12 @@ export function resolvePersistedPublicTemplateId(
   const template = getTemplate(parsed.templateId);
   if (!template) return DEFAULT_TEMPLATE_ID;
   if (template.presentationReady) return template.id;
-  if (template.id !== ROYAL_COLLECTION_ONE_TEMPLATE_ID) return DEFAULT_TEMPLATE_ID;
+  if (
+    template.id !== ROYAL_COLLECTION_ONE_TEMPLATE_ID &&
+    template.id !== PRESTIGE_COLLECTION_ONE_TEMPLATE_ID
+  ) {
+    return DEFAULT_TEMPLATE_ID;
+  }
   const exactId = `${parsed.templateId}:${parsed.themeKey}`;
   if (!template.themes.some((theme) => theme.id === exactId)) return DEFAULT_TEMPLATE_ID;
   return template.id;
@@ -459,6 +485,12 @@ export function isRoyalCollectionOneTemplateId(
   templateId: string | null | undefined,
 ): boolean {
   return templateId === ROYAL_COLLECTION_ONE_TEMPLATE_ID;
+}
+
+export function isPrestigeCollectionOneTemplateId(
+  templateId: string | null | undefined,
+): boolean {
+  return templateId === PRESTIGE_COLLECTION_ONE_TEMPLATE_ID;
 }
 
 export { AGENT_SIGNATURE_DEMO } from "./agent-signature-demo";

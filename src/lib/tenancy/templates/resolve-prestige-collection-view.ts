@@ -1,0 +1,57 @@
+import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
+
+export type PrestigeCollectionMember = {
+  id: string;
+  name: string;
+  designation: string | null;
+  photoUrl: string | null;
+};
+
+/** Presentation values already stored for the workspace. Nothing here is invented. */
+export type PrestigeCollectionView = {
+  brandName: string;
+  logoUrl: string | null;
+  agentName: string | null;
+  designation: string | null;
+  bio: string | null;
+  portraitUrl: string | null;
+  brokerageName: string | null;
+  brokeragePhone: string | null;
+  agentPhone: string | null;
+  email: string | null;
+  serviceAreas: string[];
+  members: PrestigeCollectionMember[];
+};
+
+export function resolvePrestigeCollectionView(
+  brand: MarketingPresentationBrand,
+): PrestigeCollectionView {
+  const identity = brand.professionalIdentity;
+  const agent = brand.agent;
+  const roster = brand.teamRoster;
+  const serviceAreas = (roster?.serviceAreas ?? [])
+    .map((area) => area.trim())
+    .filter((area) => area.length > 0);
+
+  return {
+    brandName: brand.displayName.trim() || "This brokerage",
+    logoUrl: brand.logoUrl,
+    agentName: identity.agent.name?.trim() || agent?.name?.trim() || null,
+    designation: identity.agent.designation?.trim() || agent?.title?.trim() || null,
+    bio: agent?.bio?.trim() || roster?.aboutText?.trim() || null,
+    portraitUrl: identity.agent.photoUrl || agent?.photoUrl || null,
+    brokerageName:
+      identity.brokerage.name?.trim() || agent?.brokerageName?.trim() || null,
+    brokeragePhone:
+      identity.brokerage.phone?.trim() || agent?.brokeragePhone?.trim() || null,
+    agentPhone: identity.agent.cellPhone?.trim() || agent?.phone?.trim() || brand.contact.phone,
+    email: agent?.email?.trim() || brand.contact.email,
+    serviceAreas,
+    members: (roster?.members ?? []).map((member) => ({
+      id: member.id,
+      name: member.name,
+      designation: member.designation,
+      photoUrl: member.photoUrl,
+    })),
+  };
+}

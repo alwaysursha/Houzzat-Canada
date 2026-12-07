@@ -7,6 +7,7 @@ import { HomeHeroSearch } from "@/components/home/HomeHeroSearch";
 import { HomePreviewMotion } from "@/components/platform/public/HomePreviewMotion";
 import { HomePreviewPage } from "@/components/platform/public/HomePreviewPage";
 import { AgentSignatureHome } from "@/components/templates/agent-signature/AgentSignatureHome";
+import { PrestigeCollectionHome } from "@/components/templates/prestige-collection/PrestigeCollectionHome";
 import { RoyalCollectionHome } from "@/components/templates/royal-collection-one/RoyalCollectionHome";
 import { TeamSignatureHome } from "@/components/templates/team-signature/TeamSignatureHome";
 import { suggestedCitiesForLocation } from "@/lib/geo/regions";
@@ -15,6 +16,7 @@ import { isVowOnlyMlsMode } from "@/lib/proptx/config";
 import { resolveMarketingPresentationBrand } from "@/lib/tenancy/resolve-marketing-tenancy";
 import {
   isAgentSignatureTemplateId,
+  isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
   isTeamSignatureTemplateId,
 } from "@/lib/tenancy/templates";
@@ -43,6 +45,9 @@ export default async function HomePage() {
   }
   if (chromeBrand && isTeamSignatureTemplateId(chromeBrand.templateId)) {
     return <TeamSignatureHome brand={chromeBrand} />;
+  }
+  if (chromeBrand && isPrestigeCollectionOneTemplateId(chromeBrand.templateId)) {
+    return <PrestigeCollectionHome brand={chromeBrand} />;
   }
   if (chromeBrand && isRoyalCollectionOneTemplateId(chromeBrand.templateId)) {
     return <RoyalCollectionHome brand={chromeBrand} />;

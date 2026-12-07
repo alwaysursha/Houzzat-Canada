@@ -9,10 +9,17 @@ import { MobileBottomNav } from "@/components/site/MobileBottomNav";
 import { ListingSheetHostLazy } from "@/components/mobile/ListingSheetHostLazy";
 import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
 import { TenantThemeStyle } from "@/components/tenancy/TenantThemeStyle";
+import { PrestigeCollectionFooter } from "@/components/templates/prestige-collection/PrestigeCollectionFooter";
+import { prestigeCollectionFonts } from "@/components/templates/prestige-collection/prestige-collection-fonts";
+import prestigeCollectionStyles from "@/components/templates/prestige-collection/prestige-collection.module.css";
 import { RoyalCollectionFooter } from "@/components/templates/royal-collection-one/RoyalCollectionFooter";
 import { royalCollectionFonts } from "@/components/templates/royal-collection-one/royal-collection-fonts";
 import royalCollectionStyles from "@/components/templates/royal-collection-one/royal-collection.module.css";
-import { isRoyalCollectionOneTemplateId } from "@/lib/tenancy/templates";
+import {
+  isPrestigeCollectionOneTemplateId,
+  isRoyalCollectionOneTemplateId,
+} from "@/lib/tenancy/templates";
+import { resolvePrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import { resolveRoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { requireCustomerUser } from "@/lib/account";
 import { accountSignInHref } from "@/lib/account/account-sign-in-callback";
@@ -168,6 +175,11 @@ export default async function AccountLayout({
         <AccountVerifiedSuccessSlot />
         {children}
       </main>
+      {chromeBrand && isPrestigeCollectionOneTemplateId(chromeBrand.templateId) ? (
+        <div className={`${prestigeCollectionFonts} ${prestigeCollectionStyles.shell}`}>
+          <PrestigeCollectionFooter view={resolvePrestigeCollectionView(chromeBrand)} />
+        </div>
+      ) : null}
       {chromeBrand && isRoyalCollectionOneTemplateId(chromeBrand.templateId) ? (
         <div className={`${royalCollectionFonts} ${royalCollectionStyles.shell}`}>
           <RoyalCollectionFooter view={resolveRoyalCollectionView(chromeBrand)} />
