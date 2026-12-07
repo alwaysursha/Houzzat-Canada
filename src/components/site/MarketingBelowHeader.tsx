@@ -9,15 +9,18 @@ import { SeoFooterLinks } from "@/components/site/SeoFooterLinks";
 import { SeoLocationProvider } from "@/components/site/SeoLocationContext";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { AgentSignatureFooter } from "@/components/templates/agent-signature/AgentSignatureFooter";
+import { PrestigeCollectionFooter } from "@/components/templates/prestige-collection/PrestigeCollectionFooter";
 import { RoyalCollectionFooter } from "@/components/templates/royal-collection-one/RoyalCollectionFooter";
 import { TeamSignatureFooter } from "@/components/templates/team-signature/TeamSignatureFooter";
 import type { MarketingChromeBrand } from "@/lib/tenancy/resolve-marketing-tenancy";
 import {
   isAgentSignatureTemplateId,
+  isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
   isTeamSignatureTemplateId,
 } from "@/lib/tenancy/templates";
 import { resolveAgentSignatureView } from "@/lib/tenancy/templates/resolve-agent-signature-view";
+import { resolvePrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import { resolveRoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { resolveTeamSignatureView } from "@/lib/tenancy/templates/resolve-team-signature-view";
 
@@ -48,12 +51,13 @@ export function MarketingBelowHeader({
     isPro;
   const listingSheet = params.get("sheet") === "1";
   const royalCollection = isRoyalCollectionOneTemplateId(chromeBrand.templateId);
-  // Search fills the first screen. The Royal Collection footer still follows it
+  const prestigeCollection = isPrestigeCollectionOneTemplateId(chromeBrand.templateId);
+  // Search fills the first screen. Collection footers still follow it
   // so every public page ends with the same brokerage footer.
   const showFooter =
     !listingSheet &&
     !framed &&
-    (royalCollection ? !isPro : !immersive);
+    (royalCollection || prestigeCollection ? !isPro : !immersive);
 
   useEffect(() => {
     try {
@@ -85,7 +89,8 @@ export function MarketingBelowHeader({
           <div className="pb-[calc(var(--mobile-bottom-nav,0px)+var(--rc-concierge-bar,0px))] md:pb-0">
             {!isAgentSignatureTemplateId(chromeBrand.templateId) &&
             !isTeamSignatureTemplateId(chromeBrand.templateId) &&
-            !isRoyalCollectionOneTemplateId(chromeBrand.templateId) ? (
+            !isRoyalCollectionOneTemplateId(chromeBrand.templateId) &&
+            !isPrestigeCollectionOneTemplateId(chromeBrand.templateId) ? (
               <SeoFooterLinks fallbackCities={cities} />
             ) : null}
             {isAgentSignatureTemplateId(chromeBrand.templateId) ? (
@@ -93,6 +98,8 @@ export function MarketingBelowHeader({
                 view={resolveAgentSignatureView(chromeBrand)}
                 fallbackCities={cities}
               />
+            ) : isPrestigeCollectionOneTemplateId(chromeBrand.templateId) ? (
+              <PrestigeCollectionFooter view={resolvePrestigeCollectionView(chromeBrand)} />
             ) : isRoyalCollectionOneTemplateId(chromeBrand.templateId) ? (
               <RoyalCollectionFooter view={resolveRoyalCollectionView(chromeBrand)} />
             ) : isTeamSignatureTemplateId(chromeBrand.templateId) ? (

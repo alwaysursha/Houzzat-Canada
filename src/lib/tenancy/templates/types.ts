@@ -22,6 +22,8 @@ export const AGENT_SIGNATURE_TEMPLATE_ID = "agent-signature" as const;
 export const TEAM_SIGNATURE_TEMPLATE_ID = "team-signature" as const;
 /** Assigned by a trusted operator. Hidden from the owner catalog until approved. */
 export const ROYAL_COLLECTION_ONE_TEMPLATE_ID = "royal-collection-one" as const;
+/** Assigned by a trusted operator. Hidden from the owner catalog until approved. */
+export const PRESTIGE_COLLECTION_ONE_TEMPLATE_ID = "prestige-collection-one" as const;
 
 /**
  * Catalog-implemented templates (have definitions + themes).
@@ -32,6 +34,7 @@ export const IMPLEMENTED_TEMPLATE_IDS = [
   AGENT_SIGNATURE_TEMPLATE_ID,
   TEAM_SIGNATURE_TEMPLATE_ID,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
+  PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
 ] as const;
 
 export type ImplementedTemplateId = (typeof IMPLEMENTED_TEMPLATE_IDS)[number];
@@ -67,6 +70,10 @@ export type AgentSignatureThemeKey = (typeof AGENT_SIGNATURE_THEME_KEYS)[number]
 export const ROYAL_COLLECTION_ONE_THEME_KEYS = ["signature"] as const;
 export type RoyalCollectionOneThemeKey =
   (typeof ROYAL_COLLECTION_ONE_THEME_KEYS)[number];
+
+export const PRESTIGE_COLLECTION_ONE_THEME_KEYS = ["signature"] as const;
+export type PrestigeCollectionOneThemeKey =
+  (typeof PRESTIGE_COLLECTION_ONE_THEME_KEYS)[number];
 
 /** Brand color triple written to WorkspaceBranding + consumed by TenantThemeStyle. */
 export type TemplateThemePalette = {

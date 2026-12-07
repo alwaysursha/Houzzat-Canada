@@ -36,7 +36,10 @@ import { openGuestStartChatIntent } from "@/lib/auth/start-chat-intent";
 import { useRoutePlanner } from "@/components/route-planner/RoutePlannerProvider";
 import { tenantAccountLabel } from "@/lib/tenancy/marketing-presentation-brand";
 import type { MarketingChromeBrand } from "@/lib/tenancy/resolve-marketing-tenancy";
-import { isRoyalCollectionOneTemplateId } from "@/lib/tenancy/templates";
+import {
+  isPrestigeCollectionOneTemplateId,
+  isRoyalCollectionOneTemplateId,
+} from "@/lib/tenancy/templates";
 import { parseHomepagePersonalizationQuery } from "@/lib/listings/homepage-personalization";
 import { resolveAppShell } from "@/lib/mobile/app-shell";
 import { scheduleAfterFirstPaint } from "@/lib/mobile/schedule-idle";
@@ -90,7 +93,9 @@ export function MobileBottomNav({
   const accountLabel = chromeBrand
     ? tenantAccountLabel(chromeBrand)
     : "Your Houzzat";
-  const royal = isRoyalCollectionOneTemplateId(chromeBrand?.templateId);
+  const royal =
+    isRoyalCollectionOneTemplateId(chromeBrand?.templateId) ||
+    isPrestigeCollectionOneTemplateId(chromeBrand?.templateId);
   const [pressedTab, setPressedTab] = useState<string | null>(null);
   const moreHistoryPushedRef = useRef(false);
   const searchPrefetchedRef = useRef(false);

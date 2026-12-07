@@ -16,6 +16,9 @@ import { ListingSheetHostLazy } from "@/components/mobile/ListingSheetHostLazy";
 import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
 import { TenantThemeStyle } from "@/components/tenancy/TenantThemeStyle";
 import { AgentSignatureHeader } from "@/components/templates/agent-signature/AgentSignatureHeader";
+import { PrestigeCollectionHeader } from "@/components/templates/prestige-collection/PrestigeCollectionHeader";
+import { prestigeCollectionFonts } from "@/components/templates/prestige-collection/prestige-collection-fonts";
+import prestigeCollectionStyles from "@/components/templates/prestige-collection/prestige-collection.module.css";
 import { RoyalCollectionHeader } from "@/components/templates/royal-collection-one/RoyalCollectionHeader";
 import { royalCollectionFonts } from "@/components/templates/royal-collection-one/royal-collection-fonts";
 import royalCollectionStyles from "@/components/templates/royal-collection-one/royal-collection.module.css";
@@ -26,10 +29,12 @@ import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high
 import { suggestedCitiesForLocation } from "@/lib/geo/regions";
 import {
   isAgentSignatureTemplateId,
+  isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
   isTeamSignatureTemplateId,
 } from "@/lib/tenancy/templates";
 import { resolveAgentSignatureView } from "@/lib/tenancy/templates/resolve-agent-signature-view";
+import { resolvePrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import {
   isHighOctaneConceptFixture,
   resolveRoyalCollectionView,
@@ -218,6 +223,10 @@ export default async function MarketingLayout({
   const royalCollectionView = royalCollection
     ? resolveRoyalCollectionView(chromeBrand)
     : null;
+  const prestigeCollection = isPrestigeCollectionOneTemplateId(chromeBrand.templateId);
+  const prestigeCollectionView = prestigeCollection
+    ? resolvePrestigeCollectionView(chromeBrand)
+    : null;
   const requestPath = (await headers()).get("x-houzzat-request-path") ?? "";
   const heroChatWithScroll =
     Boolean(royalCollectionView?.heroPortrait) && requestPath === "/";
@@ -240,6 +249,10 @@ export default async function MarketingLayout({
         <div
           className={`flex min-h-dvh flex-col${
             royalCollection ? ` ${royalCollectionFonts} ${royalCollectionStyles.shell}` : ""
+          }${
+            prestigeCollection
+              ? ` ${prestigeCollectionFonts} ${prestigeCollectionStyles.shell}`
+              : ""
           }`}
         >
           {chromeBrand.templatePreview?.active ? (
@@ -272,6 +285,8 @@ export default async function MarketingLayout({
             <MarketingChromeGate>
               {agentSignature && agentSignatureView ? (
                 <AgentSignatureHeader view={agentSignatureView} />
+              ) : prestigeCollection && prestigeCollectionView ? (
+                <PrestigeCollectionHeader view={prestigeCollectionView} />
               ) : royalCollection && royalCollectionView ? (
                 <RoyalCollectionHeader
                   view={royalCollectionView}

@@ -15,6 +15,7 @@ import {
 import {
   AGENT_SIGNATURE_TEMPLATE_ID,
   DEFAULT_TEMPLATE_ID,
+  PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
   TEAM_SIGNATURE_TEMPLATE_ID,
   getTemplate,
@@ -42,6 +43,23 @@ export function resolveDevRoyalCollectionPreviewThemeId(
     trimmed === ROYAL_COLLECTION_ONE_TEMPLATE_ID ||
     trimmed === theme.id ||
     trimmed === "royal-collection"
+  ) {
+    return theme.id;
+  }
+  return null;
+}
+
+/** Development-only preview. Production resolution cannot select this theme. */
+export function resolveDevPrestigeCollectionPreviewThemeId(
+  raw: string,
+): string | null {
+  const trimmed = raw.trim();
+  const theme = getTemplate(PRESTIGE_COLLECTION_ONE_TEMPLATE_ID)?.themes[0];
+  if (!theme) return null;
+  if (
+    trimmed === PRESTIGE_COLLECTION_ONE_TEMPLATE_ID ||
+    trimmed === theme.id ||
+    trimmed === "prestige-collection"
   ) {
     return theme.id;
   }
@@ -88,6 +106,7 @@ export function resolveDevOnlyTemplatePreviewThemeId(
   if (envPreview) {
     return (
       resolveDevRoyalCollectionPreviewThemeId(envPreview) ??
+      resolveDevPrestigeCollectionPreviewThemeId(envPreview) ??
       normalizeCatalogThemeId(envPreview)
     );
   }
@@ -99,6 +118,7 @@ export function resolveDevOnlyTemplatePreviewThemeId(
     if (!raw) return null;
     return (
       resolveDevRoyalCollectionPreviewThemeId(raw) ??
+      resolveDevPrestigeCollectionPreviewThemeId(raw) ??
       normalizeCatalogThemeId(raw)
     );
   } catch {
