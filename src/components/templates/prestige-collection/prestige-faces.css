@@ -1,0 +1,44 @@
+/*
+ * Unique family names. next/font named both Prestige Instrument Serif and
+ * Royal Playfair "serif", so the italic headline rendered in Playfair.
+ */
+@font-face {
+  font-family: "Prestige Archivo";
+  src: url("./fonts/archivo-variable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Prestige Instrument Serif";
+  src: url("./fonts/instrument-serif-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Prestige Instrument Serif";
+  src: url("./fonts/instrument-serif-italic-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Prestige DM Mono";
+  src: url("./fonts/dm-mono-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Prestige Alex Brush";
+  src: url("./fonts/alex-brush-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

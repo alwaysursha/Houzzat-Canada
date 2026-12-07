@@ -34,7 +34,7 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
           <motion.p className={styles.eyebrow} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.5 }}>
             <span className={styles.rule} />
             <span>{view.territory}</span>
-            {view.brokerageName ? <span>{view.brokerageName}</span> : null}
+            {view.brokerageName ? <span className={styles.eyebrowMeta}>{view.brokerageName}</span> : null}
           </motion.p>
           <h1 className={`${styles.display} ${styles.heroTitle}`}>
             <HeroLine delay={0.15}>A rarer</HeroLine>
