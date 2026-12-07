@@ -1,4 +1,8 @@
 import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
+import {
+  prestigeWorkspaceContent,
+  type PrestigeSuggestedSearch,
+} from "@/lib/tenancy/templates/prestige-workspace-content";
 
 export type PrestigeCollectionMember = {
   id: string;
@@ -20,6 +24,8 @@ export type PrestigeCollectionView = {
   agentPhone: string | null;
   email: string | null;
   serviceAreas: string[];
+  territory: string;
+  suggestedSearches: PrestigeSuggestedSearch[];
   members: PrestigeCollectionMember[];
 };
 
@@ -29,9 +35,14 @@ export function resolvePrestigeCollectionView(
   const identity = brand.professionalIdentity;
   const agent = brand.agent;
   const roster = brand.teamRoster;
-  const serviceAreas = (roster?.serviceAreas ?? [])
+  const savedAreas = (roster?.serviceAreas ?? [])
     .map((area) => area.trim())
     .filter((area) => area.length > 0);
+  const preset = prestigeWorkspaceContent(brand.workspaceId);
+  const serviceAreas = savedAreas.length > 0 ? savedAreas : (preset?.serviceAreas ?? []);
+  const territory = savedAreas.length > 0
+    ? savedAreas.slice(0, 3).join(", ")
+    : (preset?.territory ?? serviceAreas[0] ?? "the communities this team serves");
 
   return {
     brandName: brand.displayName.trim() || "This brokerage",
@@ -47,6 +58,8 @@ export function resolvePrestigeCollectionView(
     agentPhone: identity.agent.cellPhone?.trim() || agent?.phone?.trim() || brand.contact.phone,
     email: agent?.email?.trim() || brand.contact.email,
     serviceAreas,
+    territory,
+    suggestedSearches: preset?.suggestedSearches ?? [],
     members: (roster?.members ?? []).map((member) => ({
       id: member.id,
       name: member.name,

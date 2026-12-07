@@ -296,12 +296,29 @@
 .hero {
   position: relative;
   isolation: isolate;
+  min-height: 100svh;
+  overflow: hidden;
+}
+
+.heroFrame {
+  position: relative;
   display: flex;
+  min-height: 100svh;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: 100svh;
-  padding: 6rem 0 2.25rem;
-  overflow: hidden;
+  padding-top: 6rem;
+  padding-bottom: 2.25rem;
+}
+
+.heroStack {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  align-items: flex-end;
+}
+
+.heroBody {
+  width: 100%;
 }
 
 .heroMotion,
@@ -346,8 +363,7 @@
   grid-column: 1 / -1;
 }
 
-.span {
-  grid-column: 1 / -1;
+.searchBlock {
   margin-top: 1.75rem;
 }
 
@@ -376,18 +392,23 @@
 }
 
 .display {
-  max-width: 12ch;
   margin: 0;
-  font-size: clamp(3rem, 8.2vw, 7.2rem);
+  font-stretch: 112%;
   font-weight: 500;
   letter-spacing: -0.045em;
   line-height: 0.88;
+}
+
+.heroTitle {
+  max-width: 13ch;
+  font-size: clamp(3rem, 8.2vw, 7.2rem);
 }
 
 .serif {
   font-family: var(--font-pc-serif), "Times New Roman", serif;
   font-style: italic;
   font-weight: 400;
+  letter-spacing: -0.02em;
   color: var(--pc-champagne-soft);
 }
 
@@ -492,6 +513,26 @@
 .phoneLink,
 .call {
   display: none;
+}
+
+.tabNote {
+  flex: none;
+  align-items: center;
+  padding-inline: 1rem;
+  color: rgba(155, 151, 142, 0.45);
+  font-family: var(--font-pc-mono), monospace;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.priceNote {
+  margin-left: auto;
+  color: rgba(155, 151, 142, 0.45);
+  font-family: var(--font-pc-mono), monospace;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .searchBody {
@@ -838,6 +879,7 @@
 
 .title {
   margin: 0;
+  font-stretch: 112%;
   font-size: clamp(2.5rem, 5.4vw, 5.2rem);
   font-weight: 500;
   letter-spacing: -0.045em;
@@ -1152,13 +1194,17 @@
   .heroGrid { grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; }
   .searchSubmit span,
   .searchLabel span:last-child { display: inline; }
+  .tabNote { display: flex; }
+  .priceRow label { flex: none; }
+  .priceRow input { width: 4.5rem; }
 }
 
 @media (min-width: 768px) {
   .wrap { padding-inline: 2.5rem; }
   .bar { height: 88px; }
   .headerSolid .bar { height: 64px; }
-  .hero { padding: 7rem 0 2.5rem; }
+  .heroFrame { padding-top: 7rem; padding-bottom: 2.5rem; }
+  .searchBlock { margin-top: 2rem; }
   .heroGrid { grid-template-columns: 16rem minmax(0, 1fr); }
   .section { padding: 7rem 0; }
   .lede { font-size: 15px; }
@@ -1168,7 +1214,7 @@
   .searchField input { font-size: 14.5px; }
   .searchSubmit span { display: inline; }
   .call { display: inline-flex; }
-  .priceRow label { flex: none; width: 8.5rem; }
+  .priceRow label { flex: none; }
   .meta { display: grid; }
   .grid.cards { grid-template-columns: repeat(2, 1fr); }
   .grid.tools { grid-template-columns: repeat(3, 1fr); }
@@ -1176,14 +1222,13 @@
 }
 
 @media (min-width: 1024px) {
-  .nav { display: flex; gap: 2.25rem; }
-  .navLink { font-size: 11px; }
+  .nav { display: flex; gap: 1.5rem; }
+  .navLink { font-size: 10px; }
   .burger, .menu { display: none; }
-  .brandText { display: block; }
   .heroGrid { grid-template-columns: minmax(0, 1fr) clamp(14rem, 20.5vw, 18.5rem); align-items: end; column-gap: 3rem; row-gap: 1.75rem; }
   .heroCopy { grid-column: 1; grid-row: 1; }
   .heroLede { grid-column: 1; grid-row: 2; max-width: 28rem; }
-  .tabNote, .priceNote { display: inline; }
+  .priceNote { display: inline; }
   .portrait { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
   .grid.areas { grid-template-columns: repeat(4, 1fr); }
   .grid.cards { grid-template-columns: repeat(3, 1fr); }
@@ -1192,6 +1237,9 @@
 
 @media (min-width: 1280px) {
   .wrap { padding-inline: 3.5rem; }
+  .nav { gap: 2.25rem; }
+  .navLink { font-size: 11px; }
+  .brandText { display: block; }
 }
 
 @media (min-width: 1400px) {
