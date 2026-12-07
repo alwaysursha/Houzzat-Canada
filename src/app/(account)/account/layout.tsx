@@ -9,6 +9,7 @@ import { MobileBottomNav } from "@/components/site/MobileBottomNav";
 import { ListingSheetHostLazy } from "@/components/mobile/ListingSheetHostLazy";
 import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
 import { TenantThemeStyle } from "@/components/tenancy/TenantThemeStyle";
+import { PRESTIGE_INTRO_BOOT_SCRIPT, PrestigeExperience } from "@/components/templates/prestige-collection/PrestigeExperience";
 import { PrestigeCollectionFooter } from "@/components/templates/prestige-collection/PrestigeCollectionFooter";
 import { PrestigePageBanner } from "@/components/templates/prestige-collection/PrestigePageBanner";
 import { prestigeCollectionFonts } from "@/components/templates/prestige-collection/prestige-collection-fonts";
@@ -146,6 +147,13 @@ export default async function AccountLayout({
         prestigeAccount ? ` ${prestigeCollectionFonts} ${prestigeCollectionStyles.shell}` : ""
       }`}
     >
+      {prestigeAccount && chromeBrand ? (
+        <>
+          <script dangerouslySetInnerHTML={{ __html: PRESTIGE_INTRO_BOOT_SCRIPT }} />
+          <div className={prestigeCollectionStyles.introBoot} aria-hidden="true" />
+          <PrestigeExperience view={resolvePrestigeCollectionView(chromeBrand)} />
+        </>
+      ) : null}
       <header className="sticky top-0 z-40">
         {/* Light safe-area fill so system status-bar icons stay readable (dark-on-light). */}
         <div

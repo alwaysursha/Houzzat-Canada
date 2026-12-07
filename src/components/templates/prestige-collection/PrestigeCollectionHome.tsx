@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
 import { resolvePrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import { PrestigeCollectionRails } from "./PrestigeCollectionRails";
-import { PrestigeHeroSearch } from "./PrestigeHeroSearch";
+import { PrestigeHero } from "./PrestigeHero";
+import { Reveal, SplitWords } from "./PrestigeMotion";
 import styles from "./prestige-collection.module.css";
 
 const ASSET = "/templates/prestige-collection";
@@ -38,61 +39,12 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
 
   return (
     <div className={styles.home} data-site-template="prestige-collection-one">
-      <section className={styles.hero}>
-        {/* Licensed atmosphere. Not a listing and not a subscriber portrait. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`${ASSET}/hero-estate.jpg`} alt="" className={styles.heroMedia} fetchPriority="high" />
-        <div className={styles.heroShade} />
-        <div className={`${styles.wrap} ${styles.heroGrid}`}>
-          <div>
-            <p className={styles.eyebrow}>
-              <span className={styles.rule} />
-              <span>{view.brandName}</span>
-              {view.brokerageName ? <span>{view.brokerageName}</span> : null}
-            </p>
-            <h1 className={styles.display}>
-              A rarer
-              <br />
-              <em className={styles.serif}>kind of home.</em>
-            </h1>
-          </div>
-          <figure className={styles.portrait}>
-            {view.portraitUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={view.portraitUrl} alt={name} />
-            ) : (
-              <div className={styles.emptyPortrait}>Portrait is added from the workspace profile.</div>
-            )}
-            <figcaption className={styles.caption}>
-              <span>{name}</span>
-              <span>{view.designation || "Profile"}</span>
-            </figcaption>
-          </figure>
-          <div>
-            <p className={styles.lede}>
-              {view.bio || "Search published listings, request a viewing, and reach this team through the same website."}
-            </p>
-            <div className={styles.actions}>
-              <Link className={styles.button} href="/search?transactionType=SALE">Explore residences</Link>
-              <Link className={styles.linkLine} href="/home-valuation">What is my home worth?</Link>
-            </div>
-          </div>
-          <div className={styles.span}>
-          <PrestigeHeroSearch />
-          <div className={styles.meta}>
-            <p><span>Representation</span><strong>{view.designation || "Residential and commercial"}</strong></p>
-            <p><span>Territory</span><strong>{areas[0] || view.brokerageName || view.brandName}</strong></p>
-            <p><span>Access</span><strong>By appointment</strong></p>
-          </div>
-          </div>
-        </div>
-      </section>
-
+      <PrestigeHero view={view} />
       <Marquee areas={areas} />
       <PrestigeCollectionRails />
 
-      <section className={styles.section} id="about">
-        <div className={`${styles.wrap} ${styles.split}`}>
+      <Reveal as="section" className={styles.section}>
+        <div className={`${styles.wrap} ${styles.split}`} id="about">
           <div>
             <p className={styles.script}>{name}</p>
             <p className={styles.eyebrow}>
@@ -111,7 +63,9 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
           </div>
           <div>
             <p className={styles.indexRow}><span className={styles.kicker}>01</span><span className={styles.rule} /><span className={styles.label}>The representative</span></p>
-            <h2 className={styles.title}>Considered representation, <em className={styles.serif}>from first brief to keys.</em></h2>
+            <h2 className={styles.title}>
+              <SplitWords text="Considered representation," /> <em className={styles.serif}><SplitWords text="from first brief to keys." delay={0.12} /></em>
+            </h2>
             <p className={styles.lede}>{view.bio || "A biography appears when it is saved on the workspace profile."}</p>
             <div className={styles.actions}>
               <Link className={styles.buttonGhost} href="/about">About {name}</Link>
@@ -119,14 +73,15 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
             </div>
           </div>
         </div>
-      </section>
+      </Reveal>
 
       <section className={styles.section}>
         <div className={styles.wrap}>
           <Section index="03" eyebrow="Browse with intent" title="Six ways" accent="to begin." />
           <div className={`${styles.grid} ${styles.cards}`}>
-            {COLLECTIONS.map((item) => (
-              <Link key={item.href} href={item.href} className={styles.mediaCard}>
+            {COLLECTIONS.map((item, index) => (
+              <Reveal key={item.href} delay={index * 0.05}>
+              <Link href={item.href} className={styles.mediaCard} data-cursor="open">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`${ASSET}/${item.image}`} alt="" />
                 <span className={styles.mediaShade} />
@@ -136,6 +91,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
                   <p>{item.copy}</p>
                 </span>
               </Link>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -149,7 +105,8 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
           ) : (
             <div className={`${styles.grid} ${styles.areas}`}>
               {areas.slice(0, 8).map((area, index) => (
-                <Link key={area} className={styles.mediaCard} href={`/search?q=${encodeURIComponent(area)}&transactionType=SALE`}>
+                <Reveal key={area} delay={index * 0.05}>
+                <Link className={styles.mediaCard} data-cursor="open" href={`/search?q=${encodeURIComponent(area)}&transactionType=SALE`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`${ASSET}/${AREA_IMAGES[index % AREA_IMAGES.length]}`} alt="" />
                   <span className={styles.mediaShade} />
@@ -158,6 +115,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
                     <h3>{area}</h3>
                   </span>
                 </Link>
+                </Reveal>
               ))}
             </div>
           )}
@@ -168,8 +126,9 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
         <div className={styles.wrap}>
           <Section index="06" eyebrow="For sellers" title="Before the sign" accent="goes up." />
           <div className={`${styles.grid} ${styles.tools}`}>
-            {TOOLS.map((tool) => (
-              <Link key={tool.href} href={tool.href} className={styles.tool}>
+            {TOOLS.map((tool, index) => (
+              <Reveal key={tool.href} delay={index * 0.05}>
+              <Link href={tool.href} className={styles.tool}>
                 <div>
                   <span className={styles.kicker}>{tool.index}</span>
                   <h3>{tool.title}</h3>
@@ -177,6 +136,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
                 </div>
                 <span className={styles.label}>{tool.meta}</span>
               </Link>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -186,25 +146,29 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
         <div className={`${styles.wrap} ${styles.process}`}>
           <div>
             <p className={styles.indexRow}><span className={styles.kicker}>07</span><span className={styles.rule} /><span className={styles.label}>The process</span></p>
-            <h2 className={styles.title}>Four movements, <em className={styles.serif}>one clear outcome.</em></h2>
+            <h2 className={styles.title}>
+              <SplitWords text="Four movements," /> <em className={styles.serif}><SplitWords text="one clear outcome." delay={0.12} /></em>
+            </h2>
           </div>
           <ol>
-            {STEPS.map((step) => (
-              <li key={step.index} className={styles.step}>
+            {STEPS.map((step, index) => (
+              <Reveal key={step.index} as="li" delay={index * 0.05} className={styles.step}>
                 <span className={styles.kicker}>{step.index}</span>
                 <h3>{step.title}</h3>
                 <p className={styles.muted}>{step.copy}</p>
-              </li>
+              </Reveal>
             ))}
           </ol>
         </div>
       </section>
 
-      <section className={styles.cta}>
+      <Reveal as="section" className={styles.cta}>
         <div className={`${styles.wrap} ${styles.ctaGrid}`}>
           <div>
             <p className={styles.kicker}>Begin quietly</p>
-            <h2 className={styles.title}>Let&apos;s find <em className={styles.serif}>the one.</em></h2>
+            <h2 className={styles.title}>
+              <SplitWords text="Let's find" /> <em className={styles.serif}><SplitWords text="the one." delay={0.12} /></em>
+            </h2>
             <p className={styles.lede}>A search, a sale, or a question uses the existing contact and chat tools.</p>
             <div className={styles.actions}>
               <Link className={styles.button} href="/contact">Book a private call</Link>
@@ -219,7 +183,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
             <Link className={styles.linkLine} href="/home-valuation">Request a valuation</Link>
           </div>
         </div>
-      </section>
+      </Reveal>
     </div>
   );
 }
@@ -243,7 +207,9 @@ function Section({
     <div className={styles.sectionHead}>
       <div>
         <p className={styles.indexRow}><span className={styles.kicker}>{index}</span><span className={styles.rule} /><span className={styles.label}>{eyebrow}</span></p>
-        <h2 className={styles.title}>{title} <em className={styles.serif}>{accent}</em></h2>
+        <h2 className={styles.title}>
+          <SplitWords text={title} /> <em className={styles.serif}><SplitWords text={accent} delay={0.12} /></em>
+        </h2>
       </div>
       {href && aside ? <Link className={styles.linkLine} href={href}>{aside}</Link> : null}
     </div>

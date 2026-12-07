@@ -27,6 +27,8 @@ import {
   galleryShowAllPhotosLabel,
   shouldShowGalleryVerifyLock,
 } from "@/lib/listings/merge-gallery-photos";
+import { useTenantBrand } from "@/components/tenancy/TenantBrandProvider";
+import { isPrestigeCollectionOneTemplateId } from "@/lib/tenancy/templates";
 import { cn } from "@/lib/utils";
 import { Images, Lock, MapPinned, Video } from "lucide-react";
 
@@ -154,6 +156,7 @@ export function ListingGallery({
   totalPhotoCount?: number | null;
 }) {
   const resolvedContact = useListingContactDefaults(contact);
+  const prestigeCursor = isPrestigeCollectionOneTemplateId(useTenantBrand()?.templateId) ? "view" : undefined;
   const { openClientToolsVerification } = useClientToolsVerification();
   const tourUrl = virtualTourUrl?.trim() || null;
   const lockCallback = callbackPath ?? `/listing/${mlsNumber}`;
@@ -476,6 +479,7 @@ export function ListingGallery({
               <button
                 key={photo.id}
                 type="button"
+                data-cursor={prestigeCursor}
                 onClick={() => {
                   if (detailsLocked) return;
                   openStack();
@@ -600,6 +604,7 @@ export function ListingGallery({
         >
           <button
             type="button"
+            data-cursor={prestigeCursor}
             onClick={() => {
               if (detailsLocked) return;
               openFromCover(0);
@@ -634,6 +639,7 @@ export function ListingGallery({
               <button
                 key={photo.id}
                 type="button"
+                data-cursor={prestigeCursor}
                 onClick={() => {
                   if (detailsLocked) return;
                   openFromCover(photoIndex);

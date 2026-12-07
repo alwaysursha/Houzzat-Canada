@@ -111,5 +111,9 @@ for (const forbidden of [
 }
 assert.equal(source.includes("/api/listings/home-rails"), true);
 assert.equal(source.includes("vanita-bassi-portrait"), false);
+assert.equal(source.includes("framer-motion"), true);
+assert.equal(source.includes("lenis"), true);
+assert.equal(source.includes("pc.intro.seen"), true);
+assert.equal(source.includes("duration: 1.15"), true);
 
 console.log("prestige-collection-signature-one-selftest: ok");
