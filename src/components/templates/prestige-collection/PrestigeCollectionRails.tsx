@@ -15,33 +15,22 @@ import { listingPath } from "@/lib/listings/listing-path";
 import type { ListingCard as ListingCardData } from "@/lib/listings/types";
 import styles from "./prestige-collection.module.css";
 
-type Rails = {
-  featured: ListingCardData[];
-  sold: ListingCardData[];
-};
-
-async function loadRails(signal: AbortSignal): Promise<Rails> {
-  const response = await fetch("/api/listings/home-rails?limit=6", {
-    signal,
-    credentials: "same-origin",
-  });
-  if (!response.ok) return { featured: [], sold: [] };
-  const data = (await response.json()) as {
-    newListings?: ListingCardData[];
-    sold?: ListingCardData[];
-  };
-  return {
-    featured: Array.isArray(data.newListings) ? data.newListings.slice(0, 6) : [],
-    sold: Array.isArray(data.sold) ? data.sold.slice(0, 6) : [],
-  };
-}
+type Rails = { featured: ListingCardData[]; sold: ListingCardData[] };
 
 export function PrestigeCollectionRails() {
   const [rails, setRails] = useState<Rails | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    loadRails(controller.signal)
+    fetch("/api/listings/home-rails?limit=6", { signal: controller.signal, credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) return { featured: [], sold: [] };
+        const data = (await response.json()) as { newListings?: ListingCardData[]; sold?: ListingCardData[] };
+        return {
+          featured: Array.isArray(data.newListings) ? data.newListings.slice(0, 6) : [],
+          sold: Array.isArray(data.sold) ? data.sold.slice(0, 3) : [],
+        };
+      })
       .then(setRails)
       .catch(() => setRails({ featured: [], sold: [] }));
     return () => controller.abort();
@@ -50,98 +39,90 @@ export function PrestigeCollectionRails() {
   return (
     <>
       <Rail
-        id="pc-featured"
-        kicker="Selected homes"
-        title="Featured properties"
+        index="02"
+        eyebrow="The current collection"
+        title="Homes worth"
+        accent="a closer look."
         href="/search?transactionType=SALE"
+        aside="View all residences"
         listings={rails?.featured ?? null}
         empty="Listings appear here when this workspace has an authorized feed."
       />
       <Rail
-        id="pc-sold"
-        kicker="Recent transactions"
-        title="Recently sold"
+        index="05"
+        eyebrow="Recent results"
+        title="Once listed,"
+        accent="now sold."
         href="/search?status=SOLD&transactionType=SALE"
+        aside="View recent sales"
         listings={rails?.sold ?? null}
-        empty="Sold prices appear here for authorized visitors when a listing feed is connected."
+        empty="Sold prices appear here when an authorized feed provides them."
       />
     </>
   );
 }
 
 function Rail({
-  id,
-  kicker,
+  index,
+  eyebrow,
   title,
+  accent,
   href,
+  aside,
   listings,
   empty,
 }: {
-  id: string;
-  kicker: string;
+  index: string;
+  eyebrow: string;
   title: string;
+  accent: string;
   href: string;
+  aside: string;
   listings: ListingCardData[] | null;
   empty: string;
 }) {
   return (
-    <section className={styles.section} aria-labelledby={id}>
+    <section className={styles.section}>
       <div className={styles.wrap}>
         <div className={styles.sectionHead}>
           <div>
-            <p className={styles.kicker}>{kicker}</p>
-            <h2 id={id}>{title}</h2>
+            <p className={styles.indexRow}><span className={styles.kicker}>{index}</span><span className={styles.rule} /><span className={styles.label}>{eyebrow}</span></p>
+            <h2 className={styles.title}>{title} <em className={styles.serif}>{accent}</em></h2>
           </div>
-          <Link href={href} className={styles.buttonGhost}>
-            View all
-          </Link>
+          <Link className={styles.linkLine} href={href}>{aside}</Link>
         </div>
-        {listings == null ? (
-          <p className={styles.muted}>Loading published listings.</p>
-        ) : listings.length === 0 ? (
-          <p className={styles.muted}>{empty}</p>
-        ) : (
-          <div className={styles.grid}>
-            {listings.map((listing) => (
-              <ListingCard key={listing.mlsNumber} listing={listing} />
-            ))}
+        {listings === null ? <p className={styles.muted}>Loading published listings.</p> : null}
+        {listings && listings.length === 0 ? <p className={styles.muted}>{empty}</p> : null}
+        {listings && listings.length > 0 ? (
+          <div className={`${styles.grid} ${styles.cards}`}>
+            {listings.map((listing) => {
+              const closed = isClosedListingStatus(listing.status);
+              const address = formatListingAddress(listing).join(", ");
+              return (
+                <ListingLink key={listing.mlsNumber} href={listingPath(listing)} className={styles.listing}>
+                  {listing.primaryImageUrl ? (
+                    <ListingPhoto src={listing.primaryImageUrl} alt="" width={1200} height={900} />
+                  ) : (
+                    <div className={styles.listingMedia} />
+                  )}
+                  <span className={styles.listingBody}>
+                    <span className={styles.price}>
+                      {closed && listing.soldPrice != null
+                        ? formatListPrice(listing.soldPrice, listing.transactionType)
+                        : formatListPrice(listing.listPrice, listing.transactionType)}
+                    </span>
+                    <span className={styles.address}>{address}</span>
+                    <span className={styles.specs}>
+                      <span>{listingStatusLabel(listing.status)}</span>
+                      <span>{formatListingBedsLabel(listing)}</span>
+                    </span>
+                  </span>
+                </ListingLink>
+              );
+            })}
           </div>
-        )}
+        ) : null}
       </div>
     </section>
-  );
-}
-
-function ListingCard({ listing }: { listing: ListingCardData }) {
-  const price =
-    isClosedListingStatus(listing.status) && listing.soldPrice != null
-      ? listing.soldPrice
-      : listing.listPrice;
-  return (
-    <article className={styles.card}>
-      <ListingLink href={listingPath(listing)}>
-        {listing.primaryImageUrl ? (
-          <ListingPhoto
-            src={listing.primaryImageUrl}
-            alt={listing.addressLine || listing.city || "Property"}
-            width={1200}
-            height={900}
-            className={styles.media}
-          />
-        ) : (
-          <div className={styles.media} />
-        )}
-        <div className={styles.cardBody}>
-          <p className={styles.kicker}>
-            {listingStatusLabel(listing.status, listing.transactionType)}
-          </p>
-          <p className={styles.price}>{formatListPrice(price, listing.transactionType)}</p>
-          <p>{formatListingAddress(listing)[0]}</p>
-          <p className={styles.muted}>
-            {[listing.city, formatListingBedsLabel(listing)].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-      </ListingLink>
-    </article>
   );
 }

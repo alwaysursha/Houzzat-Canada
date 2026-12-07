@@ -10,6 +10,7 @@ import { ListingSheetHostLazy } from "@/components/mobile/ListingSheetHostLazy";
 import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
 import { TenantThemeStyle } from "@/components/tenancy/TenantThemeStyle";
 import { PrestigeCollectionFooter } from "@/components/templates/prestige-collection/PrestigeCollectionFooter";
+import { PrestigePageBanner } from "@/components/templates/prestige-collection/PrestigePageBanner";
 import { prestigeCollectionFonts } from "@/components/templates/prestige-collection/prestige-collection-fonts";
 import prestigeCollectionStyles from "@/components/templates/prestige-collection/prestige-collection.module.css";
 import { RoyalCollectionFooter } from "@/components/templates/royal-collection-one/RoyalCollectionFooter";
@@ -135,14 +136,21 @@ export default async function AccountLayout({
   ];
 
   const displayName = chromeBrand?.displayName ?? "Account";
+  const prestigeAccount = Boolean(
+    chromeBrand && isPrestigeCollectionOneTemplateId(chromeBrand.templateId),
+  );
 
   const shell = (
-    <div className="min-h-full bg-mist">
+    <div
+      className={`min-h-full bg-mist${
+        prestigeAccount ? ` ${prestigeCollectionFonts} ${prestigeCollectionStyles.shell}` : ""
+      }`}
+    >
       <header className="sticky top-0 z-40">
         {/* Light safe-area fill so system status-bar icons stay readable (dark-on-light). */}
         <div
           aria-hidden
-          className="bg-[#F4FAF7] [height:env(safe-area-inset-top,0px)]"
+          className={`${prestigeAccount ? "bg-[#060607]" : "bg-[#F4FAF7]"} [height:env(safe-area-inset-top,0px)]`}
         />
         <div className="border-b border-line/80 bg-mist/85 backdrop-blur-md">
           <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
@@ -172,6 +180,7 @@ export default async function AccountLayout({
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-10 pb-[calc(2.5rem+var(--mobile-bottom-nav,0px))] sm:px-6 md:pb-10">
+        {prestigeAccount ? <PrestigePageBanner /> : null}
         <AccountVerifiedSuccessSlot />
         {children}
       </main>

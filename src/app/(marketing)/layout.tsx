@@ -17,6 +17,7 @@ import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
 import { TenantThemeStyle } from "@/components/tenancy/TenantThemeStyle";
 import { AgentSignatureHeader } from "@/components/templates/agent-signature/AgentSignatureHeader";
 import { PrestigeCollectionHeader } from "@/components/templates/prestige-collection/PrestigeCollectionHeader";
+import { PrestigeCollectionIntro } from "@/components/templates/prestige-collection/PrestigeCollectionIntro";
 import { prestigeCollectionFonts } from "@/components/templates/prestige-collection/prestige-collection-fonts";
 import prestigeCollectionStyles from "@/components/templates/prestige-collection/prestige-collection.module.css";
 import { RoyalCollectionHeader } from "@/components/templates/royal-collection-one/RoyalCollectionHeader";
@@ -255,6 +256,12 @@ export default async function MarketingLayout({
               : ""
           }`}
         >
+          {prestigeCollection && prestigeCollectionView ? (
+            <>
+              <div className={prestigeCollectionStyles.grain} aria-hidden="true" />
+              <PrestigeCollectionIntro brandName={prestigeCollectionView.brandName} />
+            </>
+          ) : null}
           {chromeBrand.templatePreview?.active ? (
             <OwnerTemplatePreviewBar
               displayLabel={chromeBrand.templatePreview.displayLabel}

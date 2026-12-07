@@ -8,110 +8,136 @@ import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import styles from "./prestige-collection.module.css";
 
-const LINKS = [
-  { href: "/search?transactionType=SALE", label: "Buy", match: "sale" },
-  { href: "/search?transactionType=LEASE", label: "Rent", match: "lease" },
-  { href: "/search?status=SOLD&transactionType=SALE", label: "Sold", match: "sold" },
-  { href: "/home-valuation", label: "Value", match: "value" },
-  { href: "/contact", label: "Contact", match: "contact" },
+const NAV = [
+  {
+    label: "Buy",
+    href: "/search?transactionType=SALE",
+    items: [
+      { label: "All residences", href: "/search?transactionType=SALE", meta: "Published listings" },
+      { label: "New listings", href: "/search?transactionType=SALE&sort=newest", meta: "Newest first" },
+      { label: "Open houses", href: "/open-houses", meta: "Scheduled visits" },
+      { label: "Recently sold", href: "/search?status=SOLD&transactionType=SALE", meta: "Closed sales" },
+      { label: "Commercial", href: "/search?segment=COMMERCIAL&transactionType=SALE", meta: "Business premises" },
+    ],
+  },
+  {
+    label: "Rent",
+    href: "/search?transactionType=LEASE",
+    items: [
+      { label: "All rentals", href: "/search?transactionType=LEASE", meta: "Homes for lease" },
+      { label: "Commercial lease", href: "/search?segment=COMMERCIAL&transactionType=LEASE", meta: "Premises for lease" },
+    ],
+  },
+  {
+    label: "Sell",
+    href: "/home-valuation",
+    items: [
+      { label: "Home valuation", href: "/home-valuation", meta: "Existing estimate" },
+      { label: "Seller readiness", href: "/tools/seller-readiness", meta: "Existing checklist" },
+      { label: "Buyer affordability", href: "/tools/affordability", meta: "Existing calculator" },
+    ],
+  },
+  { label: "Neighbourhoods", href: "/communities", items: [] },
+  { label: "About", href: "/about", items: [] },
 ] as const;
-
-function current(pathname: string, search: string, match: (typeof LINKS)[number]["match"]) {
-  if (match === "value") return pathname.startsWith("/home-valuation");
-  if (match === "contact") return pathname.startsWith("/contact");
-  if (!pathname.startsWith("/search")) return false;
-  const params = new URLSearchParams(search);
-  if (match === "sold") return params.get("status") === "SOLD";
-  if (match === "lease") return params.get("transactionType") === "LEASE";
-  return params.get("status") !== "SOLD" && params.get("transactionType") !== "LEASE";
-}
 
 export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionView }) {
   const pathname = usePathname() ?? "/";
   const search = useSearchParams().toString();
+  const { status } = useSession();
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
-  const [menuPath, setMenuPath] = useState(pathname);
-  const { status } = useSession();
+  const [menu, setMenu] = useState<string | null>(null);
+  const [menuPath, setMenuPath] = useState(`${pathname}?${search}`);
 
-  if (menuPath !== pathname) {
-    setMenuPath(pathname);
+  if (menuPath !== `${pathname}?${search}`) {
+    setMenuPath(`${pathname}?${search}`);
     setOpen(false);
+    setMenu(null);
   }
 
   useEffect(() => {
-    const onScroll = () => setSolid(window.scrollY > 24);
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setSolid(window.scrollY > 40));
+    };
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    const frame = window.requestAnimationFrame(onScroll);
     return () => {
-      window.cancelAnimationFrame(frame);
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
     };
   }, []);
 
-  const links = (
-    <>
-      {LINKS.map((link) => (
-        <Link
-          key={link.href}
-          href={link.href}
-          aria-current={current(pathname, search, link.match) ? "page" : undefined}
-        >
-          {link.label}
-        </Link>
-      ))}
-    </>
-  );
+  const name = view.agentName || view.brandName;
 
   return (
-    <header className={`${styles.header} ${solid || open ? styles.headerSolid : ""}`}>
-      <div className={styles.bar}>
+    <header className={solid || open ? `${styles.header} ${styles.headerSolid}` : styles.header}>
+      <div className={`${styles.wrap} ${styles.bar}`}>
         <Link href="/" className={styles.brand} aria-label={`${view.brandName} home`}>
           {view.logoUrl ? (
-            // Workspace logo is an existing tenant asset, not a generated mark.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={view.logoUrl} alt="" className={styles.logo} />
+            <img src={view.logoUrl} alt="" />
           ) : (
-            <span className={styles.wordmark}>{view.brandName}</span>
+            <strong>{view.brandName}</strong>
           )}
-          <span className={styles.brandMeta}>
-            <span className={styles.kicker}>{view.brandName}</span>
-            {view.brokerageName ? <span className={styles.kicker}>{view.brokerageName}</span> : null}
+          <span className={styles.brandText}>
+            <strong>{name}</strong>
+            <span>{view.designation || view.brokerageName || "Prestige Collection"}</span>
           </span>
         </Link>
         <nav className={styles.nav} aria-label="Primary">
-          {links}
+          {NAV.map((link) => {
+            const pathOnly = link.href.split("?")[0] ?? link.href;
+            const active = pathname === pathOnly && !link.href.includes("?");
+            return (
+              <div
+                key={link.label}
+                className={styles.navItem}
+                onMouseEnter={() => link.items.length > 0 && setMenu(link.label)}
+                onMouseLeave={() => setMenu(null)}
+              >
+                <Link href={link.href} className={active ? `${styles.navLink} ${styles.navLinkActive}` : styles.navLink}>
+                  {link.label}
+                </Link>
+                {menu === link.label && link.items.length > 0 ? (
+                  <div className={styles.dropdown}>
+                    <div className={styles.dropdownInner}>
+                      {link.items.map((item) => (
+                        <Link key={item.href} href={item.href} className={styles.dropLink} onClick={() => setMenu(null)}>
+                          <span>
+                            <strong>{item.label}</strong>
+                            <span>{item.meta}</span>
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </nav>
-        <div className={styles.account}>
+        <div className={styles.tools}>
+          {view.agentPhone ? <a className={styles.iconBtn} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+          <Link className={styles.iconBtn} href="/account/saved">Saved</Link>
           {status === "authenticated" ? (
-            <Link href="/account">Account</Link>
+            <Link className={styles.iconBtn} href="/account">Account</Link>
           ) : (
-            <>
-              <AuthOpenButton mode="sign-in">Log in</AuthOpenButton>
-              <AuthOpenButton mode="sign-up">Register</AuthOpenButton>
-            </>
+            <AuthOpenButton className={styles.iconBtn} mode="sign-in" callbackUrl="/account">Sign in</AuthOpenButton>
           )}
+          <button type="button" className={styles.burger} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            {open ? "Close" : "Menu"}
+          </button>
         </div>
-        <button
-          type="button"
-          className={styles.menuButton}
-          aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? "Close" : "Menu"}
-        </button>
       </div>
       {open ? (
-        <div className={styles.drawer}>
-          <nav className={styles.menuLink} aria-label="Mobile">
-            {links}
-          </nav>
-          {status === "authenticated" ? (
-            <Link href="/account">Account</Link>
-          ) : (
-            <AuthOpenButton mode="sign-in">Log in</AuthOpenButton>
-          )}
+        <div className={`${styles.wrap} ${styles.drawer}`}>
+          {NAV.map((link) => (
+            <Link key={link.label} href={link.href} onClick={() => setOpen(false)}>{link.label}</Link>
+          ))}
+          <Link href="/contact" onClick={() => setOpen(false)}>Contact</Link>
         </div>
       ) : null}
     </header>

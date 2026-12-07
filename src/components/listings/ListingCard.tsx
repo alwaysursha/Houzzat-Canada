@@ -21,7 +21,8 @@ import {
 } from "@/lib/listings/constants";
 import { listingPath } from "@/lib/listings/listing-path";
 import { formatListingSqftLabel } from "@/lib/listings/facts";
-import { AGENT_SIGNATURE_TEMPLATE_ID } from "@/lib/tenancy/templates";
+import prestigeStyles from "@/components/templates/prestige-collection/prestige-collection.module.css";
+import { AGENT_SIGNATURE_TEMPLATE_ID, PRESTIGE_COLLECTION_ONE_TEMPLATE_ID } from "@/lib/tenancy/templates";
 import { cn } from "@/lib/utils";
 
 function formatStat(value: number) {
@@ -60,6 +61,7 @@ export function ListingCard({
 }) {
   const { templateId } = useTemplatePresentation();
   const signature = templateId === AGENT_SIGNATURE_TEMPLATE_ID;
+  const prestige = templateId === PRESTIGE_COLLECTION_ONE_TEMPLATE_ID;
   const isLocked = Boolean(lockedPreview);
   const blockInteraction = lockedPreview === true;
   const isCommercial = listing.segment === "COMMERCIAL";
@@ -322,6 +324,7 @@ export function ListingCard({
         signature
           ? "rounded-none border-ink/10 hover:border-ink/30"
           : "rounded-2xl",
+        prestige && prestigeStyles.listingCard,
         active
           ? "border-canopy shadow-md ring-2 ring-canopy/20"
           : !signature && "border-line hover:border-canopy/50 hover:shadow-sm",
