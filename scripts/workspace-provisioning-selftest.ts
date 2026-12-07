@@ -51,8 +51,27 @@ function testNoRuntimeWorkspaceWiring() {
   const workspaceCtx = read("src/lib/workspace-context.ts");
 
   assert.ok(workspaceCtx.includes("resolveWorkspaceStaffContext"));
-  assert.ok(!brokerage.includes("workspaceId"));
-  assert.ok(!staffEvents.includes("workspaceId"));
+
+  // workspaceId is the tenant boundary. Seat repair may touch unscoped rows
+  // and the Houzzat workspace only while that mode is on, and it must return
+  // before the legacy unscoped rewrite.
+  const syncStart = brokerage.indexOf("async function syncBrokerageSeats");
+  const syncEnd = brokerage.indexOf("export const listTeamAgents");
+  const sync = brokerage.slice(syncStart, syncEnd);
+  const scoped = sync.indexOf("if (isWorkspaceScopedBrokerageSeatSync())");
+  const scopedReturn = sync.indexOf("return;", scoped);
+  const unscoped = sync.indexOf("await prisma.lead.updateMany", scopedReturn);
+  assert.ok(scoped >= 0 && scopedReturn > scoped && unscoped > scopedReturn);
+  const scopedBody = sync.slice(scoped, scopedReturn);
+  assert.ok(scopedBody.includes("workspaceId: null"));
+  assert.ok(scopedBody.includes("workspaceId: houzzatWorkspaceId"));
+
+  const list = brokerage.slice(syncEnd);
+  assert.ok(list.includes("isActiveHostnameBoundReadMode() && workspaceId"));
+  assert.ok(list.includes("workspaceId,"));
+
+  assert.ok(staffEvents.includes("select: { workspaceId: true }"));
+  assert.ok(staffEvents.includes("leadRow?.workspaceId"));
 }
 
 function testOwnerNotPrimaryAgentRole() {
