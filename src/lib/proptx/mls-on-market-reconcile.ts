@@ -68,6 +68,13 @@ export type OnMarketReconcileStats = {
   rotationCursor: string | null;
   discoveryCursor: string | null;
   discoveryComplete: boolean;
+  /** Listings left unchanged because no history event could be derived. */
+  unresolvedListings: ReconcileUnresolvedDiagnostic[];
+};
+
+export type ReconcileUnresolvedDiagnostic = {
+  listingKey: string;
+  reason: "missing_history";
 };
 
 export type ReconcileListing = {
@@ -85,7 +92,11 @@ export type ReconcileListing = {
   providerKey: string | null;
 };
 
-export type ReconcileWriteResult = "applied" | "provenance_blocked" | "write_failed";
+export type ReconcileWriteResult =
+  | "applied"
+  | "provenance_blocked"
+  | "unresolved_missing_history"
+  | "write_failed";
 
 export type StatusUpdate = {
   status: AuthoritativeStatus;
@@ -146,6 +157,7 @@ export function emptyOnMarketReconcileStats(): OnMarketReconcileStats {
     rotationCursor: null,
     discoveryCursor: null,
     discoveryComplete: false,
+    unresolvedListings: [],
   };
 }
 
@@ -279,7 +291,8 @@ export function formatOnMarketReconcileLog(stats: OnMarketReconcileStats): strin
     `rotation=${stats.rotationChecked}/${stats.rotationBudget} ` +
     `rotateCursor=${stats.rotationCursor ?? "-"} ` +
     `discoverCursor=${stats.discoveryCursor ?? "-"} ` +
-    `discoverComplete=${stats.discoveryComplete}`
+    `discoverComplete=${stats.discoveryComplete} ` +
+    `missingHistory=${stats.unresolvedListings.length}`
   );
 }
 
@@ -556,6 +569,16 @@ async function verifyOne(
       break;
     case "provenance_blocked":
       stats.unresolved += 1;
+      return "definitive";
+    case "unresolved_missing_history":
+      stats.unresolved += 1;
+      stats.unresolvedListings.push({
+        listingKey: listing.listingKey,
+        reason: "missing_history",
+      });
+      console.warn(
+        `[mls] on-market reconcile unresolved ${listing.listingKey}: missing_history`,
+      );
       return "definitive";
     case "write_failed":
       stats.transient += 1;
@@ -902,8 +925,8 @@ async function recordReconciledHistory(
 
 /**
  * Status and its history row commit together. A history or listing write
- * failure rolls both back. Missing a derived history event for an off-market
- * status does not change the listing.
+ * failure rolls both back. An off-market status with no derived history
+ * event does not change the listing and is not a database failure.
  */
 export async function commitReconciledListingStatus(
   listing: ReconcileListing,
@@ -912,7 +935,9 @@ export async function commitReconciledListingStatus(
   db: ReconcileWriteDb,
 ): Promise<Exclude<ReconcileWriteResult, "provenance_blocked">> {
   const events = reconcileStatusHistoryEvents(update.status, row);
-  if (update.status !== "ACTIVE" && events.length === 0) return "write_failed";
+  if (update.status !== "ACTIVE" && events.length === 0) {
+    return "unresolved_missing_history";
+  }
   try {
     await db.$transaction(async (tx) => {
       await tx.listing.update({
