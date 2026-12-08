@@ -20,6 +20,7 @@ import {
 } from "../src/lib/tenancy/templates";
 import { resolvePrestigeCollectionView } from "../src/lib/tenancy/templates/resolve-prestige-collection-view";
 import {
+  prestigeHasWebsiteWordmark,
   prestigeWebsiteLogo,
   prestigeWebsiteMark,
 } from "../src/lib/tenancy/templates/prestige-workspace-content";
@@ -126,6 +127,28 @@ assert.equal(prestigeWebsiteLogo(vanita.workspaceId, vanita.workspaceSlug), webs
 assert.equal(prestigeWebsiteMark(vanita.workspaceId, vanita.workspaceSlug), websiteMark);
 assert.equal(prestigeWebsiteLogo(vanita.workspaceId, "another-team"), null);
 assert.equal(prestigeWebsiteLogo("ws_other", vanita.workspaceSlug), null);
+assert.equal(prestigeHasWebsiteWordmark(vanita.workspaceSlug), true);
+assert.equal(prestigeHasWebsiteWordmark("another-team"), false);
+assert.equal(prestigeHasWebsiteWordmark("houzzat"), false);
+assert.equal(
+  resolvePrestigeCollectionView({ ...vanita, logoUrl: websiteLogo }).headerWordmark,
+  true,
+);
+assert.equal(
+  resolvePrestigeCollectionView({
+    ...vanita,
+    logoUrl: "https://example.test/other-logo.png",
+  }).headerWordmark,
+  false,
+);
+assert.equal(
+  resolvePrestigeCollectionView({
+    ...vanita,
+    workspaceSlug: "another-team",
+    logoUrl: websiteLogo,
+  }).headerWordmark,
+  false,
+);
 assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/logo.png")), true);
 assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/mark.svg")), true);
 

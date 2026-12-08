@@ -19,6 +19,8 @@ import { SignInForm } from "@/components/auth/SignInForm";
 import { SignUpForm } from "@/components/auth/SignUpForm";
 import { TenantHeaderBrand } from "@/components/tenancy/TenantHeaderBrand";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
+import { prestigeHasWebsiteWordmark } from "@/lib/tenancy/templates/prestige-workspace-content";
+import prestigeAuthStyles from "@/components/auth/prestige-auth-modal.module.css";
 import {
   getPresentedTenantBrand,
   getPresentedTenantBrandServerSnapshot,
@@ -75,23 +77,44 @@ function AuthModalTabs({
   mode,
   signInLabel,
   onMode,
+  tone = "default",
 }: {
   mode: AuthMode;
   signInLabel: string;
   onMode: (mode: AuthMode) => void;
+  tone?: "default" | "prestige";
 }) {
+  const options = [
+    ["sign-in", signInLabel],
+    ["sign-up", "Sign up"],
+  ] as const;
+
+  if (tone === "prestige") {
+    return (
+      <div className={prestigeAuthStyles.tabs} role="tablist" aria-label="Account">
+        {options.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mode === value}
+            onClick={() => onMode(value)}
+            className={mode === value ? prestigeAuthStyles.tabOn : prestigeAuthStyles.tab}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div
       className="grid min-w-0 flex-1 grid-cols-2 rounded-xl bg-mist p-1"
       role="tablist"
       aria-label="Account"
     >
-      {(
-        [
-          ["sign-in", signInLabel],
-          ["sign-up", "Sign up"],
-        ] as const
-      ).map(([value, label]) => (
+      {options.map(([value, label]) => (
         <button
           key={value}
           type="button"
@@ -217,6 +240,7 @@ function AuthModalPanel({
   const captureCompact = Boolean(intent);
   /** Capture-first listing gate: bottom Sign in only — no top tabs. */
   const hideTopAuthTabs = listingGate;
+  const prestigeAuth = Boolean(brand && prestigeHasWebsiteWordmark(brand.workspaceSlug));
 
   function selectMode(next: AuthMode) {
     if (next === "sign-up") setAuthNotice(null);
@@ -236,7 +260,18 @@ function AuthModalPanel({
           : "py-4",
       )}
     >
-      {listingGate || phase === "funnel" ? (
+      {prestigeAuth && phase !== "funnel" ? (
+        listingGate ? (
+          <div className={prestigeAuthStyles.backdrop} />
+        ) : (
+          <button
+            type="button"
+            className={prestigeAuthStyles.backdrop}
+            aria-label="Close sign in"
+            onClick={closeAuth}
+          />
+        )
+      ) : listingGate || phase === "funnel" ? (
         <div className="absolute inset-0 bg-ink/[0.06]" />
       ) : (
         <button
@@ -251,7 +286,10 @@ function AuthModalPanel({
         aria-modal="true"
         aria-labelledby="auth-modal-title"
         className={cn(
-          "relative z-10 flex w-full flex-col rounded-2xl border border-line/80 bg-surface",
+          "relative z-10 flex w-full flex-col",
+          prestigeAuth && phase !== "funnel"
+            ? prestigeAuthStyles.dialog
+            : "rounded-2xl border border-line/80 bg-surface",
           phase === "funnel"
             ? "max-h-[min(88vh,calc(100dvh-1.25rem))] overflow-x-hidden overflow-y-auto shadow-[0_12px_40px_-18px_rgba(16,28,24,0.28)]"
             : listingGate
@@ -278,18 +316,22 @@ function AuthModalPanel({
         ) : copy ? (
           <>
             <div
-              className={cn(
-                "flex shrink-0 items-start gap-3 border-b border-line sm:px-5",
-                listingGate ? "px-4 py-2.5 sm:py-3.5" : "px-4 py-3.5",
-              )}
+              className={
+                prestigeAuth
+                  ? prestigeAuthStyles.mast
+                  : cn(
+                      "flex shrink-0 items-start gap-3 border-b border-line sm:px-5",
+                      listingGate ? "px-4 py-2.5 sm:py-3.5" : "px-4 py-3.5",
+                    )
+              }
             >
-              <div className="min-w-0 flex-1">
-                {brand?.logoUrl?.startsWith("/tenant-website/") ? (
+              <div className={prestigeAuth ? prestigeAuthStyles.copy : "min-w-0 flex-1"}>
+                {prestigeAuth && brand?.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={brand.logoUrl}
                     alt={brand.displayName}
-                    className="block h-auto w-[min(240px,72vw)] object-contain object-left"
+                    className={prestigeAuthStyles.wordmark}
                   />
                 ) : brand?.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -308,27 +350,35 @@ function AuthModalPanel({
                 )}
                 <h2
                   id="auth-modal-title"
-                  className={cn(
+                  className={
                     mode === "sign-in"
                       ? "sr-only"
-                      : "mt-1.5 font-display leading-tight text-ink sm:mt-2 sm:text-xl",
-                    mode !== "sign-in" && (listingGate ? "text-base sm:text-xl" : "text-lg"),
-                  )}
+                      : prestigeAuth
+                        ? prestigeAuthStyles.headline
+                        : cn(
+                            "mt-1.5 font-display leading-tight text-ink sm:mt-2 sm:text-xl",
+                            listingGate ? "text-base sm:text-xl" : "text-lg",
+                          )
+                  }
                 >
                   {mode === "sign-in" ? copy.subhead : copy.headline}
                 </h2>
                 <p
-                  className={cn(
-                    "leading-snug text-ink/65 sm:leading-relaxed",
-                    mode === "sign-in" ? "mt-2 text-sm" : "mt-0.5 sm:mt-1",
-                    mode !== "sign-in" && (listingGate ? "text-[13px] sm:text-sm" : "text-sm"),
-                  )}
+                  className={
+                    prestigeAuth
+                      ? prestigeAuthStyles.subhead
+                      : cn(
+                          "leading-snug text-ink/65 sm:leading-relaxed",
+                          mode === "sign-in" ? "mt-2 text-sm" : "mt-0.5 sm:mt-1",
+                          mode !== "sign-in" && (listingGate ? "text-[13px] sm:text-sm" : "text-sm"),
+                        )
+                  }
                   aria-hidden={mode === "sign-in" ? true : undefined}
                 >
                   {copy.subhead}
                 </p>
                 {copy.freshness ? (
-                  <p className="mt-1 text-[11px] leading-snug text-ink/45 sm:text-xs">
+                  <p className={prestigeAuth ? prestigeAuthStyles.note : "mt-1 text-[11px] leading-snug text-ink/45 sm:text-xs"}>
                     {copy.freshness}
                   </p>
                 ) : null}
@@ -337,7 +387,11 @@ function AuthModalPanel({
                 <button
                   type="button"
                   onClick={closeAuth}
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-mist"
+                  className={
+                    prestigeAuth
+                      ? prestigeAuthStyles.close
+                      : "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-mist"
+                  }
                   aria-label="Close"
                 >
                   <X className="size-4" />
@@ -345,19 +399,30 @@ function AuthModalPanel({
               )}
             </div>
             {hideTopAuthTabs ? null : (
-              <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-2.5 sm:px-5">
+              <div
+                className={
+                  prestigeAuth
+                    ? prestigeAuthStyles.tabRow
+                    : "flex shrink-0 items-center gap-3 border-b border-line px-4 py-2.5 sm:px-5"
+                }
+              >
                 <AuthModalTabs
                   mode={mode}
                   signInLabel={signInLabel}
                   onMode={selectMode}
+                  tone={prestigeAuth ? "prestige" : "default"}
                 />
               </div>
             )}
             <div
-              className={cn(
-                "min-h-0 flex-1 overflow-y-auto px-5",
-                listingGate ? "py-3 sm:py-4" : "py-4",
-              )}
+              className={
+                prestigeAuth
+                  ? prestigeAuthStyles.body
+                  : cn(
+                      "min-h-0 flex-1 overflow-y-auto px-5",
+                      listingGate ? "py-3 sm:py-4" : "py-4",
+                    )
+              }
             >
               {mode === "sign-in" ? (
                 <SignInForm
@@ -402,22 +467,49 @@ function AuthModalPanel({
             <h2 id="auth-modal-title" className="sr-only">
               {mode === "sign-in" ? signInLabel : "Sign up"}
             </h2>
-            <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+            {prestigeAuth && brand?.logoUrl ? (
+              <div className={prestigeAuthStyles.mast}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={brand.logoUrl}
+                  alt={brand.displayName}
+                  className={prestigeAuthStyles.wordmark}
+                />
+                <button
+                  type="button"
+                  onClick={closeAuth}
+                  className={prestigeAuthStyles.close}
+                  aria-label="Close"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            ) : null}
+            <div
+              className={
+                prestigeAuth
+                  ? prestigeAuthStyles.tabRow
+                  : "flex shrink-0 items-center gap-3 border-b border-line px-4 py-3.5 sm:px-5"
+              }
+            >
               <AuthModalTabs
                 mode={mode}
                 signInLabel={signInLabel}
                 onMode={selectMode}
+                tone={prestigeAuth ? "prestige" : "default"}
               />
-              <button
-                type="button"
-                onClick={closeAuth}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-mist"
-                aria-label="Close"
-              >
-                <X className="size-4" />
-              </button>
+              {prestigeAuth ? null : (
+                <button
+                  type="button"
+                  onClick={closeAuth}
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-ink/70 transition hover:bg-mist"
+                  aria-label="Close"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <div className={prestigeAuth ? prestigeAuthStyles.body : "min-h-0 flex-1 overflow-y-auto px-5 py-5"}>
               {mode === "sign-in" ? (
                 <SignInForm
                   callbackUrl={callbackUrl}

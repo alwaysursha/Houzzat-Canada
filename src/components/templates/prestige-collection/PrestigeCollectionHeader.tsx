@@ -103,7 +103,11 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
         >
           {view.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={view.logoUrl} alt="" />
+            <img
+              src={view.logoUrl}
+              alt=""
+              className={view.headerWordmark ? styles.brandWordmark : undefined}
+            />
           ) : (
             <>
               <strong>{view.brandName}</strong>

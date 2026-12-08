@@ -1,5 +1,6 @@
 import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
 import {
+  prestigeWebsiteLogo,
   prestigeWebsitePortrait,
   prestigeWorkspaceContent,
   type PrestigeSuggestedSearch,
@@ -16,6 +17,8 @@ export type PrestigeCollectionMember = {
 export type PrestigeCollectionView = {
   brandName: string;
   logoUrl: string | null;
+  /** The rendered logo is this workspace's wide wordmark, so the header can give it room. */
+  headerWordmark: boolean;
   agentName: string | null;
   designation: string | null;
   bio: string | null;
@@ -40,6 +43,7 @@ export function resolvePrestigeCollectionView(
     .map((area) => area.trim())
     .filter((area) => area.length > 0);
   const preset = prestigeWorkspaceContent(brand.workspaceId);
+  const designLogo = prestigeWebsiteLogo(brand.workspaceId, brand.workspaceSlug);
   const serviceAreas = savedAreas.length > 0 ? savedAreas : (preset?.serviceAreas ?? []);
   const territory = savedAreas.length > 0
     ? savedAreas.slice(0, 3).join(", ")
@@ -48,6 +52,7 @@ export function resolvePrestigeCollectionView(
   return {
     brandName: brand.displayName.trim() || "This brokerage",
     logoUrl: brand.logoUrl,
+    headerWordmark: Boolean(designLogo && brand.logoUrl === designLogo),
     agentName: identity.agent.name?.trim() || agent?.name?.trim() || null,
     designation: identity.agent.designation?.trim() || agent?.title?.trim() || null,
     bio: agent?.bio?.trim() || roster?.aboutText?.trim() || null,
