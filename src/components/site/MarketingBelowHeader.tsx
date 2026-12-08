@@ -53,12 +53,12 @@ export function MarketingBelowHeader({
   const listingSheet = params.get("sheet") === "1";
   const royalCollection = isRoyalCollectionOneTemplateId(chromeBrand.templateId);
   const prestigeCollection = isPrestigeCollectionOneTemplateId(chromeBrand.templateId);
-  // Search fills the first screen. Collection footers still follow it
-  // so every public page ends with the same brokerage footer.
+  // Search fills the screen. Prestige search stays full-viewport, so its
+  // footer is not rendered there. Royal still keeps its footer under search.
   const showFooter =
     !listingSheet &&
     !framed &&
-    (royalCollection || prestigeCollection ? !isPro : !immersive);
+    (royalCollection ? !isPro : !immersive);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
