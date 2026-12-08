@@ -6,7 +6,11 @@ import { SearchExperience } from "@/components/listings/SearchExperience";
 export function OperationalPropertySearch({ prestige = false }: { prestige?: boolean }) {
   return (
     <div
-      className="flex flex-col overflow-hidden bg-mist"
+      className={
+        prestige
+          ? "flex flex-col overflow-visible bg-mist"
+          : "flex flex-col overflow-hidden bg-mist"
+      }
       data-prestige-search={prestige ? "" : undefined}
       style={
         prestige

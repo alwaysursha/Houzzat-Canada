@@ -267,6 +267,26 @@ export function SearchExperience() {
   const [cityEntryToken, setCityEntryToken] = useState(0);
   const [resultsSheetOpen, setResultsSheetOpen] = useState(false);
   const splitStageRef = useRef<HTMLDivElement>(null);
+  const searchToolbarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!prestigeSearch) return;
+    const toolbar = searchToolbarRef.current;
+    const root = toolbar?.closest("[data-prestige-search]");
+    if (!toolbar || !(root instanceof HTMLElement)) return;
+    const apply = () => {
+      root.style.setProperty(
+        "--pc-search-toolbar",
+        `${Math.ceil(toolbar.getBoundingClientRect().height)}px`,
+      );
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(toolbar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--pc-search-toolbar");
+    };
+  }, [prestigeSearch]);
   const sheetPointerHandledRef = useRef(false);
   const resumeCameraRef = useRef<{
     lat: number;
@@ -921,6 +941,7 @@ export function SearchExperience() {
       )}
     >
       <div
+        ref={searchToolbarRef}
         data-search-toolbar=""
         className={cn(
           "relative shrink-0 border-b border-line/70 bg-surface px-3 py-2 sm:px-4 sm:py-2.5",
@@ -1171,6 +1192,7 @@ export function SearchExperience() {
 
       <div
         ref={splitStageRef}
+        data-search-view={prestigeSearch ? view : undefined}
         className={cn(
           "relative min-h-0 flex-1",
           royalSearch && royalSearchStyles.liveStage,
@@ -1325,7 +1347,7 @@ export function SearchExperience() {
         {showList ? (
           <div
             className={cn(
-              "min-h-0 min-w-0 bg-mist/40",
+              "search-results-column min-h-0 min-w-0 bg-mist/40",
               view === "cards" && "h-full w-full flex-1",
               view === "split" && "search-results-sheet border-line/70 lg:border-l",
             )}
@@ -1355,7 +1377,7 @@ export function SearchExperience() {
                 />
               </button>
             ) : null}
-            <div className={cn("min-h-0", view === "split" ? "flex-1" : "h-full")}>
+            <div className={cn("search-results-frame min-h-0", view === "split" ? "flex-1" : "h-full")}>
             <SearchResultsPane
               items={items}
               activeMls={activeMls}
