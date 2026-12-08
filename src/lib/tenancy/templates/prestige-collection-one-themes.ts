@@ -1,8 +1,9 @@
 /**
  * Prestige Collection — Signature One.
  * Operator-assigned. Not offered in the owner Website Design catalog.
- * Licensed atmosphere photography ships with the template. A subscriber portrait
- * comes only from that workspace profile.
+ * Licensed atmosphere photography ships with the template. A website marketing
+ * portrait is a per-workspace design asset and stays independent of the agent
+ * profile photograph.
  */
 import {
   PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
