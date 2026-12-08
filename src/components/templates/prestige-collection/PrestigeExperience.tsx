@@ -326,18 +326,18 @@ function PrestigeLoader({ view }: { view: PrestigeCollectionView }) {
           exit={{ y: "-100%", transition: { duration: 1.05, ease: [0.76, 0, 0.24, 1] } }}
         >
           <div className={styles.loaderTop}>
-            <span>{view.brandName}</span>
-            {view.brokerageName ? <span className={styles.loaderBroker}>{view.brokerageName}</span> : null}
+            <span>{view.logoUrl ? view.brokerageName || "" : view.brandName}</span>
+            {view.logoUrl ? null : view.brokerageName ? <span className={styles.loaderBroker}>{view.brokerageName}</span> : null}
           </div>
           <div className={styles.loaderCenter}>
             <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, ease: PRESTIGE_EASE_OUT }}>
               {view.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={view.logoUrl} alt="" className={styles.loaderLogo} />
+                <img src={view.logoUrl} alt={view.brandName} className={styles.loaderLogo} />
               ) : (
                 <strong className={styles.loaderWord}>{view.brandName}</strong>
               )}
-              {role ? <div className={styles.loaderRole}>{role}</div> : null}
+              {view.logoUrl || !role ? null : <div className={styles.loaderRole}>{role}</div>}
               <div className={styles.loaderScript}>a rarer kind of home</div>
             </motion.div>
           </div>

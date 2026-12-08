@@ -284,7 +284,14 @@ function AuthModalPanel({
               )}
             >
               <div className="min-w-0 flex-1">
-                {brand?.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG ? (
+                {brand?.logoUrl?.startsWith("/tenant-website/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={brand.logoUrl}
+                    alt={brand.displayName}
+                    className="block h-auto w-[min(240px,72vw)] object-contain object-left"
+                  />
+                ) : brand?.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src="/media/royal-collection/high-octane/logo-ink.svg"

@@ -105,12 +105,14 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
             // eslint-disable-next-line @next/next/no-img-element
             <img src={view.logoUrl} alt="" />
           ) : (
-            <strong>{view.brandName}</strong>
+            <>
+              <strong>{view.brandName}</strong>
+              <span className={styles.brandText}>
+                <strong>{name}</strong>
+                <span>{view.designation || view.brokerageName || "Prestige Collection"}</span>
+              </span>
+            </>
           )}
-          <span className={styles.brandText}>
-            <strong>{name}</strong>
-            <span>{view.designation || view.brokerageName || "Prestige Collection"}</span>
-          </span>
         </Link>
         <nav className={styles.nav} aria-label="Primary">
           {NAV.map((link) => {

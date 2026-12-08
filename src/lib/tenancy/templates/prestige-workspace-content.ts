@@ -13,7 +13,11 @@ export type PrestigeWorkspaceContent = {
   suggestedSearches: PrestigeSuggestedSearch[];
   /** Website design asset. Independent of the agent profile photograph. */
   marketingPortraitUrl?: string | null;
-  /** Slug that may receive marketingPortraitUrl. Any other slug receives none. */
+  /** Full wordmark. Independent of the Prestige default and of other workspaces. */
+  marketingLogoUrl?: string | null;
+  /** Compact mark for favicon-sized slots. The full wordmark is not scaled into these. */
+  marketingMarkUrl?: string | null;
+  /** Slug that may receive these design assets. Any other slug receives none. */
   marketingPortraitSlug?: string;
 };
 
@@ -46,6 +50,8 @@ const BY_WORKSPACE_ID: Record<string, PrestigeWorkspaceContent> = {
       },
     ],
     marketingPortraitUrl: "/tenant-website/vanita-bassi/portrait.png",
+    marketingLogoUrl: "/tenant-website/vanita-bassi/logo.png",
+    marketingMarkUrl: "/tenant-website/vanita-bassi/mark.svg",
     marketingPortraitSlug: "vanita-bassi",
   },
 };
@@ -54,10 +60,23 @@ export function prestigeWorkspaceContent(workspaceId: string): PrestigeWorkspace
   return BY_WORKSPACE_ID[workspaceId] ?? null;
 }
 
+function prestigeDesign(workspaceId: string, workspaceSlug: string): PrestigeWorkspaceContent | null {
+  const content = BY_WORKSPACE_ID[workspaceId];
+  if (!content || content.marketingPortraitSlug !== workspaceSlug) return null;
+  return content;
+}
+
 /** Marketing portrait for one workspace. A profile photograph never fills this slot. */
 export function prestigeWebsitePortrait(workspaceId: string, workspaceSlug: string): string | null {
-  const content = BY_WORKSPACE_ID[workspaceId];
-  const url = content?.marketingPortraitUrl?.trim() || null;
-  if (!url || content?.marketingPortraitSlug !== workspaceSlug) return null;
-  return url;
+  return prestigeDesign(workspaceId, workspaceSlug)?.marketingPortraitUrl?.trim() || null;
+}
+
+/** Approved wordmark for one workspace. Other workspaces keep their own logo. */
+export function prestigeWebsiteLogo(workspaceId: string, workspaceSlug: string): string | null {
+  return prestigeDesign(workspaceId, workspaceSlug)?.marketingLogoUrl?.trim() || null;
+}
+
+/** Compact mark. Favicon and other tiny slots use this instead of the wordmark. */
+export function prestigeWebsiteMark(workspaceId: string, workspaceSlug: string): string | null {
+  return prestigeDesign(workspaceId, workspaceSlug)?.marketingMarkUrl?.trim() || null;
 }

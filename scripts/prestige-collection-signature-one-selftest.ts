@@ -19,6 +19,10 @@ import {
   resolveTemplateIdFromThemeId,
 } from "../src/lib/tenancy/templates";
 import { resolvePrestigeCollectionView } from "../src/lib/tenancy/templates/resolve-prestige-collection-view";
+import {
+  prestigeWebsiteLogo,
+  prestigeWebsiteMark,
+} from "../src/lib/tenancy/templates/prestige-workspace-content";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const themeId = "prestige-collection-one:signature";
@@ -99,6 +103,13 @@ vanita.workspaceId = "cmxdlx461000g08l2imwnqd8p";
 vanita.workspaceSlug = "vanita-bassi";
 const vanitaView = resolvePrestigeCollectionView(vanita);
 assert.equal(vanitaView.portraitUrl, websitePortrait);
+assert.equal(
+  resolvePrestigeCollectionView({
+    ...vanita,
+    logoUrl: "https://example.test/other-logo.png",
+  }).logoUrl,
+  "https://example.test/other-logo.png",
+);
 assert.notEqual(vanitaView.portraitUrl, "https://example.test/profile-photo.jpg");
 assert.equal(
   resolvePrestigeCollectionView({ ...vanita, workspaceSlug: "another-team" }).portraitUrl,
@@ -109,6 +120,14 @@ assert.equal(
   null,
 );
 assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/portrait.png")), true);
+const websiteLogo = "/tenant-website/vanita-bassi/logo.png";
+const websiteMark = "/tenant-website/vanita-bassi/mark.svg";
+assert.equal(prestigeWebsiteLogo(vanita.workspaceId, vanita.workspaceSlug), websiteLogo);
+assert.equal(prestigeWebsiteMark(vanita.workspaceId, vanita.workspaceSlug), websiteMark);
+assert.equal(prestigeWebsiteLogo(vanita.workspaceId, "another-team"), null);
+assert.equal(prestigeWebsiteLogo("ws_other", vanita.workspaceSlug), null);
+assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/logo.png")), true);
+assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/mark.svg")), true);
 
 const componentDir = join(root, "src/components/templates/prestige-collection");
 const source = readdirSync(componentDir)
