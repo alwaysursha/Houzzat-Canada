@@ -60,6 +60,8 @@ export function MarketingBelowHeader({
     !framed &&
     (royalCollection || prestigeCollection ? !isPro : !immersive);
   const prestigeSearchPage = prestigeCollection && immersive;
+  const prestigeListingPage =
+    prestigeCollection && pathname.startsWith("/listing");
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -87,8 +89,8 @@ export function MarketingBelowHeader({
             : "flex min-h-0 flex-1 flex-col"
         }
       >
-        {!hideChrome && !(prestigeCollection && pathname === "/") ? <HomepagePersonalizationBanner cities={cities} /> : null}
-        {!hideChrome && !(prestigeCollection && pathname === "/") ? <SavedSearchChipBar cities={cities} /> : null}
+        {!hideChrome && !(prestigeCollection && pathname === "/") && !prestigeListingPage ? <HomepagePersonalizationBanner cities={cities} /> : null}
+        {!hideChrome && !(prestigeCollection && pathname === "/") && !prestigeListingPage ? <SavedSearchChipBar cities={cities} /> : null}
         <main
           className={prestigeSearchPage ? "flex-none" : "min-h-0 flex-1"}
           style={

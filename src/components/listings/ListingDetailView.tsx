@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import Link from "next/link";
-import { Bath, Bed, Car, Megaphone, ArrowDown, ArrowUp } from "lucide-react";
+import { Bath, Bed, Car, Maximize2, Megaphone, ArrowDown, ArrowUp } from "lucide-react";
+import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { ListingNotesPanel } from "@/components/account/ListingNotesPanel";
 import { ListingDetailFooter } from "@/components/listings/ListingDetailFooter";
 import { SavedSearchChipBar } from "@/components/account/SavedSearchChipBar";
@@ -140,6 +141,30 @@ export function ListingDetailView({
   const timingLabel = formatListingTiming(listing);
   const listingFacts = parseListingFacts(listing.facts);
   const bedsPlusLabel = formatBedsPlusLabel(listing.beds, listingFacts);
+  const sqftLabel = formatListingSqftLabel({
+    sqft: listing.sqft,
+    livingAreaRange: listingFacts?.livingAreaRange,
+    unit: "sqft",
+  });
+  const prestigeListing = usePrestigeCollectionSkin();
+
+  useEffect(() => {
+    if (!prestigeListing || isListingSheet) return undefined;
+    const root = document.documentElement;
+    const apply = () => {
+      const header = getComputedStyle(root)
+        .getPropertyValue("--pc-fixed-header")
+        .trim();
+      if (header) root.style.setProperty("--site-header-stack", header);
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--site-header-stack");
+    };
+  }, [isListingSheet, prestigeListing]);
   const postalDisplay = (() => {
     const raw = listing.postalCode?.trim();
     if (!raw) return null;
@@ -236,7 +261,10 @@ export function ListingDetailView({
         segment={listing.segment}
         contact={sessionContact}
       />
-      <div className={`w-full min-w-0 space-y-8 bg-[linear-gradient(180deg,rgb(244_247_245)_0%,rgb(255_255_255)_28%,rgb(255_255_255)_100%)] px-4 pb-[calc(2rem+5.25rem+var(--mobile-bottom-nav,0px)+var(--listing-action-pad-bottom))] pt-3 sm:px-6 md:pb-8 lg:px-10 ${isListingSheet ? "md:pt-0" : "md:pt-6"}`}>
+      <div
+        data-prestige-listing={prestigeListing ? "" : undefined}
+        className={`w-full min-w-0 space-y-8 bg-[linear-gradient(180deg,rgb(244_247_245)_0%,rgb(255_255_255)_28%,rgb(255_255_255)_100%)] px-4 pb-[calc(2rem+5.25rem+var(--mobile-bottom-nav,0px)+var(--listing-action-pad-bottom))] pt-3 sm:px-6 md:pb-8 lg:px-10 ${isListingSheet ? "md:pt-0" : "md:pt-6"}`}
+      >
         {/*
           Sticky bar must be a descendant of this tall page section (including the
           grid below), not a short breadcrumbs+gallery wrapper — otherwise sticky
@@ -260,7 +288,7 @@ export function ListingDetailView({
         />
 
         <div className={`-mt-5 space-y-3 md:space-y-8 ${isListingSheet ? "md:mt-0" : "md:mt-8"}`}>
-          {!isListingSheet ? (
+          {!isListingSheet && !prestigeListing ? (
             <div className="-mx-4 empty:hidden sm:-mx-6 lg:-mx-10">
               <HomepagePersonalizationBanner
                 cities={personalizationCities}
@@ -315,8 +343,13 @@ export function ListingDetailView({
         <div className="min-w-0 space-y-5 sm:space-y-6">
           <div className="rounded-2xl border border-line/80 bg-surface p-5 shadow-[0_1px_0_rgb(20_32_28/0.03)] sm:p-6">
             <div className="flex flex-col gap-5 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-x-8 md:gap-y-5">
-            <div className="min-w-0 w-full md:flex-1">
-              <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 w-full flex-col md:flex-1" data-listing-summary="">
+              {prestigeListing && !detailsLocked ? (
+                <p className="mb-3 text-[12px] font-medium uppercase tracking-[0.18em] text-canopy">
+                  {coverTagLabel}
+                </p>
+              ) : null}
+              <div className="flex items-start justify-between gap-3" data-listing-price="">
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                   {showClosedPrice ? (
                     <SoldForPrice
@@ -375,7 +408,7 @@ export function ListingDetailView({
                   </p>
                 </div>
               </div>
-              <div className="mt-2 font-display leading-tight text-ink">
+              <div className="mt-2 font-display leading-tight text-ink" data-listing-address="">
                 {detailsLocked ? (
                   <>
                     <h1 className="select-none text-xl font-semibold blur-[5px] md:text-2xl">
@@ -401,7 +434,7 @@ export function ListingDetailView({
                 )}
               </div>
               {detailsLocked ? (
-                <p className="mt-1 text-base text-ink/55 sm:text-lg">
+                <p className="mt-1 text-base text-ink/55 sm:text-lg" data-listing-type="">
                   <span className="font-bold text-ink">
                     {propertyTypeLabel(listing.propertyType)}
                   </span>
@@ -411,7 +444,7 @@ export function ListingDetailView({
                   {gateDetails.title}
                 </p>
               ) : (
-                <p className="mt-1 text-base text-ink/55 sm:text-lg">
+                <p className="mt-1 text-base text-ink/55 sm:text-lg" data-listing-type="">
                   <span className="font-bold text-ink">
                     {propertyTypeLabel(listing.propertyType)}
                   </span>
@@ -435,7 +468,7 @@ export function ListingDetailView({
               <div
                 className={
                   listing.segment !== "COMMERCIAL"
-                    ? `grid w-full grid-cols-3 gap-2 md:flex md:w-auto md:items-start md:gap-3 ${detailsLocked ? "select-none blur-[5px]" : ""}`
+                    ? `grid w-full ${prestigeListing && sqftLabel ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-2 md:flex md:w-auto md:items-start md:gap-3 ${detailsLocked ? "select-none blur-[5px]" : ""}`
                     : `flex w-full justify-end md:w-auto md:items-start ${detailsLocked ? "select-none blur-[5px]" : ""}`
                 }
               >
@@ -478,6 +511,18 @@ export function ListingDetailView({
                     {listing.parkingSpaces === 1 ? "Spot" : "Spots"}
                   </span>
                 </div>
+                {prestigeListing && sqftLabel ? (
+                  <div className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-mist/60 px-2 py-2.5 text-center md:min-w-[5.25rem] md:px-3">
+                    <Maximize2
+                      className="size-5 text-canopy md:size-6"
+                      strokeWidth={1.75}
+                      aria-hidden
+                    />
+                    <span className="text-sm font-semibold leading-tight text-ink">
+                      {sqftLabel}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </div>
             </div>
@@ -548,13 +593,7 @@ export function ListingDetailView({
             }
             parkingSpaces={listing.parkingSpaces}
             yearBuilt={listing.yearBuilt}
-            sqftLabel={
-              formatListingSqftLabel({
-                sqft: listing.sqft,
-                livingAreaRange: listingFacts?.livingAreaRange,
-                unit: "sqft",
-              })
-            }
+            sqftLabel={sqftLabel}
             daysOnMarket={daysOnMarket}
             brokerageName={listing.brokerageName}
             beds={listing.beds}

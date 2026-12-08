@@ -1,0 +1,171 @@
+/* Prestige property detail. Rules require data-prestige-listing so other
+   templates keep the shared listing page. */
+
+[data-prestige-listing]:not(.fixed) {
+  --site-header-stack: var(--pc-fixed-header, 103px);
+  background: #060607;
+  color: #f2eee6;
+  font-family: "Prestige Archivo", sans-serif;
+}
+
+[data-prestige-listing] [data-listing-summary] {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-prestige-listing] [data-listing-address] {
+  order: 1;
+  margin-top: 0;
+}
+
+[data-prestige-listing] [data-listing-price] {
+  order: 2;
+  margin-top: 1rem;
+}
+
+[data-prestige-listing] [data-listing-type] {
+  order: 3;
+}
+
+[data-prestige-listing] [data-listing-address] h1 {
+  font-family: "Prestige Instrument Serif", Georgia, serif;
+  font-size: clamp(1.9rem, 3vw, 2.7rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: #f2eee6;
+}
+
+[data-prestige-listing] [data-listing-price] .font-display {
+  font-family: "Prestige Instrument Serif", Georgia, serif;
+  font-size: clamp(2.15rem, 3.4vw, 3.15rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #c9a86a;
+}
+
+[data-prestige-listing] h2.font-display,
+[data-prestige-listing] h3.font-display {
+  font-family: "Prestige Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: #f2eee6;
+}
+
+[data-prestige-listing] .text-\[11px\],
+[data-prestige-listing] .tracking-\[0\.16em\],
+[data-prestige-listing] .tracking-\[0\.18em\] {
+  color: #c9a86a;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+}
+
+[data-prestige-listing] .rounded-2xl,
+[data-prestige-listing] .rounded-xl,
+[data-prestige-listing] .rounded-\[1\.75rem\],
+[data-prestige-listing] .rounded-3xl {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-prestige-listing] .border-line,
+[data-prestige-listing] .border-line\/80,
+[data-prestige-listing] .border-line\/70,
+[data-prestige-listing] .border-canopy\/15,
+[data-prestige-listing] .border-canopy\/20,
+[data-prestige-listing] .border-canopy\/25 {
+  border-color: rgba(242, 238, 230, 0.14);
+}
+
+[data-prestige-listing] .bg-surface,
+[data-prestige-listing] .bg-surface\/90,
+[data-prestige-listing] .bg-surface\/95,
+[data-prestige-listing] .bg-mist\/40,
+[data-prestige-listing] .bg-mist\/50,
+[data-prestige-listing] .bg-mist\/60,
+[data-prestige-listing] .bg-mist\/70,
+[data-prestige-listing] .bg-mist\/95,
+[data-prestige-listing] .bg-white {
+  background-color: #111114;
+  color: #f2eee6;
+}
+
+[data-prestige-listing] [class*="linear-gradient"] {
+  background: #111114;
+  color: #f2eee6;
+}
+
+[data-prestige-listing] .bg-mist\/60 {
+  border: 1px solid rgba(242, 238, 230, 0.12);
+}
+
+[data-prestige-listing] .bg-white\/95 {
+  background: #c9a86a;
+  color: #060607;
+  border-radius: 0;
+}
+
+[data-prestige-listing] .bg-ink\/70 {
+  background: rgba(6, 6, 7, 0.78);
+  color: #f2eee6;
+  border: 1px solid rgba(201, 168, 106, 0.45);
+  border-radius: 0;
+}
+
+[data-prestige-listing] button.absolute.bottom-4 {
+  border-radius: 0;
+  background: #c9a86a;
+  color: #060607;
+}
+
+[data-prestige-listing] button.absolute.bottom-4:hover {
+  background: #e4d2ae;
+}
+
+[data-prestige-listing] [role="dialog"] img {
+  animation: pc-listing-photo 280ms ease;
+}
+
+@keyframes pc-listing-photo {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+[data-prestige-listing] aside.min-w-0 {
+  align-self: start;
+}
+
+@media (min-width: 1024px) {
+  [data-prestige-listing] aside.min-w-0 {
+    position: sticky;
+    top: calc(var(--site-header-stack, 103px) + var(--listing-sticky-bar-height, 4.75rem) + 1rem);
+    max-height: calc(100dvh - var(--site-header-stack, 103px) - var(--listing-sticky-bar-height, 4.75rem) - 2rem);
+    overflow: auto;
+  }
+
+  [data-prestige-listing] aside .sticky {
+    position: static;
+    top: auto;
+  }
+}
+
+[data-prestige-listing].fixed {
+  background: rgba(6, 6, 7, 0.94);
+  border-color: rgba(201, 168, 106, 0.32);
+  color: #f2eee6;
+  box-shadow: none;
+}
+
+[data-prestige-listing] input,
+[data-prestige-listing] textarea,
+[data-prestige-listing] select {
+  color: #f2eee6;
+  background: transparent;
+  border-color: rgba(242, 238, 230, 0.18);
+}
+
+[data-prestige-listing] input::placeholder,
+[data-prestige-listing] textarea::placeholder {
+  color: #9b978e;
+}
