@@ -373,14 +373,9 @@
   background: #1a1a1e;
 }
 
-[data-prestige-search] [data-search-toolbar] {
-  position: sticky;
-  top: var(--pc-fixed-header, 103px);
-  z-index: 40;
-}
-
 [data-prestige-search] [data-search-view="cards"] {
-  align-items: flex-start;
+  align-items: stretch;
+  width: 100%;
 }
 
 [data-prestige-search] [data-search-view="cards"] .search-results-column,
@@ -389,6 +384,20 @@
   height: auto;
   max-height: none;
   overflow: visible;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+[data-prestige-search] aside.search-desktop-filter-panel {
+  position: static;
+  height: auto;
+  max-height: none;
+}
+
+[data-prestige-search] aside.search-desktop-filter-panel > div:last-child {
+  overflow: visible;
+  height: auto;
   flex: none;
 }
 
@@ -408,18 +417,6 @@
       100dvh - var(--pc-fixed-header, 103px) - var(--pc-search-toolbar, 9rem)
     );
   }
-}
-
-[data-prestige-search] aside.search-desktop-filter-panel {
-  position: sticky;
-  top: calc(var(--pc-fixed-header, 103px) + var(--pc-search-toolbar, 9rem));
-  align-self: flex-start;
-  height: calc(
-    100dvh - var(--pc-fixed-header, 103px) - var(--pc-search-toolbar, 9rem)
-  );
-  max-height: calc(
-    100dvh - var(--pc-fixed-header, 103px) - var(--pc-search-toolbar, 9rem)
-  );
 }
 
 [data-prestige-search] aside.search-desktop-filter-panel button {
