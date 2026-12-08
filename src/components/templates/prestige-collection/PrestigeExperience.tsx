@@ -62,6 +62,9 @@ function PrestigeSmoothScroll({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    // Lenis.stop() still calls preventDefault on the wheel, so a stopped
+    // instance makes the trackpad do nothing. Search uses the real page scroll.
+    if (nativeScrollPath(pathname)) return undefined;
 
     const instance = new Lenis({
       duration: 1.15,
@@ -88,7 +91,7 @@ function PrestigeSmoothScroll({ children }: { children: ReactNode }) {
       instance.destroy();
       setLenis(null);
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!lenis) return undefined;
