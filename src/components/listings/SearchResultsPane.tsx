@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { ListingCard as ListingCardData } from "@/lib/listings/types";
+import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { SearchResultCard } from "@/components/listings/SearchResultCard";
 import { SearchResultsHeading } from "@/components/listings/SearchResultsContext";
 import { useTemplatePresentation } from "@/components/templates/TemplatePresentationProvider";
@@ -155,7 +156,7 @@ export function SearchResultsPane({
               emptyPresentation === "royal" &&
                 "max-w-lg border border-[#e6dccb] bg-[#fffdf8] px-6 py-12",
               prestigeEmpty &&
-                "max-w-lg border border-[rgba(242,238,230,0.16)] bg-[#111114] px-6 py-10",
+                "mt-24 max-w-lg border border-[rgba(242,238,230,0.16)] bg-[#111114] px-6 py-10",
             )}
           >
             <p
@@ -234,6 +235,11 @@ export function SearchResultsPane({
           </div>
         ) : null}
       </div>
+      {prestigeEmpty ? (
+        <div className="px-4 pb-8 pt-6">
+          <MlsDisclaimer className="prestige-search-disclaimer border-0 bg-transparent px-0 py-0 shadow-none" />
+        </div>
+      ) : null}
     </div>
   );
 }

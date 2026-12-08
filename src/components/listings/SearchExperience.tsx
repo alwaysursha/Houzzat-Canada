@@ -34,6 +34,7 @@ import {
   reportFunnelEvent,
 } from "@/lib/funnel/browser";
 import { publishListingBrowseSource } from "@/lib/mobile/listing-browse-source";
+import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { RouteStartIcon } from "@/components/icons/RouteStartIcon";
 import { SaveSearchButton } from "@/components/account/SaveSearchButton";
 import { WatchAreaButton } from "@/components/account/WatchAreaButton";
@@ -121,6 +122,32 @@ const VIEW_MODES = [
   ["map", MapIcon, "Map"],
   ["split", Columns2, "Split"],
 ] as const;
+
+/** Prestige headings name the offer. Other templates keep the shared search title. */
+function prestigeCollectionSearchTitle(
+  title: string,
+  transactionType: "SALE" | "LEASE" | "ALL",
+): string {
+  const offer =
+    transactionType === "LEASE"
+      ? "Homes for Lease"
+      : transactionType === "ALL"
+        ? "Homes for Sale or Lease"
+        : "Homes for Sale";
+  if (title === "Homes" || title === "Homes for sale" || title === "Rentals") {
+    return offer;
+  }
+  if (title.startsWith("Homes for sale")) {
+    return `Homes for Sale${title.slice("Homes for sale".length)}`;
+  }
+  if (title.startsWith("Rentals")) {
+    return `${offer}${title.slice("Rentals".length)}`;
+  }
+  if (title.startsWith("Homes ")) {
+    return `${offer}${title.slice("Homes".length)}`;
+  }
+  return title;
+}
 
 function SearchViewModeSwitch({
   view,
@@ -1067,6 +1094,7 @@ export function SearchExperience() {
                 searchCallbackPath={searchCallbackPath}
                 hidePlaceChip
               />
+              {prestigeSearch ? null : (
               <div className="inline-flex">
                 <SaveSearchButton
                   signedIn={signedIn}
@@ -1074,6 +1102,7 @@ export function SearchExperience() {
                   query={savedSearchQuery}
                 />
               </div>
+              )}
               <WatchAreaButton
                 signedIn={signedIn}
                 city={filters.city}
@@ -1102,20 +1131,40 @@ export function SearchExperience() {
                   By owner · clear
                 </button>
               ) : null}
+              {prestigeSearch ? (
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <SaveSearchButton
+                    signedIn={signedIn}
+                    callbackPath={searchCallbackPath(filters, structuredCities)}
+                    query={savedSearchQuery}
+                  />
+                  <SearchesDropdown
+                    signedIn={signedIn}
+                    callbackPath={searchCallbackPath(filters, structuredCities)}
+                    savedSearchQuery={savedSearchQuery}
+                  />
+                </div>
+              ) : null}
           </div>
         </div>
         )}
         <SearchActiveFilterStrip
           className={cn("mt-2", !isNarrow && "mt-2.5")}
-          chips={activeChips}
           onClearChip={clearResultChip}
           onClearAll={resetStructuredFilters}
+          chips={
+            prestigeSearch
+              ? activeChips.filter((chip) => chip.key !== "transaction")
+              : activeChips
+          }
           leading={
+            prestigeSearch && !isNarrow ? null : (
             <SearchesDropdown
               signedIn={signedIn}
               callbackPath={searchCallbackPath(filters, structuredCities)}
               savedSearchQuery={savedSearchQuery}
             />
+            )
           }
         />
       </div>
@@ -1218,10 +1267,11 @@ export function SearchExperience() {
           <div
             className={cn(
               "relative min-h-0 bg-mist",
-              view === "map" && "h-full w-full",
+              view === "map" && "flex h-full w-full flex-col",
               view === "split" && "search-split-map w-full",
             )}
           >
+            <div className={cn("h-full min-h-0", view === "map" && "flex-1")}>
             <SearchMap
               listings={items}
               activeMls={activeMls}
@@ -1263,6 +1313,12 @@ export function SearchExperience() {
               activeFilterCount={activeFilterCount}
               className="h-full w-full"
             />
+            </div>
+            {prestigeSearch && view === "map" ? (
+              <div className="shrink-0 px-4 py-3">
+                <MlsDisclaimer className="prestige-search-disclaimer border-0 bg-transparent px-0 py-0 shadow-none" />
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -1311,7 +1367,11 @@ export function SearchExperience() {
               mobileFullWidth={mobileCardsLayout}
               wideGrid={!isNarrow && view === "cards"}
               mobileChatClearance={isNarrow}
-              title={resultsCopy.title}
+              title={
+                prestigeSearch
+                  ? prestigeCollectionSearchTitle(resultsCopy.title, filters.transactionType)
+                  : resultsCopy.title
+              }
               countLabel={countLabel}
               countHeadline={resultsCopy.countHeadline}
               emphasizeCount={mobileCardsLayout}
