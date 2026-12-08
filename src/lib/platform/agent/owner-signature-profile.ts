@@ -9,6 +9,10 @@ import {
 } from "@/lib/agent/professional-profile";
 import { parsePhoneColumnsForWrite } from "@/lib/sms/e164";
 import { PlatformApiError } from "@/lib/platform/api/handler";
+import {
+  removeAgentUserProfilePhoto,
+  uploadAgentUserProfilePhoto,
+} from "@/lib/tenancy/branding-assets/agent-user-profile-photo";
 
 export type OwnerSignatureProfile = {
   userId: string;
@@ -23,6 +27,8 @@ export type OwnerSignatureProfile = {
   recoLicenseExpiresAt: string;
   registrationNumber: string;
   hasPhoto: boolean;
+  /** Canonical User.image. The same URL the website, CRM, and mobile app read. */
+  photoUrl: string | null;
   hasAgentProfile: boolean;
   completion: ProfessionalProfileCompletion;
 };
@@ -123,6 +129,7 @@ function toView(
     recoLicenseExpiresAt: expiry,
     registrationNumber: profile?.registrationNumber?.trim() || "",
     hasPhoto: Boolean(target.user.image?.trim()),
+    photoUrl: target.user.image?.trim() || null,
     hasAgentProfile: Boolean(profile?.active),
     completion,
   };
@@ -247,4 +254,49 @@ export async function updateOwnerSignatureProfile(
   }
 
   return inspectOwnerSignatureProfile(db, workspaceId);
+}
+
+/**
+ * Replace the workspace owner's canonical portrait.
+ * Master Admin only. Does not send mail and does not accept a client-chosen user id.
+ */
+export async function replaceOwnerSignaturePhoto(
+  db: PrismaClient,
+  workspaceId: string,
+  file: File,
+  emailHeadshot: File | null,
+) {
+  const { target } = await resolveOwnerAgent(db, workspaceId);
+  const saved = await uploadAgentUserProfilePhoto({
+    workspaceId,
+    userId: target.user.id,
+    file,
+    emailHeadshot,
+    prisma: db,
+  });
+  const profile = await inspectOwnerSignatureProfile(db, workspaceId);
+  return {
+    profile,
+    photoUrl: saved.image,
+    syncedBrandingPortrait: saved.syncedBrandingPortrait,
+  };
+}
+
+/** Remove the workspace owner's canonical portrait. Does not send mail. */
+export async function clearOwnerSignaturePhoto(
+  db: PrismaClient,
+  workspaceId: string,
+) {
+  const { target } = await resolveOwnerAgent(db, workspaceId);
+  const saved = await removeAgentUserProfilePhoto({
+    workspaceId,
+    userId: target.user.id,
+    prisma: db,
+  });
+  const profile = await inspectOwnerSignatureProfile(db, workspaceId);
+  return {
+    profile,
+    photoUrl: saved.image,
+    syncedBrandingPortrait: saved.syncedBrandingPortrait,
+  };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AgentPortraitFocusUploader } from "@/components/agent/AgentPortraitFocusUploader";
 
 type OwnerSignatureProfile = {
   userId: string;
@@ -15,6 +16,7 @@ type OwnerSignatureProfile = {
   recoLicenseExpiresAt: string;
   registrationNumber: string;
   hasPhoto: boolean;
+  photoUrl: string | null;
   hasAgentProfile: boolean;
   completion: {
     complete: boolean;
@@ -130,6 +132,26 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
       </div>
       {view ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <AgentPortraitFocusUploader
+              photoUrl={view.photoUrl}
+              endpoint={`${base}/photo`}
+              disabled={pending != null}
+              onUploaded={(nextUrl) => {
+                setView((current) =>
+                  current
+                    ? {
+                        ...current,
+                        photoUrl: nextUrl,
+                        hasPhoto: Boolean(nextUrl),
+                      }
+                    : current,
+                );
+                setFeedback(nextUrl ? "Owner photograph saved." : "Owner photograph removed.");
+                setError(null);
+              }}
+            />
+          </div>
           <p className="text-sm text-slate-300 sm:col-span-2">
             {view.name || "Unnamed owner"} · {view.email || "No email"} ·{" "}
             {view.hasAgentProfile ? "Agent profile linked" : "No agent profile"} ·{" "}
