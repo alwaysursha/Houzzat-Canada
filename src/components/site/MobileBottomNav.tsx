@@ -93,9 +93,9 @@ export function MobileBottomNav({
   const accountLabel = chromeBrand
     ? tenantAccountLabel(chromeBrand)
     : "Your Houzzat";
+  const prestige = isPrestigeCollectionOneTemplateId(chromeBrand?.templateId);
   const royal =
-    isRoyalCollectionOneTemplateId(chromeBrand?.templateId) ||
-    isPrestigeCollectionOneTemplateId(chromeBrand?.templateId);
+    isRoyalCollectionOneTemplateId(chromeBrand?.templateId) || prestige;
   const [pressedTab, setPressedTab] = useState<string | null>(null);
   const moreHistoryPushedRef = useRef(false);
   const searchPrefetchedRef = useRef(false);
@@ -317,6 +317,7 @@ export function MobileBottomNav({
 
       <nav
         aria-label="Mobile"
+        data-prestige-nav={prestige ? "" : undefined}
         className={cn(
           "fixed inset-x-0 bottom-0 z-[57] md:hidden",
           "pb-[env(safe-area-inset-bottom,0px)]",

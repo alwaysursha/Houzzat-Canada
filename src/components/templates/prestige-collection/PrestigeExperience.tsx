@@ -11,13 +11,14 @@ import "./prestige-motion.css";
 import "./prestige-search.css";
 import "./prestige-chat.css";
 import "./prestige-listing.css";
+import "./prestige-mobile.css";
 
 const INTRO_KEY = "pc.intro.seen";
 const INTRO_CLASS = "pc-intro";
 const LOADER_ATTR = "data-prestige-loader";
 const SCROLL_TOP_EVENT = "prestige:scroll-top";
 
-export const PRESTIGE_INTRO_BOOT_SCRIPT = `try{if(!sessionStorage.getItem("${INTRO_KEY}"))document.documentElement.classList.add("${INTRO_CLASS}")}catch(e){document.documentElement.classList.add("${INTRO_CLASS}")}try{document.documentElement.style.setProperty("--pc-fixed-header",window.matchMedia("(max-width:767px)").matches?"86px":"103px")}catch(e){}`;
+export const PRESTIGE_INTRO_BOOT_SCRIPT = `try{if(!sessionStorage.getItem("${INTRO_KEY}"))document.documentElement.classList.add("${INTRO_CLASS}")}catch(e){document.documentElement.classList.add("${INTRO_CLASS}")}try{document.documentElement.style.setProperty("--pc-fixed-header",window.matchMedia("(max-width:767px)").matches?"76px":"103px")}catch(e){}`;
 
 type SmoothApi = {
   lenis: Lenis | null;

@@ -205,7 +205,11 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
             </Link>
           </Magnetic>
           <button type="button" className={styles.burger} aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((value) => !value)}>
-            {open ? "Close" : "Menu"}
+            {open ? (
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 3.2 12.8 12.8M12.8 3.2 3.2 12.8" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+            ) : (
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.25h11M2.5 8h11M2.5 11.75h11" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+            )}
           </button>
         </div>
       </div>

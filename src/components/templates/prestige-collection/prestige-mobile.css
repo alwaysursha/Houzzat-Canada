@@ -1,0 +1,57 @@
+/* Prestige mobile chrome. The header, nav, and chat button sit outside
+   the homepage grid, so these rules key off data attributes. */
+
+@media (max-width: 767px) {
+  nav[data-prestige-nav] {
+    border-top: 1px solid rgba(201, 168, 106, 0.38);
+    background: #060607;
+    color: #f2eee6;
+    box-shadow: none;
+  }
+
+  nav[data-prestige-nav] a,
+  nav[data-prestige-nav] button {
+    font-family: "Prestige Archivo", sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    text-transform: none;
+    color: rgba(242, 238, 230, 0.74);
+  }
+
+  nav[data-prestige-nav] a[aria-current="page"],
+  nav[data-prestige-nav] button[aria-expanded="true"] {
+    color: #c9a86a;
+  }
+
+  nav[data-prestige-nav] svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  nav[data-prestige-nav] a > span[aria-hidden],
+  nav[data-prestige-nav] button > span[aria-hidden] {
+    background: #c9a86a;
+  }
+
+  [data-prestige-fab]:not([data-listing-fab]) {
+    right: 16px;
+    bottom: calc(var(--mobile-bottom-nav, 0px) + 12px);
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    padding: 0;
+    gap: 0;
+    border-radius: 999px;
+    border-color: transparent;
+    background: #c9a86a;
+    color: #060607;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  }
+
+  [data-prestige-fab]:not([data-listing-fab]) svg {
+    width: 20px;
+    height: 20px;
+  }
+}

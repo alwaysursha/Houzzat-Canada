@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PrestigeSuggestedSearch } from "@/lib/tenancy/templates/prestige-workspace-content";
 import styles from "./prestige-collection.module.css";
@@ -40,6 +40,8 @@ export function PrestigeHeroSearch({
   const [query, setQuery] = useState("");
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
+  const [pricesOpen, setPricesOpen] = useState(false);
+  const priceId = useId();
   const current = TABS.find((item) => item.id === tab);
   const chips = suggestions.slice(0, 3);
   if (!current) return null;
@@ -95,7 +97,16 @@ export function PrestigeHeroSearch({
             </svg>
           </button>
         </div>
-        <div className={styles.priceRow}>
+        <button
+          type="button"
+          className={styles.priceToggle}
+          aria-expanded={pricesOpen}
+          aria-controls={priceId}
+          onClick={() => setPricesOpen((open) => !open)}
+        >
+          {pricesOpen ? "Hide price" : "Price range"}
+        </button>
+        <div id={priceId} className={pricesOpen ? `${styles.priceRow} ${styles.priceRowOpen}` : styles.priceRow}>
           <span>Price</span>
           <label>
             Min
