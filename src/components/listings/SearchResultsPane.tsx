@@ -236,7 +236,7 @@ export function SearchResultsPane({
         ) : null}
       </div>
       {prestigeEmpty ? (
-        <div className="px-4 pb-8 pt-6">
+        <div className="prestige-search-disclaimer-slot px-4 pb-8 pt-6">
           <MlsDisclaimer className="prestige-search-disclaimer border-0 bg-transparent px-0 py-0 shadow-none" />
         </div>
       ) : null}
