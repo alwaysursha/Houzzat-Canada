@@ -28,6 +28,7 @@
  */
 
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
+import { prestigeWebsiteLogo } from "@/lib/tenancy/templates/prestige-workspace-content";
 import type {
   WorkspaceBranding,
   WorkspaceEmailIdentity,
@@ -894,6 +895,9 @@ export function assembleTenantEmailBrand(input: {
     : buildNeutralTenantBrand(input.workspaceId);
 
   const websiteUrl = input.websiteUrl.replace(/\/$/, "");
+  const designLogo = input.workspaceSlug
+    ? prestigeWebsiteLogo(input.workspaceId, input.workspaceSlug)
+    : null;
   const contactEmail =
     input.identity?.contactEmail?.trim() ||
     mapped.contact.email?.trim() ||
@@ -933,7 +937,7 @@ export function assembleTenantEmailBrand(input: {
   return {
     workspaceId: input.workspaceId,
     displayName: mapped.displayName,
-    logoUrl: absoluteEmailAssetUrl(mapped.logoUrl, websiteUrl),
+    logoUrl: absoluteEmailAssetUrl(designLogo ?? mapped.logoUrl, websiteUrl),
     primaryColor: mapped.colors.primary,
     websiteUrl,
     contactEmail,

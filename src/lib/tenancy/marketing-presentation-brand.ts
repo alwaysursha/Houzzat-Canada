@@ -14,6 +14,10 @@ import {
   DEFAULT_TEMPLATE_ID,
   type ImplementedTemplateId,
 } from "@/lib/tenancy/templates";
+import {
+  prestigeWebsiteLogo,
+  prestigeWebsiteMark,
+} from "@/lib/tenancy/templates/prestige-workspace-content";
 
 export type MarketingPresentationBrand = {
   displayName: string;
@@ -79,6 +83,8 @@ export function toMarketingPresentationBrand(
   },
 ): MarketingPresentationBrand {
   const brand = tenancy.brand;
+  const designLogo = prestigeWebsiteLogo(tenancy.workspaceId, tenancy.workspaceSlug);
+  const designMark = prestigeWebsiteMark(tenancy.workspaceId, tenancy.workspaceSlug);
   return {
     displayName: brand.displayName,
     tagline: brand.tagline || SITE_DESCRIPTION,
@@ -86,9 +92,9 @@ export function toMarketingPresentationBrand(
     workspaceId: tenancy.workspaceId,
     poweredByHouzzatPro: true,
     isHouzzatWorkspace: tenancy.workspaceSlug === "houzzat",
-    logoUrl: brand.logoUrl,
+    logoUrl: designLogo ?? brand.logoUrl,
     brokerageLogoUrl: brand.brokerageLogoUrl,
-    faviconUrl: brand.faviconUrl,
+    faviconUrl: designMark ?? brand.faviconUrl,
     ogImageUrl: brand.ogImageUrl,
     colors: brand.colors,
     contact: brand.contact,

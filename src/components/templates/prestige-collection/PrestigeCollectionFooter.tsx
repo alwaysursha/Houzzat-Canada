@@ -47,7 +47,7 @@ export function PrestigeCollectionFooter({ view }: { view: PrestigeCollectionVie
           <div>
             {view.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={view.logoUrl} alt="" height={48} />
+              <img src={view.logoUrl} alt="" className={styles.footerLogo} />
             ) : (
               <p className={styles.kicker}>{view.brandName}</p>
             )}
