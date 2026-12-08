@@ -361,7 +361,12 @@ export function AddressAutocomplete({
 
       if (portalDesktopSuggestions) {
         let left = shellRect.left;
-        if (left + width > window.innerWidth - viewportPad) {
+        let fittedWidth = width;
+        if (prestigeMenu) {
+          // Stay under the field. Shrinking beats sliding the menu over the filters.
+          const available = Math.max(220, window.innerWidth - viewportPad - left);
+          fittedWidth = Math.min(width, available);
+        } else if (left + width > window.innerWidth - viewportPad) {
           left = window.innerWidth - viewportPad - width;
         }
         left = Math.max(viewportPad, left);
@@ -372,7 +377,7 @@ export function AddressAutocomplete({
         const placeBelow = spaceBelow >= 160 || spaceBelow >= spaceAbove;
         const maxHeight = Math.max(
           140,
-          Math.min(28 * 16, placeBelow ? spaceBelow : spaceAbove),
+          Math.min(prestigeMenu ? 24 * 16 : 28 * 16, placeBelow ? spaceBelow : spaceAbove),
         );
         const top = placeBelow
           ? boxRect.bottom + gap
@@ -385,7 +390,7 @@ export function AddressAutocomplete({
           position: "fixed",
           top,
           left,
-          width,
+          width: fittedWidth,
           maxHeight,
           // Listing sheet is z-200, so suggestions have to stack above it.
           // Prestige sits above the page grain and the results underneath.
