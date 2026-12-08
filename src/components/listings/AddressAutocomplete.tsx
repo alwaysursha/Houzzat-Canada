@@ -365,7 +365,7 @@ export function AddressAutocomplete({
           left = window.innerWidth - viewportPad - width;
         }
         left = Math.max(viewportPad, left);
-        const gap = 8;
+        const gap = prestigeMenu ? 4 : 8;
         const spaceBelow =
           window.innerHeight - boxRect.bottom - viewportPad - gap;
         const spaceAbove = boxRect.top - viewportPad - gap;
@@ -418,6 +418,7 @@ export function AddressAutocomplete({
     portalDesktopSuggestions,
     fieldMenu,
     matchShellWidth,
+    prestigeMenu,
   ]);
 
   /** Hero: dismiss desktop suggestions once the bar scrolls under the header. */
