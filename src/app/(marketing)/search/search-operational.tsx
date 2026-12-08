@@ -26,6 +26,7 @@ export function OperationalPropertySearch({ prestige = false }: { prestige?: boo
       >
         <SearchExperience />
       </Suspense>
+      {prestige ? null : (
       <div
         data-rc-search-disclaimer=""
         className="shrink-0 border-t border-line/80 bg-surface px-3 py-1 sm:px-4 sm:py-1.5 [[data-mobile-bottom-nav='0']_&]:pb-[max(0.25rem,env(safe-area-inset-bottom,0px))]"
@@ -34,6 +35,7 @@ export function OperationalPropertySearch({ prestige = false }: { prestige?: boo
         <MlsDisclaimer compact className="lg:hidden" />
         <MlsDisclaimer className="hidden text-[10px] leading-snug text-ink/40 lg:block" />
       </div>
+      )}
     </div>
   );
 }

@@ -323,6 +323,37 @@
   color: #d9d3c7;
 }
 
+[data-prestige-search] [aria-label="Search view"] {
+  background-color: #1a1a1e;
+  border-color: rgba(242, 238, 230, 0.16);
+  box-shadow: none;
+}
+
+[data-prestige-search] [aria-label="Search view"] button[aria-pressed="false"] {
+  color: #c9a86a;
+}
+
+[data-prestige-search] [aria-label="Search view"] button[aria-pressed="false"]:hover {
+  color: #f2eee6;
+  background: transparent;
+}
+
+[data-prestige-search] [aria-label="Search view"] button[aria-pressed="true"] {
+  background-color: #c9a86a;
+  color: #060607;
+}
+
+[data-prestige-search] .prestige-search-disclaimer {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: #f2eee6;
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 0;
+}
+
 [data-prestige-search] .prestige-search-skeleton {
   border: 1px solid rgba(242, 238, 230, 0.12);
   background: #111114;
