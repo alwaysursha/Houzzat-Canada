@@ -67,7 +67,10 @@ function PrestigeSmoothScroll({ children }: { children: ReactNode }) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     // Lenis.stop() still calls preventDefault on the wheel, so a stopped
     // instance makes the trackpad do nothing. Search uses the real page scroll.
-    if (nativeScrollPath(pathname)) return undefined;
+    // Phones use native scrolling. Lenis on touch fights the browser chrome
+    // and makes the hero jump while the address bar expands and collapses.
+    const compact = window.matchMedia("(max-width: 767px)");
+    if (nativeScrollPath(pathname) || compact.matches) return undefined;
 
     const instance = new Lenis({
       duration: 1.15,
@@ -369,18 +372,19 @@ function PrestigeMobileFabClearance() {
     const media = window.matchMedia("(max-width: 767px)");
     const update = () => {
       const search = pathname === "/" ? document.querySelector("main form[role='search']") : null;
-      if (!media.matches || !search) {
-        root.removeAttribute("data-prestige-fab-clear");
-        return;
-      }
       const fab = document.querySelector("[data-prestige-fab]:not([data-listing-fab])");
-      if (!fab) {
+      if (!media.matches || !search || !fab) {
         root.removeAttribute("data-prestige-fab-clear");
         return;
       }
-      const rect = search.getBoundingClientRect();
       const fabRect = fab.getBoundingClientRect();
-      const overlaps = rect.bottom > fabRect.top && rect.top < fabRect.bottom && rect.right > fabRect.left && rect.left < fabRect.right;
+      const blockers = [search, document.querySelector("[data-prestige-portrait]"), document.querySelector("[data-prestige-hero-actions]")].filter(
+        (node): node is Element => node instanceof Element,
+      );
+      const overlaps = blockers.some((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.bottom > fabRect.top && rect.top < fabRect.bottom && rect.right > fabRect.left && rect.left < fabRect.right;
+      });
       if (overlaps) root.setAttribute("data-prestige-fab-clear", "");
       else root.removeAttribute("data-prestige-fab-clear");
     };

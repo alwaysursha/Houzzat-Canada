@@ -26,8 +26,8 @@
   }
 
   nav[data-prestige-nav] svg {
-    width: 22px;
-    height: 22px;
+    width: 21px;
+    height: 21px;
   }
 
   nav[data-prestige-nav] a > span[aria-hidden],

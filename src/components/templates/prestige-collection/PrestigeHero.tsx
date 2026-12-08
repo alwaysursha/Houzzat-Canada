@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import Link from "next/link";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
@@ -10,15 +10,29 @@ import styles from "./prestige-collection.module.css";
 
 const ASSET = "/templates/prestige-collection";
 
+function useCompactViewport() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia("(max-width: 767px)");
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(max-width: 767px)").matches,
+    () => false,
+  );
+}
+
 export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
   const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
+  const compact = useCompactViewport();
+  const still = reduce || compact;
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const imageY = useTransform(scrollYProgress, [0, 1], ["0%", reduce ? "0%" : "12%"]);
-  const overlay = useTransform(scrollYProgress, [0, 1], [reduce ? 1 : 0.42, reduce ? 1 : 0.72]);
+  const imageY = useTransform(scrollYProgress, [0, 1], ["0%", still ? "0%" : "12%"]);
+  const overlay = useTransform(scrollYProgress, [0, 1], [still ? 1 : 0.42, still ? 1 : 0.72]);
   const name = view.agentName || view.brandName;
   return (
-    <section ref={ref} className={styles.hero}>
+    <section ref={ref} className={styles.hero} data-prestige-hero="">
       <motion.div className={styles.heroMotion} style={{ y: imageY }}>
         {/* Licensed atmosphere. Not a listing and not a subscriber portrait. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -44,6 +58,7 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
           </h1>
         </div>
         <motion.figure
+          data-prestige-portrait=""
           className={styles.portrait}
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -68,9 +83,11 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
             Residential and commercial real estate across {view.territory} — represented with discretion, prepared with intent, and paced around your life.
           </p>
           <p className={styles.ledeMobile}>
-            Homes across {view.territory}, represented with discretion and paced around your life.
+            <span>Exceptional homes.</span>
+            <span>Personal guidance.</span>
+            {view.territory ? <span>{view.territory}.</span> : null}
           </p>
-          <div className={styles.actions}>
+          <div className={styles.actions} data-prestige-hero-actions="">
             <Link className={styles.button} href="/search?transactionType=SALE">
               Explore residences
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
