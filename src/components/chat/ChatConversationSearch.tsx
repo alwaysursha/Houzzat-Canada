@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ export type ChatSearchHit = {
 export function ChatConversationSearch({
   onSearch,
   onSelect,
+  prestige = false,
 }: {
   onSearch: (
     query: string,
@@ -23,6 +25,7 @@ export function ChatConversationSearch({
     page: { hasMore: boolean; nextCursor: string | null };
   }>;
   onSelect: (messageId: string) => void;
+  prestige?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -30,6 +33,32 @@ export function ChatConversationSearch({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    function place() {
+      const button = buttonRef.current;
+      if (!button) return;
+      const rect = button.getBoundingClientRect();
+      const width = Math.min(320, window.innerWidth - 24);
+      const left = Math.max(
+        12,
+        Math.min(rect.right - width, window.innerWidth - width - 12),
+      );
+      setBox({ top: rect.bottom + 6, left, width });
+    }
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   async function runSearch(nextQuery: string, cursor?: string | null) {
     const q = nextQuery.trim();
@@ -51,19 +80,17 @@ export function ChatConversationSearch({
     }
   }
 
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-label="Search conversation"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="inline-flex size-8 items-center justify-center rounded-lg text-ink/55 hover:bg-mist hover:text-ink"
-      >
-        <Search className="size-4" aria-hidden />
-      </button>
-      {open ? (
-        <div className="absolute right-0 top-[calc(100%+0.35rem)] z-30 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-canopy/15 bg-white shadow-lg">
+  const panel =
+    open && box && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            data-prestige-chat={prestige ? "" : undefined}
+            style={{ position: "fixed", top: box.top, left: box.left, width: box.width, zIndex: 80 }}
+            className={cn(
+              "overflow-hidden rounded-xl border border-canopy/15 bg-white shadow-lg",
+              prestige && "rounded-none border-[rgba(201,168,106,0.35)] bg-[#111114] text-[#f2eee6] shadow-[0_22px_48px_-28px_rgba(0,0,0,0.9)]",
+            )}
+          >
           <div className="flex items-center gap-2 border-b border-line/70 p-2">
             <input
               value={query}
@@ -131,8 +158,24 @@ export function ChatConversationSearch({
               </button>
             ) : null}
           </div>
-        </div>
-      ) : null}
-    </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label="Search conversation"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex size-8 items-center justify-center rounded-lg text-ink/55 hover:bg-mist hover:text-ink"
+      >
+        <Search className="size-4" aria-hidden />
+      </button>
+      {panel}
+    </>
   );
 }

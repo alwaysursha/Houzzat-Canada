@@ -204,3 +204,47 @@
 .dialog :global(p:not(.text-danger)) {
   color: #d9d3c7;
 }
+
+.dialog :global(h3) {
+  color: #f2eee6;
+  font-family: "Prestige Instrument Serif", Georgia, serif;
+  font-size: 1.7rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.dialog :global(.bg-mist) {
+  background: rgba(242, 238, 230, 0.12);
+}
+
+.dialog :global(.bg-canopy) {
+  background: #c9a86a;
+}
+
+.dialog :global(button.h-11) {
+  border-radius: 0;
+  background: #c9a86a;
+  color: #060607;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dialog :global(button.h-11:hover) {
+  background: #e4d2ae;
+  color: #060607;
+}
+
+.dialog :global(button.rounded-xl) {
+  border-color: rgba(242, 238, 230, 0.22);
+  border-radius: 0;
+  background: transparent;
+  color: #f2eee6;
+}
+
+.dialog :global(button.rounded-xl:hover) {
+  border-color: #c9a86a;
+  background: rgba(201, 168, 106, 0.14);
+  color: #f2eee6;
+}

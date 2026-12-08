@@ -12,6 +12,7 @@ import { derivePreferenceCenterUiState } from "@/lib/communications/preference-c
 import type { CustomerOptionalEmailCategory } from "@/lib/communications/classification";
 import { catalogForAudience } from "@/lib/notifications/catalog";
 import { useTenantBrand, useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
+import { isPrestigeCollectionOneTemplateId } from "@/lib/tenancy/templates";
 import { tenantAccountLabel } from "@/lib/tenancy/marketing-presentation-brand";
 import { cn } from "@/lib/utils";
 
@@ -639,10 +640,22 @@ export function PreferenceCenterClient({
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
+  const brand = useTenantBrand();
+  const prestige = Boolean(
+    brand && isPrestigeCollectionOneTemplateId(brand.templateId),
+  );
   const brandName = useTenantDisplayName("Houzzat");
   return (
-    <main className="relative min-h-[100dvh] overflow-x-hidden bg-[linear-gradient(180deg,#f3faf6_0%,#ffffff_42%,#f7fbf9_100%)]">
+    <main
+      className={
+        prestige
+          ? "relative min-h-[100dvh] overflow-x-hidden bg-[#060607] text-[#f2eee6]"
+          : "relative min-h-[100dvh] overflow-x-hidden bg-[linear-gradient(180deg,#f3faf6_0%,#ffffff_42%,#f7fbf9_100%)]"
+      }
+    >
+      {prestige ? null : (
       <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(circle_at_20%_0%,rgba(15,107,76,0.12),transparent_55%)]" />
+      )}
       <div className="relative mx-auto w-full max-w-3xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12">
         <div className="mb-8 flex items-center justify-between gap-3">
           <Link

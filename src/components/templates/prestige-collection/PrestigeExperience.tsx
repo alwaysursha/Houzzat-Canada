@@ -9,6 +9,7 @@ import { PRESTIGE_EASE_OUT } from "./PrestigeMotion";
 import styles from "./prestige-collection.module.css";
 import "./prestige-motion.css";
 import "./prestige-search.css";
+import "./prestige-chat.css";
 
 const INTRO_KEY = "pc.intro.seen";
 const INTRO_CLASS = "pc-intro";

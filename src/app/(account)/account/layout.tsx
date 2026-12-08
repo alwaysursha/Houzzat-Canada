@@ -160,13 +160,32 @@ export default async function AccountLayout({
           aria-hidden
           className={`${prestigeAccount ? "bg-[#060607]" : "bg-[#F4FAF7]"} [height:env(safe-area-inset-top,0px)]`}
         />
-        <div className="border-b border-line/80 bg-mist/85 backdrop-blur-md">
+        <div
+          className={
+            prestigeAccount
+              ? prestigeCollectionStyles.accountBar
+              : "border-b border-line/80 bg-mist/85 backdrop-blur-md"
+          }
+        >
           <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
             <div>
-              <Link href="/" className="font-display text-2xl text-ink">
+              <Link
+                href="/"
+                className={
+                  prestigeAccount
+                    ? prestigeCollectionStyles.accountName
+                    : "font-display text-2xl text-ink"
+                }
+              >
                 {displayName}
               </Link>
-              <p className="text-xs uppercase tracking-[0.14em] text-ink/45">
+              <p
+                className={
+                  prestigeAccount
+                    ? `mt-1 text-xs uppercase ${prestigeCollectionStyles.accountKicker}`
+                    : "text-xs uppercase tracking-[0.14em] text-ink/45"
+                }
+              >
                 {chromeBrand
                   ? tenantAccountLabel(chromeBrand)
                   : "Your account"}

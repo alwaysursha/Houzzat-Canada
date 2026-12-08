@@ -19,6 +19,7 @@ import { SignInForm } from "@/components/auth/SignInForm";
 import { SignUpForm } from "@/components/auth/SignUpForm";
 import { TenantHeaderBrand } from "@/components/tenancy/TenantHeaderBrand";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
+import { isPrestigeCollectionOneTemplateId } from "@/lib/tenancy/templates";
 import { prestigeHasWebsiteWordmark } from "@/lib/tenancy/templates/prestige-workspace-content";
 import prestigeAuthStyles from "@/components/auth/prestige-auth-modal.module.css";
 import {
@@ -241,6 +242,13 @@ function AuthModalPanel({
   /** Capture-first listing gate: bottom Sign in only — no top tabs. */
   const hideTopAuthTabs = listingGate;
   const prestigeAuth = Boolean(brand && prestigeHasWebsiteWordmark(brand.workspaceSlug));
+  const prestigeDialog =
+    prestigeAuth ||
+    Boolean(
+      brand &&
+        phase === "funnel" &&
+        isPrestigeCollectionOneTemplateId(brand.templateId),
+    );
 
   function selectMode(next: AuthMode) {
     if (next === "sign-up") setAuthNotice(null);
@@ -260,8 +268,8 @@ function AuthModalPanel({
           : "py-4",
       )}
     >
-      {prestigeAuth && phase !== "funnel" ? (
-        listingGate ? (
+      {prestigeDialog ? (
+        listingGate || phase === "funnel" ? (
           <div className={prestigeAuthStyles.backdrop} />
         ) : (
           <button
@@ -287,7 +295,7 @@ function AuthModalPanel({
         aria-labelledby="auth-modal-title"
         className={cn(
           "relative z-10 flex w-full flex-col",
-          prestigeAuth && phase !== "funnel"
+          prestigeDialog
             ? prestigeAuthStyles.dialog
             : "rounded-2xl border border-line/80 bg-surface",
           phase === "funnel"
