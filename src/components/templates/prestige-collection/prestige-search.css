@@ -271,14 +271,18 @@
 
 [data-prestige-search][role="listbox"] {
   height: auto;
-  background: #111114;
+  background-color: #111114;
+  background-image: none;
+  opacity: 1;
   color: #f2eee6;
   border-color: rgba(201, 168, 106, 0.35);
   border-radius: 0;
   box-shadow: 0 22px 48px -28px rgba(0, 0, 0, 0.9);
+  z-index: 120;
 }
 
 [data-prestige-search][role="listbox"] button {
+  background-color: transparent;
   color: #f2eee6;
   font-size: 15px;
 }

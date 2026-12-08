@@ -387,8 +387,12 @@ export function AddressAutocomplete({
           left,
           width,
           maxHeight,
-          // Listing sheet is z-200, so suggestions have to stack above it. Full page stays at 90.
-          zIndex: inListingSheet ? 260 : 90,
+          // Listing sheet is z-200, so suggestions have to stack above it.
+          // Prestige sits above the page grain and the results underneath.
+          zIndex: inListingSheet ? 260 : prestigeMenu ? 120 : 90,
+          ...(prestigeMenu
+            ? { backgroundColor: "#111114", opacity: 1 }
+            : {}),
         });
         return;
       }
