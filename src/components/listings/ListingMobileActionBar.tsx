@@ -22,6 +22,7 @@ import { useClientAccess } from "@/hooks/use-client-access";
 import { Button } from "@/components/ui/button";
 import { flyRouteToPlanner } from "@/lib/fly-to-route-planner";
 import { SITE_MESSAGES } from "@/lib/site-messages";
+import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { cn } from "@/lib/utils";
 
 /**
@@ -113,6 +114,7 @@ export function ListingMobileActionBar({
     return () => mo.disconnect();
   }, []);
 
+  const prestigeListing = usePrestigeCollectionSkin();
   const similarHref =
     similarHomesHref ??
     `/search?status=ACTIVE&city=${encodeURIComponent(city ?? "")}`;
@@ -122,6 +124,7 @@ export function ListingMobileActionBar({
   return (
     <>
       <div
+        data-prestige-listing={prestigeListing ? "" : undefined}
         className={cn(
           // Above section nav (z-34); below mobile bottom nav (z-57) and sheet chrome (z-50).
           "fixed inset-x-0 z-[46] md:hidden",

@@ -10,6 +10,7 @@ import styles from "./prestige-collection.module.css";
 import "./prestige-motion.css";
 import "./prestige-search.css";
 import "./prestige-chat.css";
+import "./prestige-listing.css";
 
 const INTRO_KEY = "pc.intro.seen";
 const INTRO_CLASS = "pc-intro";
