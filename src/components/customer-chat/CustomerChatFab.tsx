@@ -10,6 +10,7 @@ import { useOptionalCustomerChatController } from "@/components/customer-chat/Cu
 import { CUSTOMER_CHAT_PAGE_HREF } from "@/lib/customer-chat/query";
 import { openGuestStartChatIntent } from "@/lib/auth/start-chat-intent";
 import { resolveAppShell } from "@/lib/mobile/app-shell";
+import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,6 +23,7 @@ export function CustomerChatFab() {
   const { status, data } = useSession();
   const { openAuth } = useAuthModal();
   const chat = useOptionalCustomerChatController();
+  const prestigeFab = usePrestigeCollectionSkin();
   const role = data?.user?.role;
   const [houzzatProShell, setHouzzatProShell] = useState(false);
   const [listingConcierge, setListingConcierge] = useState(false);
@@ -97,6 +99,8 @@ export function CustomerChatFab() {
         aria-label="Open chat"
         data-customer-chat-entry=""
         data-customer-chat-fab=""
+        data-prestige-fab={prestigeFab ? "" : undefined}
+        data-listing-fab={aboveListingBar ? "" : undefined}
         className={className}
         onClick={() => {
           if (chat) {
@@ -117,6 +121,8 @@ export function CustomerChatFab() {
       aria-label="Open chat"
       data-customer-chat-entry=""
       data-customer-chat-fab=""
+      data-prestige-fab={prestigeFab ? "" : undefined}
+      data-listing-fab={aboveListingBar ? "" : undefined}
       className={className}
       onClick={() => {
         openGuestStartChatIntent({

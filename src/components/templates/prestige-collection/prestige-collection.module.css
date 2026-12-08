@@ -282,6 +282,20 @@
   text-decoration: none;
 }
 
+.burger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+}
+
+.burger svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
 .drawer {
   display: grid;
   gap: 0.35rem;
@@ -450,6 +464,12 @@
   color: rgba(242, 238, 230, 0.7);
   font-size: 16px;
   line-height: 1.65;
+}
+
+.ledeMobile,
+.captionBroker,
+.priceToggle {
+  display: none;
 }
 
 .portrait {
@@ -1319,6 +1339,11 @@
   .brand img { width: 260px; }
   .heroFrame { padding-top: 8.75rem; padding-bottom: 2.5rem; }
   .searchBlock { margin-top: 2rem; }
+  .heroGrid .searchBlock {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-top: 0;
+  }
   .heroGrid { grid-template-columns: 16rem minmax(0, 1fr); }
   .section { padding: 7rem 0; }
   .lede { font-size: 16px; }
@@ -1347,6 +1372,7 @@
   .heroGrid { grid-template-columns: minmax(0, 1fr) clamp(14rem, 20.5vw, 18.5rem); align-items: end; column-gap: 3rem; row-gap: 1.75rem; }
   .heroCopy { grid-column: 1; grid-row: 1; }
   .heroLede { grid-column: 1; grid-row: 2; max-width: 28rem; }
+  .heroGrid .searchBlock { margin-top: 0.25rem; }
   .priceNote { display: inline; }
   .portrait { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
   .grid.areas { grid-template-columns: repeat(4, 1fr); }
@@ -1627,5 +1653,268 @@
   .listingCard :global(img) {
     animation: none;
     transition: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .header .wrap {
+    padding-inline: 16px;
+  }
+
+  .brand img.brandWordmark {
+    width: auto;
+    height: 48px;
+    max-width: 142px;
+  }
+
+  .bar:has(img.brandWordmark),
+  .headerSolid .bar:has(img.brandWordmark) {
+    gap: 0.5rem;
+    min-height: 76px;
+    padding-block: 14px;
+  }
+
+  .tools {
+    gap: 0.15rem;
+  }
+
+  .tools .iconBtn,
+  .tools .burger {
+    letter-spacing: 0.02em;
+    font-size: 12px;
+  }
+
+  .tools .iconBtn:has(svg),
+  .tools .burger {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .hero {
+    min-height: 100svh;
+  }
+
+  .heroFrame {
+    justify-content: flex-start;
+    min-height: 100svh;
+    padding-top: calc(var(--pc-fixed-header, 76px) + 1.15rem);
+    padding-bottom: 1.75rem;
+  }
+
+  .heroStack {
+    align-items: stretch;
+  }
+
+  .heroMedia {
+    object-position: 78% 34%;
+  }
+
+  .heroShade {
+    background:
+      linear-gradient(180deg, rgba(6, 6, 7, 0.28) 0%, rgba(6, 6, 7, 0.55) 34%, rgba(6, 6, 7, 0.9) 68%, #060607 100%);
+  }
+
+  .heroSide {
+    background: linear-gradient(90deg, rgba(6, 6, 7, 0.78), rgba(6, 6, 7, 0.2) 58%, rgba(6, 6, 7, 0.05));
+  }
+
+  .hero .heroGrid {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 0;
+  }
+
+  .hero .heroCopy,
+  .hero .heroLede,
+  .hero .searchBlock,
+  .hero .portrait {
+    grid-column: 1;
+    max-width: none;
+  }
+
+  .hero .heroCopy { grid-row: 1; }
+  .hero .heroLede { grid-row: 2; margin-top: 0.85rem; }
+  .hero .searchBlock { grid-row: 3; margin-top: 1.15rem; }
+  .hero .portrait {
+    grid-row: 4;
+    justify-self: start;
+    width: min(100%, 15.5rem);
+    margin-top: 1.85rem;
+  }
+
+  .hero .heroTitle {
+    max-width: none;
+    font-size: clamp(2.5rem, 10.6vw, 2.875rem);
+    line-height: 0.98;
+    letter-spacing: -0.03em;
+  }
+
+  .hero .eyebrow {
+    margin-bottom: 0.8rem;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+  }
+
+  .hero .eyebrowMeta {
+    letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
+  }
+
+  .hero .lede { display: none; }
+
+  .hero .ledeMobile {
+    display: block;
+    max-width: 34rem;
+    margin: 0;
+    color: rgba(242, 238, 230, 0.88);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .hero .actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    margin-top: 1rem;
+  }
+
+  .hero .actions .button,
+  .hero .actions .linkLine {
+    width: 100%;
+    min-height: 48px;
+    white-space: nowrap;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+
+  .hero .actions .button {
+    background: var(--pc-champagne);
+    color: var(--pc-ink);
+  }
+
+  .hero .actions .linkLine {
+    border: 1px solid rgba(242, 238, 230, 0.28);
+    border-bottom-width: 1px;
+  }
+
+  .hero .searchLabel {
+    margin-bottom: 0.45rem;
+  }
+
+  .hero .searchLabel span:first-child {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+  }
+
+  .hero .searchLabel span:last-child,
+  .hero .tabNote {
+    display: none;
+  }
+
+  .hero .tabs {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .hero .tab {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 0.65rem 0.2rem;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    text-align: center;
+  }
+
+  .hero .searchBody { padding: 0.65rem; }
+
+  .hero .searchField {
+    height: 3.25rem;
+    padding-right: 0.3rem;
+  }
+
+  .hero .searchField input { font-size: 16px; }
+
+  .hero .searchSubmit {
+    flex: none;
+    height: 44px;
+    padding: 0 0.8rem;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+
+  .hero .searchSubmit span { display: inline; }
+  .hero .searchSubmit svg { display: none; }
+
+  .hero .priceToggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 0.55rem;
+    border: 1px solid rgba(242, 238, 230, 0.16);
+    background: transparent;
+    color: #f2eee6;
+    padding: 0 0.75rem;
+    font-family: var(--font-pc-sans), sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+
+  .hero .priceRow { display: none; margin-top: 0.55rem; }
+
+  .hero .priceRow.priceRowOpen { display: flex; }
+
+  .hero .priceRow label {
+    flex: 1 1 0;
+    height: 44px;
+    font-size: 12px;
+  }
+
+  .hero .priceRow input {
+    width: 100%;
+    font-size: 16px;
+  }
+
+  .hero .suggestRow {
+    gap: 0.4rem;
+    padding: 0.65rem;
+  }
+
+  .hero .suggestRow > span:first-child {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+  }
+
+  .hero .suggestRow button {
+    min-height: 36px;
+    font-size: 13px;
+  }
+
+  .hero .caption {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.28rem;
+    letter-spacing: 0;
+  }
+
+  .hero .caption span:first-child {
+    color: #f2eee6;
+    font-family: var(--font-pc-serif), Georgia, serif;
+    font-size: 1.35rem;
+    letter-spacing: 0;
+    line-height: 1.15;
+    text-transform: none;
+    overflow-wrap: anywhere;
+  }
+
+  .hero .caption span:nth-child(2),
+  .hero .captionBroker {
+    display: block;
+    color: #d9d3c7;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 }

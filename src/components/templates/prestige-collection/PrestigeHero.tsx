@@ -58,11 +58,17 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
           <figcaption className={styles.caption}>
             <span>{name}</span>
             <span>{view.designation || view.brokerageName || ""}</span>
+            {view.designation && view.brokerageName ? (
+              <span className={styles.captionBroker}>{view.brokerageName}</span>
+            ) : null}
           </figcaption>
         </motion.figure>
         <motion.div className={styles.heroLede} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.7 }}>
           <p className={styles.lede}>
             Residential and commercial real estate across {view.territory} — represented with discretion, prepared with intent, and paced around your life.
+          </p>
+          <p className={styles.ledeMobile}>
+            Homes across {view.territory}, represented with discretion and paced around your life.
           </p>
           <div className={styles.actions}>
             <Link className={styles.button} href="/search?transactionType=SALE">
@@ -72,7 +78,6 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
             <Link className={styles.linkLine} href="/home-valuation">What is my home worth?</Link>
           </div>
         </motion.div>
-        </div>
         <motion.div className={styles.searchBlock} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.85, ease: PRESTIGE_EASE_OUT }}>
           <div className={styles.searchLabel}>
             <span>Search the collection</span>
@@ -85,6 +90,7 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
             <p><span>Access</span><strong>By private appointment</strong></p>
           </motion.div>
         </motion.div>
+        </div>
         </div>
         </div>
       </div>
