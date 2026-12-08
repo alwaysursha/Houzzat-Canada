@@ -12,6 +12,7 @@ import {
 import { ArrowLeft, Minus, Send, X } from "lucide-react";
 import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
 import { useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
+import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { AccountVerifyEmailAction } from "@/components/account/AccountVerifyEmailAction";
 import { ChatConversationSearch } from "@/components/chat/ChatConversationSearch";
 import { ChatEmojiPicker } from "@/components/chat/ChatEmojiPicker";
@@ -382,6 +383,7 @@ export function CustomerChatScreen({
   const remaining = CUSTOMER_CHAT_TEXT_MAX_LENGTH - draft.length;
   const verificationRequired = sendError?.kind === "verification";
   const floatingChrome = chrome === "floating" || chrome === "mobile-sheet";
+  const prestigeChat = usePrestigeCollectionSkin();
 
   // Push / notification "Reply" deep link focuses the composer (no fake inline reply UI).
   useEffect(() => {
@@ -397,6 +399,8 @@ export function CustomerChatScreen({
   return (
     <section
       ref={rootRef}
+      data-prestige-chat={prestigeChat ? "" : undefined}
+      data-chat-chrome={prestigeChat ? chrome : undefined}
       className={cn(
         "flex min-h-0 flex-col overflow-hidden",
         chrome === "page" &&
@@ -464,6 +468,7 @@ export function CustomerChatScreen({
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <ChatConversationSearch
+                prestige={prestigeChat}
                 onSearch={searchMessages}
                 onSelect={(messageId) => {
                   void navigateToMessage(messageId);

@@ -11,6 +11,7 @@ import {
   presentCustomerChatAgentName,
 } from "@/lib/customer-chat/floating-chat";
 import { useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
+import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { cn } from "@/lib/utils";
 
 function usePrefersReducedMotion(): boolean {
@@ -27,6 +28,7 @@ function usePrefersReducedMotion(): boolean {
 
 export function CustomerChatFloatingWindow() {
   const brandName = useTenantDisplayName("Houzzat");
+  const prestigeChat = usePrestigeCollectionSkin();
   const {
     mode,
     draft,
@@ -77,6 +79,7 @@ export function CustomerChatFloatingWindow() {
         onClick={expand}
         aria-label="Expand chat"
         data-customer-chat-floating=""
+        data-prestige-chat={prestigeChat ? "" : undefined}
         className={cn(
           "fixed z-[60] inline-flex items-center gap-2 rounded-full border border-canopy/25",
           "bg-gradient-to-r from-white via-[#f3fbf7] to-[#e7f6ef] px-4 py-2.5",
@@ -114,6 +117,7 @@ export function CustomerChatFloatingWindow() {
         aria-modal="true"
         aria-label="Chat"
         data-customer-chat-floating=""
+        data-prestige-chat={prestigeChat ? "" : undefined}
         className={cn(
           "fixed inset-0 z-[70] flex flex-col bg-gradient-to-b from-[#f7fcf9] via-white to-[#eef8f3] pt-[env(safe-area-inset-top,0px)]",
           !reducedMotion && "transition-transform duration-250 ease-out",
@@ -144,6 +148,7 @@ export function CustomerChatFloatingWindow() {
       role="dialog"
       aria-label="Chat"
       data-customer-chat-floating=""
+      data-prestige-chat={prestigeChat ? "" : undefined}
       className={cn(
         "fixed z-[60] overflow-hidden rounded-[1.35rem]",
         "border border-canopy/15 bg-gradient-to-b from-white via-[#f8fcfa] to-[#eef8f3]",

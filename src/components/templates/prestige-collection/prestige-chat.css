@@ -1,0 +1,93 @@
+/* Prestige customer chat. The window is portaled, so these rules key off
+   data-prestige-chat rather than the page shell. */
+
+[data-prestige-chat] {
+  border-color: rgba(201, 168, 106, 0.32);
+  background: #0c0c0e;
+  color: #f2eee6;
+  border-radius: 0;
+  box-shadow: 0 28px 70px -28px rgba(0, 0, 0, 0.88);
+  font-family: "Prestige Archivo", sans-serif;
+}
+
+[data-prestige-chat] header,
+[data-prestige-chat] .bg-white,
+[data-prestige-chat] .bg-white\/90,
+[data-prestige-chat] .bg-\[\#f4faf7\],
+[data-prestige-chat] .bg-\[\#f3fbf7\],
+[data-prestige-chat] .bg-mist\/50,
+[data-prestige-chat] .bg-mist\/70 {
+  background: #111114;
+  color: #f2eee6;
+  border-color: rgba(242, 238, 230, 0.12);
+}
+
+[data-prestige-chat] .text-\[\#12241c\],
+[data-prestige-chat] .text-\[\#1a2e24\],
+[data-prestige-chat] .text-\[\#0c5740\],
+[data-prestige-chat] .text-ink,
+[data-prestige-chat] .text-ink\/55,
+[data-prestige-chat] .text-ink\/50,
+[data-prestige-chat] .text-ink\/45,
+[data-prestige-chat] h1,
+[data-prestige-chat] h2 {
+  color: #f2eee6;
+}
+
+[data-prestige-chat] .text-\[\#5b7a6c\],
+[data-prestige-chat] .text-\[\#7a9a8b\],
+[data-prestige-chat] .text-ink\/65 {
+  color: #cfc8bb;
+}
+
+[data-prestige-chat] .border-\[\#d7e8df\],
+[data-prestige-chat] .ring-\[\#d7e8df\] {
+  border-color: rgba(242, 238, 230, 0.16);
+  --tw-ring-color: rgba(242, 238, 230, 0.16);
+}
+
+[data-prestige-chat] .bg-\[\#d8f3e7\] {
+  background: rgba(201, 168, 106, 0.22);
+  color: #f2eee6;
+}
+
+[data-prestige-chat] .bg-\[\#eef8f3\],
+[data-prestige-chat] .bg-\[\#e7f6ef\] {
+  background: rgba(201, 168, 106, 0.12);
+  color: #f2eee6;
+}
+
+[data-prestige-chat] .text-\[\#3d6a57\] {
+  color: #e4d2ae;
+}
+
+[data-prestige-chat] .bg-mist\/40,
+[data-prestige-chat] .bg-mist {
+  background: #0c0c0e;
+}
+
+[data-prestige-chat] textarea,
+[data-prestige-chat] input {
+  color: #f2eee6;
+  background: transparent;
+}
+
+[data-prestige-chat] textarea::placeholder,
+[data-prestige-chat] input::placeholder {
+  color: #9b978e;
+}
+
+[data-prestige-chat] .bg-\[\#0f6b4c\] {
+  background: #c9a86a;
+  color: #060607;
+}
+
+[data-prestige-chat] .bg-\[\#0f6b4c\]:hover {
+  background: #e4d2ae;
+}
+
+[data-prestige-chat][data-chat-chrome="page"] {
+  margin-top: 0;
+  margin-bottom: 0;
+  border-radius: 0;
+}

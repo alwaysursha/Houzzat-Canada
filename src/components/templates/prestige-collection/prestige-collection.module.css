@@ -1161,13 +1161,95 @@
 }
 
 .shell :global(main .text-ink),
-.shell :global(main .text-canopy) {
+.shell :global(main .text-ink\/80),
+.shell :global(main .text-ink\/75),
+.shell :global(main .text-ink\/70),
+.shell :global(main .text-ink\/65) {
   color: var(--pc-bone);
 }
 
+.shell :global(main .text-ink\/60),
+.shell :global(main .text-ink\/55),
+.shell :global(main .text-ink\/50),
+.shell :global(main .text-ink\/45),
+.shell :global(main .text-ink\/40),
+.shell :global(main .text-ink\/35) {
+  color: #cfc8bb;
+}
+
+.shell :global(main .text-canopy),
+.shell :global(main .text-canopy-deep),
+.shell :global(main .text-canopy-deep\/80) {
+  color: var(--pc-champagne);
+}
+
+.shell :global(main .bg-mist\/40),
+.shell :global(main .bg-mist\/50),
+.shell :global(main .bg-mist\/60),
+.shell :global(main .bg-mist\/70),
+.shell :global(main .bg-surface\/90),
+.shell :global(main .bg-surface\/95),
+.shell :global(main .bg-white\/80),
+.shell :global(main .bg-white\/90) {
+  background-color: var(--pc-coal);
+}
+
+.shell :global(main .bg-canopy),
+.shell :global(main .bg-canopy-deep) {
+  background-color: var(--pc-champagne);
+  color: var(--pc-ink);
+}
+
 .shell :global(main .border-line),
-.shell :global(main .border-ink\/10) {
+.shell :global(main .border-line\/90),
+.shell :global(main .border-line\/80),
+.shell :global(main .border-line\/70),
+.shell :global(main .border-ink\/10),
+.shell :global(main .divide-line\/80 > *) {
   border-color: var(--pc-line);
+}
+
+.shell :global(main input),
+.shell :global(main textarea),
+.shell :global(main select) {
+  color: var(--pc-bone);
+  border-color: rgba(242, 238, 230, 0.18);
+}
+
+.shell :global(main input::placeholder),
+.shell :global(main textarea::placeholder) {
+  color: #9b978e;
+}
+
+.accountBar {
+  border-bottom: 1px solid rgba(242, 238, 230, 0.12);
+  background: rgba(6, 6, 7, 0.92);
+  color: #f2eee6;
+  backdrop-filter: blur(16px);
+}
+
+.accountBar :global(a),
+.accountBar :global(button) {
+  color: #d9d3c7;
+}
+
+.accountBar :global(a:hover),
+.accountBar :global(button:hover) {
+  color: #c9a86a;
+}
+
+.accountName {
+  color: #f2eee6;
+  font-family: "Prestige Instrument Serif", Georgia, serif;
+  font-size: 1.85rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.accountKicker {
+  color: #c9a86a;
+  letter-spacing: 0.16em;
 }
 
 .listingCard {
