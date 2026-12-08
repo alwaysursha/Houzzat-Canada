@@ -11,6 +11,10 @@ export type PrestigeWorkspaceContent = {
   territory: string;
   serviceAreas: string[];
   suggestedSearches: PrestigeSuggestedSearch[];
+  /** Website design asset. Independent of the agent profile photograph. */
+  marketingPortraitUrl?: string | null;
+  /** Slug that may receive marketingPortraitUrl. Any other slug receives none. */
+  marketingPortraitSlug?: string;
 };
 
 const BY_WORKSPACE_ID: Record<string, PrestigeWorkspaceContent> = {
@@ -41,9 +45,19 @@ const BY_WORKSPACE_ID: Record<string, PrestigeWorkspaceContent> = {
         href: "/search?transactionType=SALE&cities=Oakville&propertyTypes=TOWNHOUSE,CONDO_TOWNHOUSE&minBeds=3",
       },
     ],
+    marketingPortraitUrl: "/tenant-website/vanita-bassi/portrait.png",
+    marketingPortraitSlug: "vanita-bassi",
   },
 };
 
 export function prestigeWorkspaceContent(workspaceId: string): PrestigeWorkspaceContent | null {
   return BY_WORKSPACE_ID[workspaceId] ?? null;
+}
+
+/** Marketing portrait for one workspace. A profile photograph never fills this slot. */
+export function prestigeWebsitePortrait(workspaceId: string, workspaceSlug: string): string | null {
+  const content = BY_WORKSPACE_ID[workspaceId];
+  const url = content?.marketingPortraitUrl?.trim() || null;
+  if (!url || content?.marketingPortraitSlug !== workspaceSlug) return null;
+  return url;
 }

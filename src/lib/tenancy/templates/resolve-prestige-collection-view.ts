@@ -1,5 +1,6 @@
 import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
 import {
+  prestigeWebsitePortrait,
   prestigeWorkspaceContent,
   type PrestigeSuggestedSearch,
 } from "@/lib/tenancy/templates/prestige-workspace-content";
@@ -50,7 +51,7 @@ export function resolvePrestigeCollectionView(
     agentName: identity.agent.name?.trim() || agent?.name?.trim() || null,
     designation: identity.agent.designation?.trim() || agent?.title?.trim() || null,
     bio: agent?.bio?.trim() || roster?.aboutText?.trim() || null,
-    portraitUrl: identity.agent.photoUrl || agent?.photoUrl || null,
+    portraitUrl: prestigeWebsitePortrait(brand.workspaceId, brand.workspaceSlug),
     brokerageName:
       identity.brokerage.name?.trim() || agent?.brokerageName?.trim() || null,
     brokeragePhone:

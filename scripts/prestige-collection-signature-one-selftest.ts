@@ -3,7 +3,7 @@
  * Run: node --import tsx scripts/prestige-collection-signature-one-selftest.ts
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EMPTY_PUBLIC_PROFESSIONAL_IDENTITY } from "../src/lib/tenancy/professional-identity/types";
@@ -89,9 +89,26 @@ const second = resolvePrestigeCollectionView(brand("Second Team", "https://examp
 assert.equal(first.brandName, "Example Team");
 assert.equal(second.brandName, "Second Team");
 assert.equal(first.portraitUrl, null);
-assert.equal(second.portraitUrl, "https://example.test/portrait.jpg");
+assert.equal(second.portraitUrl, null);
 assert.deepEqual(first.serviceAreas, ["Harbourfront"]);
 assert.notEqual(first.brandName, second.brandName);
+
+const websitePortrait = "/tenant-website/vanita-bassi/portrait.png";
+const vanita = brand("Workspace", "https://example.test/profile-photo.jpg");
+vanita.workspaceId = "cmxdlx461000g08l2imwnqd8p";
+vanita.workspaceSlug = "vanita-bassi";
+const vanitaView = resolvePrestigeCollectionView(vanita);
+assert.equal(vanitaView.portraitUrl, websitePortrait);
+assert.notEqual(vanitaView.portraitUrl, "https://example.test/profile-photo.jpg");
+assert.equal(
+  resolvePrestigeCollectionView({ ...vanita, workspaceSlug: "another-team" }).portraitUrl,
+  null,
+);
+assert.equal(
+  resolvePrestigeCollectionView({ ...vanita, workspaceId: "ws_other" }).portraitUrl,
+  null,
+);
+assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/portrait.png")), true);
 
 const componentDir = join(root, "src/components/templates/prestige-collection");
 const source = readdirSync(componentDir)
@@ -111,6 +128,13 @@ for (const forbidden of [
 }
 assert.equal(source.includes("/api/listings/home-rails"), true);
 assert.equal(source.includes("vanita-bassi-portrait"), false);
+assert.equal(source.includes("tenant-website"), false);
+const resolverSource = readFileSync(
+  join(root, "src/lib/tenancy/templates/resolve-prestige-collection-view.ts"),
+  "utf8",
+);
+assert.equal(resolverSource.includes("identity.agent.photoUrl || agent?.photoUrl"), false);
+assert.equal(resolverSource.includes("prestigeWebsitePortrait"), true);
 assert.equal(source.includes("framer-motion"), true);
 assert.equal(source.includes("lenis"), true);
 assert.equal(source.includes("pc.intro.seen"), true);
