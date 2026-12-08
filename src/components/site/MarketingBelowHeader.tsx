@@ -53,12 +53,13 @@ export function MarketingBelowHeader({
   const listingSheet = params.get("sheet") === "1";
   const royalCollection = isRoyalCollectionOneTemplateId(chromeBrand.templateId);
   const prestigeCollection = isPrestigeCollectionOneTemplateId(chromeBrand.templateId);
-  // Search fills the screen. Prestige search stays full-viewport, so its
-  // footer is not rendered there. Royal still keeps its footer under search.
+  // Search fills the first screen. Collection footers still follow it
+  // so the page can scroll down to the brokerage footer.
   const showFooter =
     !listingSheet &&
     !framed &&
-    (royalCollection ? !isPro : !immersive);
+    (royalCollection || prestigeCollection ? !isPro : !immersive);
+  const prestigeSearchPage = prestigeCollection && immersive;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -79,11 +80,17 @@ export function MarketingBelowHeader({
 
   return (
     <SeoLocationProvider>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        className={
+          prestigeSearchPage
+            ? "flex flex-none flex-col"
+            : "flex min-h-0 flex-1 flex-col"
+        }
+      >
         {!hideChrome && !(prestigeCollection && pathname === "/") ? <HomepagePersonalizationBanner cities={cities} /> : null}
         {!hideChrome && !(prestigeCollection && pathname === "/") ? <SavedSearchChipBar cities={cities} /> : null}
         <main
-          className="min-h-0 flex-1"
+          className={prestigeSearchPage ? "flex-none" : "min-h-0 flex-1"}
           style={
             prestigeCollection && pathname !== "/" && !immersive
               ? { paddingTop: "var(--pc-fixed-header, 103px)" }

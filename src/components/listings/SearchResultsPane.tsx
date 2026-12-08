@@ -75,7 +75,7 @@ export function SearchResultsPane({
   const prestigeEmpty = emptyPresentation === "prestige";
   return (
     <div
-      className="h-full overflow-y-auto overscroll-contain bg-mist/50"
+      className="search-results-pane h-full overflow-y-auto overscroll-contain bg-mist/50"
       style={{ containerType: "inline-size" }}
     >
       <style>{`
