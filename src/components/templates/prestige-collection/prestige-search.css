@@ -271,6 +271,7 @@
 
 [data-prestige-search][role="listbox"] {
   height: auto;
+  overflow: auto;
   background-color: #111114;
   background-image: none;
   opacity: 1;
@@ -282,9 +283,13 @@
 }
 
 [data-prestige-search][role="listbox"] button {
-  background-color: transparent;
+  background-color: #111114;
   color: #f2eee6;
   font-size: 15px;
+}
+
+[data-prestige-search][role="listbox"] .divide-y > * + * {
+  border-color: rgba(242, 238, 230, 0.12);
 }
 
 [data-prestige-search][role="listbox"] button:hover,
