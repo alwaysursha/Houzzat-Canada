@@ -968,6 +968,7 @@ export function SearchExperience() {
                   : undefined
               }
               menuTone={prestigeSearch ? "prestige" : undefined}
+              matchShellWidth={prestigeSearch}
               placeholder="City, neighbourhood, address…"
               inputClassName="h-11 border-0 bg-transparent shadow-none focus-visible:ring-0"
               onPlaceSelect={onPlaceSelect}
@@ -1083,6 +1084,7 @@ export function SearchExperience() {
                     : undefined
                 }
                 menuTone={prestigeSearch ? "prestige" : undefined}
+                matchShellWidth={prestigeSearch}
                 placeholder="City, neighbourhood, address, or MLS® #"
                 inputClassName="h-10 border-0 bg-transparent shadow-none focus-visible:ring-0"
                 onPlaceSelect={onPlaceSelect}
