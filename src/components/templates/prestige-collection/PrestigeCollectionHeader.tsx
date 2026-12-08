@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
@@ -47,7 +47,9 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
   const pathname = usePathname() ?? "/";
   const search = useSearchParams().toString();
   const { status } = useSession();
+  const headerRef = useRef<HTMLElement>(null);
   const [solid, setSolid] = useState(false);
+  const interior = pathname !== "/";
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [menuPath, setMenuPath] = useState(`${pathname}?${search}`);
@@ -58,6 +60,22 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
     setOpen(false);
     setMenu(null);
   }
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return undefined;
+    const apply = () => {
+      const height = Math.ceil(header.getBoundingClientRect().height);
+      document.documentElement.style.setProperty("--pc-fixed-header", `${height}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--pc-fixed-header");
+    };
+  }, []);
 
   useEffect(() => {
     let frame = 0;
@@ -86,10 +104,11 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
   return (
     <>
     <motion.header
+      ref={headerRef}
       initial={{ y: -70, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.9, delay: 0.15, ease: PRESTIGE_EASE_OUT }}
-      className={solid || open ? `${styles.header} ${styles.headerSolid}` : styles.header}
+      className={solid || open || interior ? `${styles.header} ${styles.headerSolid}` : styles.header}
     >
       <div className={`${styles.wrap} ${styles.bar}`}>
         <Link

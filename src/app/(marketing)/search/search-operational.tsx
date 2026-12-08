@@ -3,14 +3,18 @@ import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { SearchExperience } from "@/components/listings/SearchExperience";
 
 /** Live property search. Not imported by the HIGH OCTANE design preview. */
-export function OperationalPropertySearch() {
+export function OperationalPropertySearch({ prestige = false }: { prestige?: boolean }) {
   return (
     <div
       className="flex flex-col overflow-hidden bg-mist"
+      data-prestige-search={prestige ? "" : undefined}
       style={{
-        marginTop: "var(--rc-fixed-header, 0px)",
-        height:
-          "calc(100dvh - var(--rc-fixed-header, var(--site-header-stack, 4rem)) - var(--mobile-bottom-nav, 0px))",
+        marginTop: prestige
+          ? "var(--pc-fixed-header, 103px)"
+          : "var(--rc-fixed-header, 0px)",
+        height: prestige
+          ? "calc(100dvh - var(--pc-fixed-header, 103px) - var(--mobile-bottom-nav, 0px))"
+          : "calc(100dvh - var(--rc-fixed-header, var(--site-header-stack, 4rem)) - var(--mobile-bottom-nav, 0px))",
       }}
     >
       <Suspense

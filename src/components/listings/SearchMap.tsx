@@ -56,11 +56,44 @@ function pillToneFromListingStatus(
   return "canopy";
 }
 
+function prestigePricePillClass(
+  active: boolean,
+  tone: "canopy" | "amber" | "danger" | "muted",
+) {
+  const base =
+    "rounded-none border-2 border-[#C9A86A] bg-[#060607] px-2.5 py-1 text-[13px] font-medium text-[#F2EEE6] shadow-none transition-colors ";
+  switch (tone) {
+    case "danger":
+      return (
+        base +
+        (active
+          ? "bg-danger text-white ring-2 ring-[#C9A86A]"
+          : "bg-danger/90 text-white")
+      );
+    case "amber":
+      return (
+        base +
+        (active
+          ? "bg-amber text-[#060607] ring-2 ring-[#C9A86A]"
+          : "bg-amber/90 text-[#060607]")
+      );
+    case "muted":
+      return base + (active ? "bg-[#C9A86A] text-[#060607]" : "bg-[#111114] text-[#D9D3C7]");
+    case "canopy":
+      return base + (active ? "bg-[#C9A86A] text-[#060607]" : "hover:bg-[#111114]");
+    default: {
+      const unreachable: never = tone;
+      return unreachable;
+    }
+  }
+}
+
 function pricePillClass(
   active: boolean,
   tone: "canopy" | "amber" | "danger" | "muted",
-  appearance: "default" | "royal" = "default",
+  appearance: "default" | "royal" | "prestige" = "default",
 ) {
+  if (appearance === "prestige") return prestigePricePillClass(active, tone);
   const base =
     appearance === "royal"
       ? "rounded-full border-2 border-[#C8A66A] bg-[#0B1F3A] px-2.5 py-1 text-xs font-semibold text-[#F7F4EE] shadow-md transition-colors "
@@ -112,13 +145,21 @@ function geoJsonSource(
   return source as maplibregl.GeoJSONSource;
 }
 
-function clusterPillClass(appearance: "default" | "royal"): string {
+function clusterPillClass(appearance: "default" | "royal" | "prestige"): string {
   const base =
     "cursor-pointer rounded-full border-2 px-2.5 py-1.5 text-xs font-semibold shadow-md ";
-  if (appearance === "royal") {
-    return base + "border-[#C8A66A] bg-[#0B1F3A] text-[#F7F4EE]";
+  switch (appearance) {
+    case "royal":
+      return base + "border-[#C8A66A] bg-[#0B1F3A] text-[#F7F4EE]";
+    case "prestige":
+      return "cursor-pointer rounded-none border-2 border-[#C9A86A] bg-[#060607] px-2.5 py-1.5 text-[13px] font-medium text-[#F2EEE6] shadow-none";
+    case "default":
+      return base + "border-white bg-canopy text-white";
+    default: {
+      const unreachable: never = appearance;
+      return unreachable;
+    }
   }
-  return base + "border-white bg-canopy text-white";
 }
 
 type DrawFeature = {
@@ -200,8 +241,8 @@ export function SearchMap({
    * Omit it to keep the GTA opening frame.
    */
   openingCamera?: { lat: number; lng: number; zoom: number };
-  /** Royal Collection price pills. Other tenants keep the default pills. */
-  markerAppearance?: "default" | "royal";
+  /** Collection price pills. Other tenants keep the default pills. */
+  markerAppearance?: "default" | "royal" | "prestige";
   /** Last camera, used when the map is created again after Cards mode. */
   initialCameraRef?: MutableRefObject<{
     lat: number;
@@ -479,7 +520,7 @@ export function SearchMap({
   function addPriceMarker(
     map: maplibregl.Map,
     listing: ListingCard,
-    appearance: "default" | "royal",
+    appearance: "default" | "royal" | "prestige",
   ) {
     // Outer node is owned by MapLibre. Never replace its className.
     const root = document.createElement("div");
@@ -685,7 +726,7 @@ export function SearchMap({
       return;
     }
     const maxZoom = Math.min(mapFrame.maxZoom, MAP_MAX_ZOOM);
-    const fitPadding = markerAppearance === "royal" ? 72 : 56;
+    const fitPadding = markerAppearance === "default" ? 56 : 72;
     const camera = map.cameraForBounds(
       [
         [mapFrame.west, mapFrame.south],

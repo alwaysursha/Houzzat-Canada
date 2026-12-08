@@ -49,6 +49,7 @@ import { SearchDesktopFilterPanel } from "@/components/listings/SearchDesktopFil
 import { SearchFiltersMenu } from "@/components/listings/SearchFiltersMenu";
 import { SearchFiltersSheet } from "@/components/listings/SearchFiltersSheet";
 import { SearchResultsPane } from "@/components/listings/SearchResultsPane";
+import { usePrestigeCollectionSearchSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { useRoyalCollectionSearchSkin } from "@/components/templates/royal-collection-one/use-royal-search-skin";
 import royalSearchStyles from "@/components/templates/royal-collection-one/royal-search.module.css";
 import { SearchesDropdown } from "@/components/listings/SearchesDropdown";
@@ -205,6 +206,7 @@ export function SearchExperience() {
   const communitiesParam = committed.communities.join("|");
   const qParam = committed.q;
   const royalSearch = useRoyalCollectionSearchSkin();
+  const prestigeSearch = usePrestigeCollectionSearchSkin();
   const access = useClientAccess();
   /** Session present — for save/watch CTAs. */
   const signedIn = access.isSignedIn;
@@ -892,6 +894,7 @@ export function SearchExperience() {
       )}
     >
       <div
+        data-search-toolbar=""
         className={cn(
           "relative shrink-0 border-b border-line/70 bg-surface px-3 py-2 sm:px-4 sm:py-2.5",
           royalSearch ? "z-30" : "z-40",
@@ -916,6 +919,7 @@ export function SearchExperience() {
                   ? filters.transactionType
                   : undefined
               }
+              menuTone={prestigeSearch ? "prestige" : undefined}
               placeholder="City, neighbourhood, address…"
               inputClassName="h-11 border-0 bg-transparent shadow-none focus-visible:ring-0"
               onPlaceSelect={onPlaceSelect}
@@ -1030,6 +1034,7 @@ export function SearchExperience() {
                     ? filters.transactionType
                     : undefined
                 }
+                menuTone={prestigeSearch ? "prestige" : undefined}
                 placeholder="City, neighbourhood, address, or MLS® #"
                 inputClassName="h-10 border-0 bg-transparent shadow-none focus-visible:ring-0"
                 onPlaceSelect={onPlaceSelect}
@@ -1225,7 +1230,7 @@ export function SearchExperience() {
               openingCamera={
                 royalSearch ? NIAGARA_SEARCH_MAP_CAMERA : undefined
               }
-              markerAppearance={royalSearch ? "royal" : "default"}
+              markerAppearance={royalSearch ? "royal" : prestigeSearch ? "prestige" : "default"}
               initialCameraRef={resumeCameraRef}
               framedTokenRef={framedTokenRef}
               onCamera={(camera) => {
@@ -1345,7 +1350,7 @@ export function SearchExperience() {
                   </select>
                 </label>
               }
-              emptyPresentation={royalSearch ? "royal" : "default"}
+              emptyPresentation={royalSearch ? "royal" : prestigeSearch ? "prestige" : "default"}
               emptyHint={
                 polygon
                   ? "Clear the draw or expand it."

@@ -1,0 +1,333 @@
+/* Prestige Collection search chrome. Selectors require [data-prestige-search]. */
+
+@media (max-width: 767px) {
+  [data-prestige-search] .search-result-photo > button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+[data-prestige-search] {
+  background: #060607;
+  color: #f2eee6;
+  font-family: "Prestige Archivo", "Archivo", sans-serif;
+}
+
+[data-prestige-search].bg-mist {
+  background-color: #060607;
+}
+
+[data-prestige-search] .bg-surface,
+[data-prestige-search] .bg-surface\/95,
+[data-prestige-search] .bg-mist,
+[data-prestige-search] .bg-mist\/90,
+[data-prestige-search] .bg-mist\/95,
+[data-prestige-search].bg-surface {
+  background-color: #111114;
+}
+
+[data-prestige-search] .bg-mist\/50 {
+  background-color: #060607;
+}
+
+[data-prestige-search] .text-ink,
+[data-prestige-search] .text-ink\/80,
+[data-prestige-search] .text-ink\/75,
+[data-prestige-search] .text-ink\/70 {
+  color: #f2eee6;
+}
+
+[data-prestige-search] .text-ink\/60,
+[data-prestige-search] .text-ink\/55,
+[data-prestige-search] .text-ink\/50,
+[data-prestige-search] .text-ink\/45,
+[data-prestige-search] .text-ink\/40,
+[data-prestige-search] .text-ink\/35 {
+  color: #d4cec3;
+}
+
+[data-prestige-search] .text-canopy,
+[data-prestige-search] .fill-canopy {
+  color: #c9a86a;
+  fill: #c9a86a;
+}
+
+[data-prestige-search] .bg-canopy,
+[data-prestige-search] .bg-canopy-deep,
+[data-prestige-search] .hover\:bg-canopy:hover,
+[data-prestige-search] .hover\:bg-canopy\/90:hover,
+[data-prestige-search] .hover\:bg-canopy-deep:hover {
+  background-color: #c9a86a;
+  color: #060607;
+}
+
+[data-prestige-search] .border-line,
+[data-prestige-search] .border-line\/90,
+[data-prestige-search] .border-line\/80,
+[data-prestige-search] .border-line\/70,
+[data-prestige-search] .border-line\/50,
+[data-prestige-search] .border-line\/40,
+[data-prestige-search] .border-line\/35,
+[data-prestige-search] .border-canopy\/45,
+[data-prestige-search] .border-canopy\/40,
+[data-prestige-search] .border-canopy\/35 {
+  border-color: rgba(242, 238, 230, 0.18);
+}
+
+[data-prestige-search] .rounded-full,
+[data-prestige-search] .rounded-2xl,
+[data-prestige-search] .rounded-xl,
+[data-prestige-search] .rounded-lg,
+[data-prestige-search] .rounded-md {
+  border-radius: 0;
+}
+
+[data-prestige-search] .shadow-sm,
+[data-prestige-search] .shadow-md,
+[data-prestige-search] .shadow-lg,
+[data-prestige-search] .shadow-2xl {
+  box-shadow: none;
+}
+
+[data-prestige-search] [data-search-toolbar] {
+  background: #0c0c0e;
+  border-color: rgba(242, 238, 230, 0.12);
+}
+
+[data-prestige-search] [data-search-bar] {
+  min-height: 46px;
+  border-radius: 0;
+  border-color: rgba(242, 238, 230, 0.22);
+  background: #111114;
+  box-shadow: none;
+}
+
+[data-prestige-search] [data-search-bar]:focus-within {
+  border-color: #c9a86a;
+}
+
+[data-prestige-search] input,
+[data-prestige-search] select,
+[data-prestige-search] textarea {
+  color: #f2eee6;
+  background-color: #111114;
+  font-size: 16px;
+}
+
+[data-prestige-search] input::placeholder {
+  color: #c8c2b6;
+}
+
+[data-prestige-search] input[type="checkbox"],
+[data-prestige-search] input[type="radio"] {
+  accent-color: #c9a86a;
+  background-color: transparent;
+}
+
+[data-prestige-search] label,
+[data-prestige-search] .text-xs,
+[data-prestige-search] .text-\[11px\],
+[data-prestige-search] .text-\[10px\] {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+[data-prestige-search] [data-search-toolbar] button,
+[data-prestige-search] [data-search-filters-sheet] button,
+[data-prestige-search] [data-search-filters-flyout] button {
+  font-size: 14px;
+}
+
+@media (max-width: 767px) {
+  [data-prestige-search] [data-search-toolbar] button,
+  [data-prestige-search] [data-search-filters-sheet] button {
+    min-height: 44px;
+  }
+}
+
+[data-prestige-search] .search-results-heading {
+  background: #0c0c0e;
+  border-color: rgba(242, 238, 230, 0.12);
+}
+
+[data-prestige-search] .search-results-heading h1 {
+  font-family: "Prestige Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(2rem, 2.6vw, 2.75rem);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: #f2eee6;
+}
+
+[data-prestige-search] .search-results-heading p {
+  margin-top: 0.35rem;
+  font-size: 14px;
+  color: #d9d3c7;
+}
+
+[data-prestige-search] article {
+  border-color: rgba(242, 238, 230, 0.14);
+  background: #111114;
+  color: #f2eee6;
+}
+
+[data-prestige-search] article.border-canopy {
+  border-color: #c9a86a;
+}
+
+[data-prestige-search] .search-result-photo {
+  background: #1a1a1e;
+}
+
+[data-prestige-search] .search-result-photo img {
+  transition: transform 0.6s ease;
+}
+
+[data-prestige-search] article:hover .search-result-photo img {
+  transform: scale(1.045);
+}
+
+[data-prestige-search] article a > p:first-of-type {
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #f2eee6;
+}
+
+@media (min-width: 768px) {
+  [data-prestige-search] article a > p:first-of-type {
+    font-size: 1.625rem;
+  }
+}
+
+[data-prestige-search] article a > p:nth-of-type(2) {
+  font-size: 16px;
+  color: #f2eee6;
+}
+
+[data-prestige-search] article a > p:nth-of-type(3) {
+  font-size: 13px;
+  color: #d9d3c7;
+}
+
+[data-prestige-search] article a > p:nth-of-type(4),
+[data-prestige-search] article a > p:nth-of-type(5) {
+  font-size: 14px;
+  color: #e4dfd6;
+}
+
+[data-prestige-search] article a > p.text-\[10px\] {
+  font-size: 12px;
+  color: #cfc8bb;
+}
+
+[data-prestige-search] .search-result-photo > button {
+  border-color: rgba(242, 238, 230, 0.28);
+  background: rgba(6, 6, 7, 0.82);
+  color: #f2eee6;
+}
+
+[data-prestige-search] .search-results-sheet {
+  background: #060607;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-prestige-search] [data-search-filters-sheet] {
+  background: #060607;
+  color: #f2eee6;
+}
+
+[data-prestige-search] [data-search-filters-flyout] {
+  background: #111114;
+  color: #f2eee6;
+  border-color: rgba(242, 238, 230, 0.16);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-prestige-search] [role="listbox"] {
+  background: #111114;
+  color: #f2eee6;
+  border-color: rgba(242, 238, 230, 0.16);
+  border-radius: 0;
+}
+
+[data-prestige-search] [role="listbox"] button {
+  color: #f2eee6;
+  font-size: 15px;
+}
+
+[data-prestige-search] [role="listbox"] button:hover,
+[data-prestige-search] [role="listbox"] button[aria-selected="true"] {
+  background: #1c1c21;
+}
+
+[data-prestige-search] .bg-canopy\/35,
+[data-prestige-search] .bg-amber\/35,
+[data-prestige-search] .bg-danger\/35,
+[data-prestige-search] .bg-ink\/30 {
+  background-color: rgba(6, 6, 7, 0.88);
+  color: #f2eee6;
+  border: 1px solid rgba(242, 238, 230, 0.28);
+}
+
+[data-prestige-search] button.uppercase {
+  letter-spacing: 0.04em;
+}
+
+[data-prestige-search] .maplibregl-ctrl-group {
+  background: #111114;
+  border: 1px solid rgba(242, 238, 230, 0.16);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-prestige-search] .maplibregl-ctrl-group button + button {
+  border-top-color: rgba(242, 238, 230, 0.16);
+}
+
+[data-prestige-search] .maplibregl-ctrl button .maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+[data-prestige-search] .maplibregl-popup-content {
+  background: #111114;
+  color: #f2eee6;
+  border: 1px solid rgba(201, 168, 106, 0.55);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-prestige-search] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: #111114;
+}
+
+[data-prestige-search] .maplibregl-popup-content .text-base {
+  font-size: 24px;
+  color: #f2eee6;
+}
+
+[data-prestige-search] [data-rc-search-disclaimer] {
+  background: #060607;
+  border-color: rgba(242, 238, 230, 0.12);
+  color: #d9d3c7;
+}
+
+[data-prestige-search] [data-rc-search-disclaimer] .text-\[10px\],
+[data-prestige-search] [data-rc-search-disclaimer] p,
+[data-prestige-search] [data-rc-search-disclaimer] button {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #d9d3c7;
+}
+
+[data-prestige-search] .prestige-search-skeleton {
+  border: 1px solid rgba(242, 238, 230, 0.12);
+  background: #111114;
+}
+
+[data-prestige-search] .prestige-search-skeleton-block {
+  background: #1a1a1e;
+}
