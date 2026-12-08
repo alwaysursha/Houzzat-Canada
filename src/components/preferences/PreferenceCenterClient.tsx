@@ -657,6 +657,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(circle_at_20%_0%,rgba(15,107,76,0.12),transparent_55%)]" />
       )}
       <div className="relative mx-auto w-full max-w-3xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12">
+        {prestige ? null : (
         <div className="mb-8 flex items-center justify-between gap-3">
           <Link
             href="/"
@@ -671,6 +672,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             Account
           </Link>
         </div>
+        )}
         {children}
       </div>
     </main>

@@ -404,7 +404,9 @@ export function CustomerChatScreen({
       className={cn(
         "flex min-h-0 flex-col overflow-hidden",
         chrome === "page" &&
-          "bg-surface -mx-4 -mt-10 -mb-[calc(2.5rem+var(--mobile-bottom-nav,0px))] h-[calc(100dvh-5.75rem-env(safe-area-inset-top,0px)-var(--mobile-bottom-nav,0px))] pb-[var(--customer-chat-keyboard,0px)] md:mx-auto md:mt-0 md:mb-0 md:h-[min(42rem,calc(100dvh-9rem))] md:max-w-2xl md:rounded-2xl md:border md:border-line md:pb-0",
+          (prestigeChat
+            ? "h-[min(40rem,calc(100dvh-18rem))] w-full max-w-none rounded-[1.25rem] border border-line bg-[#111114] pb-[var(--customer-chat-keyboard,0px)] md:pb-0"
+            : "bg-surface -mx-4 -mt-10 -mb-[calc(2.5rem+var(--mobile-bottom-nav,0px))] h-[calc(100dvh-5.75rem-env(safe-area-inset-top,0px)-var(--mobile-bottom-nav,0px))] pb-[var(--customer-chat-keyboard,0px)] md:mx-auto md:mt-0 md:mb-0 md:h-[min(42rem,calc(100dvh-9rem))] md:max-w-2xl md:rounded-2xl md:border md:border-line md:pb-0"),
         chrome === "floating" && "h-full bg-transparent",
         chrome === "mobile-sheet" &&
           "h-full bg-transparent pb-[calc(var(--customer-chat-keyboard,0px)+env(safe-area-inset-bottom,0px))]",

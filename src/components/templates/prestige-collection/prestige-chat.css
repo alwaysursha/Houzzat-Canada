@@ -77,6 +77,21 @@
   color: #9b978e;
 }
 
+[data-prestige-chat] .bg-\[\#0f6b4c\]\/10,
+[data-prestige-chat] .bg-\[\#0f6b4c\]\/12,
+[data-prestige-chat] [class~="bg-[#0f6b4c]/10"],
+[data-prestige-chat] [class~="bg-[#0f6b4c]/12"] {
+  background: rgba(201, 168, 106, 0.2);
+  color: #f2eee6;
+}
+
+[data-prestige-chat] .bg-\[\#0f6b4c\]\/20,
+[data-prestige-chat] .bg-\[\#d7e8df\],
+[data-prestige-chat] [class~="bg-[#0f6b4c]/20"],
+[data-prestige-chat] [class~="bg-[#d7e8df]"] {
+  background: rgba(242, 238, 230, 0.22);
+}
+
 [data-prestige-chat] .bg-\[\#0f6b4c\] {
   background: #c9a86a;
   color: #060607;
@@ -86,8 +101,27 @@
   background: #e4d2ae;
 }
 
+[data-prestige-chat] .text-\[\#1a2e24\]\/75,
+[data-prestige-chat] .text-\[\#0f6b4c\],
+[data-prestige-chat] .text-\[\#0f172a\],
+[data-prestige-chat] .text-\[\#334155\],
+[data-prestige-chat] [class~="text-[#1a2e24]/75"],
+[data-prestige-chat] [class~="text-[#0f6b4c]"],
+[data-prestige-chat] [class~="text-[#0f172a]"],
+[data-prestige-chat] [class~="text-[#334155]"],
+[data-prestige-chat] .tabular-nums {
+  color: #f2eee6;
+}
+
+[data-prestige-chat] .ring-\[\#0f6b4c\]\/20,
+[data-prestige-chat] .ring-\[\#0f6b4c\]\/25 {
+  --tw-ring-color: rgba(201, 168, 106, 0.45);
+}
+
 [data-prestige-chat][data-chat-chrome="page"] {
+  width: 100%;
+  max-width: none;
   margin-top: 0;
   margin-bottom: 0;
-  border-radius: 0;
+  border-radius: 1.25rem;
 }
