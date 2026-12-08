@@ -20,13 +20,13 @@ const PAGES = [
   { test: (path: string) => path.startsWith("/account"), eyebrow: "Your account", title: "Saved", accent: "and private.", image: "living-09.jpg" },
 ] as const;
 
-export function PrestigePageBanner() {
+export function PrestigePageBanner({ framed = false }: { framed?: boolean }) {
   const pathname = usePathname() ?? "/";
   if (pathname === "/") return null;
   const page = PAGES.find((entry) => entry.test(pathname));
   if (!page) return null;
   return (
-    <header className={styles.banner}>
+    <header className={framed ? `${styles.banner} ${styles.bannerCard}` : styles.banner}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`${ASSET}/${page.image}`} alt="" />
       <div className={styles.wrap}>

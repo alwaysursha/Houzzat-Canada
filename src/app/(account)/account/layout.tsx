@@ -1,10 +1,9 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { AccountDashboardHeader } from "@/components/account/AccountDashboardHeader";
 import { AccountVerifiedSuccessSlot } from "@/components/account/AccountVerifiedSuccessSlot";
 import { CustomerChatFab } from "@/components/customer-chat/CustomerChatFab";
-import { SignOutButton } from "@/components/auth/SignOutButton";
 import { MobileBottomNav } from "@/components/site/MobileBottomNav";
 import { ListingSheetHostLazy } from "@/components/mobile/ListingSheetHostLazy";
 import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
@@ -29,7 +28,6 @@ import { auth } from "@/lib/auth";
 import { isDatabaseUnavailableError } from "@/lib/errors";
 import { getRequestAppShell } from "@/lib/mobile/app-shell-server";
 import { shouldRedirectStaffAccountToCrm } from "@/lib/mobile/app-shell";
-import { tenantAccountLabel } from "@/lib/tenancy/marketing-presentation-brand";
 import { resolveCanonicalPublicOrigin } from "@/lib/tenancy/canonical-public-origin";
 import {
   resolveMarketingPresentationBrand,
@@ -118,25 +116,6 @@ export default async function AccountLayout({
 
   const chromeBrand = await resolveMarketingPresentationBrand();
 
-  const nav = [
-    {
-      href: "/account",
-      label: chromeBrand ? tenantAccountLabel(chromeBrand) : "Your account",
-    },
-    { href: "/account/chat", label: "Chat" },
-    { href: "/preferences/email", label: "Preferences" },
-    { href: "/account/notifications", label: "Notifications" },
-    { href: "/route-planner", label: "Route Planner" },
-    { href: "/account/saved", label: "Saved" },
-    { href: "/account/notes", label: "Notes" },
-    { href: "/account/searches", label: "Searches" },
-    { href: "/account/watchlist", label: "Watchlist" },
-    { href: "/account/activity", label: "Activity" },
-    { href: "/search", label: "Search" },
-    { href: "/", label: "Home" },
-  ];
-
-  const displayName = chromeBrand?.displayName ?? "Account";
   const prestigeAccount = Boolean(
     chromeBrand && isPrestigeCollectionOneTemplateId(chromeBrand.templateId),
   );
@@ -154,60 +133,9 @@ export default async function AccountLayout({
           <PrestigeExperience view={resolvePrestigeCollectionView(chromeBrand)} />
         </>
       ) : null}
-      <header className="sticky top-0 z-40">
-        {/* Light safe-area fill so system status-bar icons stay readable (dark-on-light). */}
-        <div
-          aria-hidden
-          className={`${prestigeAccount ? "bg-[#060607]" : "bg-[#F4FAF7]"} [height:env(safe-area-inset-top,0px)]`}
-        />
-        <div
-          className={
-            prestigeAccount
-              ? prestigeCollectionStyles.accountBar
-              : "border-b border-line/80 bg-mist/85 backdrop-blur-md"
-          }
-        >
-          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
-            <div>
-              <Link
-                href="/"
-                className={
-                  prestigeAccount
-                    ? prestigeCollectionStyles.accountName
-                    : "font-display text-2xl text-ink"
-                }
-              >
-                {displayName}
-              </Link>
-              <p
-                className={
-                  prestigeAccount
-                    ? `mt-1 text-xs uppercase ${prestigeCollectionStyles.accountKicker}`
-                    : "text-xs uppercase tracking-[0.14em] text-ink/45"
-                }
-              >
-                {chromeBrand
-                  ? tenantAccountLabel(chromeBrand)
-                  : "Your account"}
-              </p>
-            </div>
-            <nav className="hidden flex-wrap items-center gap-3 text-sm font-medium md:flex">
-              {nav.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="text-ink/70 transition hover:text-canopy"
-                >
-                  {item.label}
-                </Link>
-              ))}
-              <SignOutButton className="ml-1 border-l border-line pl-3" />
-            </nav>
-          </div>
-        </div>
-      </header>
+      <AccountDashboardHeader brand={chromeBrand} />
       <main className="mx-auto max-w-6xl px-4 py-10 pb-[calc(2.5rem+var(--mobile-bottom-nav,0px))] sm:px-6 md:pb-10">
-        {prestigeAccount ? <PrestigePageBanner /> : null}
+        {prestigeAccount ? <PrestigePageBanner framed /> : null}
         <AccountVerifiedSuccessSlot />
         {children}
       </main>

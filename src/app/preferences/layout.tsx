@@ -1,3 +1,4 @@
+import { AccountDashboardHeader } from "@/components/account/AccountDashboardHeader";
 import { TenantBrandProvider } from "@/components/tenancy/TenantBrandProvider";
 import { TenantThemeStyle } from "@/components/tenancy/TenantThemeStyle";
 import { prestigeCollectionFonts } from "@/components/templates/prestige-collection/prestige-collection-fonts";
@@ -24,6 +25,7 @@ export default async function PreferencesLayout({
       />
       {prestige ? (
         <div className={`${prestigeCollectionFonts} ${prestigeCollectionStyles.shell}`}>
+          <AccountDashboardHeader brand={brand} />
           {children}
         </div>
       ) : (

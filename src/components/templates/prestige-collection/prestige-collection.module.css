@@ -1148,6 +1148,12 @@
   position: relative;
 }
 
+.bannerCard {
+  margin-bottom: 2.75rem;
+  border-radius: 1.25rem;
+  border: 1px solid var(--pc-line);
+}
+
 .shell :global(main) {
   background: var(--pc-ink);
   color: var(--pc-bone);
