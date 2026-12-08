@@ -1855,7 +1855,7 @@
     border: 1px solid rgba(242, 238, 230, 0.16);
     background: transparent;
     color: #f2eee6;
-    padding: 0 0.75rem;
+    padding: 0 4.25rem 0 0.75rem;
     font-family: var(--font-pc-sans), sans-serif;
     font-size: 13px;
     letter-spacing: 0.04em;
@@ -1877,8 +1877,10 @@
   }
 
   .hero .suggestRow {
+    flex-wrap: nowrap;
     gap: 0.4rem;
-    padding: 0.65rem;
+    overflow-x: auto;
+    padding: 0.65rem 4.25rem 0.65rem 0.65rem;
   }
 
   .hero .suggestRow > span:first-child {
@@ -1887,8 +1889,10 @@
   }
 
   .hero .suggestRow button {
-    min-height: 36px;
+    flex: none;
+    min-height: 44px;
     font-size: 13px;
+    white-space: nowrap;
   }
 
   .hero .caption {
