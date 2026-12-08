@@ -260,21 +260,45 @@
   box-shadow: none;
 }
 
-[data-prestige-search] [role="listbox"] {
-  background: #111114;
-  color: #f2eee6;
-  border-color: rgba(242, 238, 230, 0.16);
-  border-radius: 0;
+/* The menu is portaled to the body with this attribute on itself, so the
+   page frame's offset and the descendant selectors never reached it. */
+[data-prestige-search][role="listbox"],
+[data-prestige-search][role="dialog"],
+[data-prestige-search][data-search-filters-overlay] {
+  margin-top: 0;
+  min-height: 0;
 }
 
-[data-prestige-search] [role="listbox"] button {
+[data-prestige-search][role="listbox"] {
+  height: auto;
+  background: #111114;
+  color: #f2eee6;
+  border-color: rgba(201, 168, 106, 0.35);
+  border-radius: 0;
+  box-shadow: 0 22px 48px -28px rgba(0, 0, 0, 0.9);
+}
+
+[data-prestige-search][role="listbox"] button {
   color: #f2eee6;
   font-size: 15px;
 }
 
-[data-prestige-search] [role="listbox"] button:hover,
-[data-prestige-search] [role="listbox"] button[aria-selected="true"] {
-  background: #1c1c21;
+[data-prestige-search][role="listbox"] button:hover,
+[data-prestige-search][role="listbox"] button[aria-selected="true"],
+[data-prestige-search][role="listbox"] button.hover\:bg-mist\/80:hover,
+[data-prestige-search][role="listbox"] button.bg-mist\/80 {
+  background: rgba(201, 168, 106, 0.16);
+  color: #f2eee6;
+  box-shadow: inset 2px 0 0 #c9a86a;
+}
+
+[data-prestige-search][role="listbox"] button:hover .text-ink,
+[data-prestige-search][role="listbox"] button[aria-selected="true"] .text-ink,
+[data-prestige-search][role="listbox"] button:hover .text-ink\/55,
+[data-prestige-search][role="listbox"] button[aria-selected="true"] .text-ink\/55,
+[data-prestige-search][role="listbox"] button:hover .text-ink\/40,
+[data-prestige-search][role="listbox"] button[aria-selected="true"] .text-ink\/40 {
+  color: #f2eee6;
 }
 
 [data-prestige-search] .bg-canopy\/35,
