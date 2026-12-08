@@ -1697,7 +1697,7 @@
   .heroFrame {
     justify-content: flex-start;
     min-height: 100svh;
-    padding-top: calc(var(--pc-fixed-header, 76px) + 1.15rem);
+    padding-top: calc(var(--pc-fixed-header, 76px) + 0.7rem);
     padding-bottom: 1.75rem;
   }
 
@@ -1733,13 +1733,13 @@
   }
 
   .hero .heroCopy { grid-row: 1; }
-  .hero .heroLede { grid-row: 2; margin-top: 0.85rem; }
-  .hero .searchBlock { grid-row: 3; margin-top: 1.15rem; }
+  .hero .heroLede { grid-row: 2; margin-top: 0.55rem; }
+  .hero .searchBlock { grid-row: 3; margin-top: 0.65rem; }
   .hero .portrait {
     grid-row: 4;
     justify-self: start;
     width: min(100%, 15.5rem);
-    margin-top: 6.25rem;
+    margin-top: 7.25rem;
   }
 
   .hero .heroTitle {
@@ -1750,7 +1750,7 @@
   }
 
   .hero .eyebrow {
-    margin-bottom: 0.8rem;
+    margin-bottom: 0.55rem;
     font-size: 12px;
     letter-spacing: 0.08em;
   }
@@ -1774,8 +1774,8 @@
   .hero .actions {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.65rem;
-    margin-top: 1rem;
+    gap: 0.55rem;
+    margin-top: 0.7rem;
   }
 
   .hero .actions .button,

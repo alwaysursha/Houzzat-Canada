@@ -373,10 +373,14 @@ function PrestigeMobileFabClearance() {
         root.removeAttribute("data-prestige-fab-clear");
         return;
       }
+      const fab = document.querySelector("[data-prestige-fab]:not([data-listing-fab])");
+      if (!fab) {
+        root.removeAttribute("data-prestige-fab-clear");
+        return;
+      }
       const rect = search.getBoundingClientRect();
-      const nav = Number.parseFloat(getComputedStyle(root).getPropertyValue("--mobile-bottom-nav")) || 0;
-      const fabTop = window.innerHeight - nav - 58;
-      const overlaps = rect.bottom > fabTop && rect.top < window.innerHeight - nav;
+      const fabRect = fab.getBoundingClientRect();
+      const overlaps = rect.bottom > fabRect.top && rect.top < fabRect.bottom && rect.right > fabRect.left && rect.left < fabRect.right;
       if (overlaps) root.setAttribute("data-prestige-fab-clear", "");
       else root.removeAttribute("data-prestige-fab-clear");
     };
