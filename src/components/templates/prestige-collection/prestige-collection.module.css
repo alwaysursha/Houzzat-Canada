@@ -1285,6 +1285,31 @@
   .brandText { display: none; }
 }
 
+.brand img.brandWordmark {
+  width: auto;
+  height: 58px;
+  max-width: min(168px, 46vw);
+}
+
+.bar:has(img.brandWordmark),
+.headerSolid .bar:has(img.brandWordmark) {
+  align-items: center;
+  min-height: 0;
+  padding-block: 0.85rem;
+}
+
+@media (min-width: 768px) {
+  .brand img.brandWordmark {
+    height: 70px;
+    max-width: 196px;
+  }
+
+  .bar:has(img.brandWordmark),
+  .headerSolid .bar:has(img.brandWordmark) {
+    padding-block: 1rem;
+  }
+}
+
 .introBoot {
   display: none;
 }

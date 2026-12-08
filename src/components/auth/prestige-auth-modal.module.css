@@ -1,0 +1,206 @@
+.backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(6, 6, 7, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.dialog {
+  border: 1px solid rgba(228, 210, 174, 0.32);
+  background: #0c0c0e;
+  color: #f2eee6;
+  border-radius: 0;
+  box-shadow: 0 40px 90px -32px rgba(0, 0, 0, 0.88);
+  font-family: "Prestige Archivo", sans-serif;
+}
+
+.mast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.35rem 1.35rem 1.15rem;
+  border-bottom: 1px solid rgba(242, 238, 230, 0.1);
+}
+
+.wordmark {
+  display: block;
+  width: min(156px, 52vw);
+  height: auto;
+  margin: 0.35rem 0 0.15rem;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.headline {
+  margin: 0.85rem 0 0;
+  color: #f2eee6;
+  font-family: "Prestige Instrument Serif", serif;
+  font-size: 1.85rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.subhead {
+  margin: 0.55rem 0 0;
+  color: #d9d3c7;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.note {
+  margin: 0.4rem 0 0;
+  color: #c8c2b6;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+}
+
+.close {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(242, 238, 230, 0.22);
+  background: transparent;
+  color: #f2eee6;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.close:hover,
+.close:focus-visible {
+  border-color: #e4d2ae;
+  color: #e4d2ae;
+  outline: none;
+}
+
+.tabRow {
+  border-bottom: 1px solid rgba(242, 238, 230, 0.1);
+}
+
+.tabs {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 1fr 1fr;
+}
+
+.tab,
+.tabOn {
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  padding: 0.85rem 0.5rem;
+  color: #c8c2b6;
+  font-family: "Prestige Archivo", sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tabOn {
+  border-bottom-color: #c9a86a;
+  color: #f2eee6;
+}
+
+.tab:hover,
+.tab:focus-visible,
+.tabOn:focus-visible {
+  color: #f2eee6;
+  outline: none;
+}
+
+.body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.25rem 1.35rem 1.45rem;
+}
+
+.dialog :global(label) {
+  color: #d9d3c7;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dialog :global(input) {
+  height: 2.85rem;
+  border: 1px solid rgba(242, 238, 230, 0.2);
+  border-radius: 0;
+  background: rgba(6, 6, 7, 0.45);
+  color: #f2eee6;
+  font-family: "Prestige Archivo", sans-serif;
+  font-size: 15px;
+  box-shadow: none;
+}
+
+.dialog :global(input::placeholder) {
+  color: #9b978e;
+}
+
+.dialog :global(input:focus-visible) {
+  border-color: #c9a86a;
+  outline: none;
+  box-shadow: 0 0 0 1px #c9a86a;
+}
+
+.dialog :global(button[type="submit"]) {
+  height: 2.85rem;
+  border-radius: 0;
+  background: #c9a86a;
+  color: #060607;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dialog :global(button[type="submit"]:hover) {
+  background: #e4d2ae;
+}
+
+.dialog :global(.text-canopy) {
+  color: #e4d2ae;
+}
+
+.dialog :global(.text-canopy:hover) {
+  color: #f2eee6;
+}
+
+.dialog :global(.text-ink\/40),
+.dialog :global(.text-ink\/50),
+.dialog :global(.text-ink\/60),
+.dialog :global(.text-ink\/65),
+.dialog :global(.text-ink\/70),
+.dialog :global(.text-ink\/80) {
+  color: #d9d3c7;
+}
+
+.dialog :global(.text-\[10px\]),
+.dialog :global(.text-\[11px\]) {
+  color: #c8c2b6;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dialog :global(a) {
+  color: #e4d2ae;
+}
+
+.dialog :global(a:hover) {
+  color: #f2eee6;
+}
+
+.dialog :global(p:not(.text-danger)) {
+  color: #d9d3c7;
+}

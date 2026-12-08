@@ -80,3 +80,13 @@ export function prestigeWebsiteLogo(workspaceId: string, workspaceSlug: string):
 export function prestigeWebsiteMark(workspaceId: string, workspaceSlug: string): string | null {
   return prestigeDesign(workspaceId, workspaceSlug)?.marketingMarkUrl?.trim() || null;
 }
+
+/** True only for the workspace that owns the approved website wordmark. */
+export function prestigeHasWebsiteWordmark(workspaceSlug: string): boolean {
+  for (const content of Object.values(BY_WORKSPACE_ID)) {
+    if (content.marketingPortraitSlug === workspaceSlug && content.marketingLogoUrl?.trim()) {
+      return true;
+    }
+  }
+  return false;
+}
