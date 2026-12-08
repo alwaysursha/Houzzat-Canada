@@ -8,9 +8,17 @@
 }
 
 [data-prestige-search] {
+  margin-top: var(--pc-fixed-header, 103px);
+  height: calc(100dvh - var(--pc-fixed-header, 103px) - var(--mobile-bottom-nav, 0px));
   background: #060607;
   color: #f2eee6;
   font-family: "Prestige Archivo", "Archivo", sans-serif;
+}
+
+@media (min-width: 768px) {
+  [data-prestige-search] {
+    height: calc(100dvh - var(--pc-fixed-header, 103px));
+  }
 }
 
 [data-prestige-search].bg-mist {
