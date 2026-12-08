@@ -61,6 +61,18 @@
   color: #e4d2ae;
 }
 
+[data-prestige-chat] .text-\[\#3d6a57\]\/75,
+[data-prestige-chat] .text-\[\#5b7a6c\]\/80,
+[data-prestige-chat] [class~="text-[#3d6a57]/75"],
+[data-prestige-chat] [class~="text-[#5b7a6c]/80"] {
+  color: #f2eee6;
+}
+
+[data-prestige-chat] .text-\[\#2563eb\],
+[data-prestige-chat] [class~="text-[#2563eb]"] {
+  color: #2e90ff;
+}
+
 [data-prestige-chat] .bg-mist\/40,
 [data-prestige-chat] .bg-mist {
   background: #0c0c0e;
