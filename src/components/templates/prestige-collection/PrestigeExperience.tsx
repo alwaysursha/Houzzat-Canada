@@ -361,9 +361,44 @@ function PrestigeLoader({ view }: { view: PrestigeCollectionView }) {
   );
 }
 
+function PrestigeMobileFabClearance() {
+  const pathname = usePathname() ?? "/";
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => {
+      const search = pathname === "/" ? document.querySelector("main form[role='search']") : null;
+      if (!media.matches || !search) {
+        root.removeAttribute("data-prestige-fab-clear");
+        return;
+      }
+      const rect = search.getBoundingClientRect();
+      const nav = Number.parseFloat(getComputedStyle(root).getPropertyValue("--mobile-bottom-nav")) || 0;
+      const fabTop = window.innerHeight - nav - 58;
+      const overlaps = rect.bottom > fabTop && rect.top < window.innerHeight - nav;
+      if (overlaps) root.setAttribute("data-prestige-fab-clear", "");
+      else root.removeAttribute("data-prestige-fab-clear");
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    media.addEventListener("change", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      media.removeEventListener("change", update);
+      root.removeAttribute("data-prestige-fab-clear");
+    };
+  }, [pathname]);
+
+  return null;
+}
+
 export function PrestigeExperience({ view, children }: { view: PrestigeCollectionView; children?: ReactNode }) {
   return (
     <PrestigeSmoothScroll>
+      <PrestigeMobileFabClearance />
       <PrestigeScrollProgress />
       <PrestigeCursor />
       <PrestigeLoader view={view} />

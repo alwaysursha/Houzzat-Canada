@@ -54,4 +54,9 @@
     width: 20px;
     height: 20px;
   }
+
+  html[data-prestige-fab-clear] [data-prestige-fab]:not([data-listing-fab]) {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
