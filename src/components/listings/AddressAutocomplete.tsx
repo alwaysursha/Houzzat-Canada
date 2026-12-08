@@ -187,7 +187,7 @@ export function AddressAutocomplete({
   /** Extra listbox classes. Later utilities override the default panel chrome. */
   listboxClassName?: string;
   /** Royal Collection address menu. Search menus stay on the default tone. */
-  menuTone?: "royal";
+  menuTone?: "royal" | "prestige";
   /** Keep the desktop suggestion panel the same width as the search shell. */
   matchShellWidth?: boolean;
   placeholder?: string;
@@ -255,6 +255,7 @@ export function AddressAutocomplete({
   const sessionToken = useId().replace(/:/g, "");
   const listboxId = useId();
   const royalMenu = menuTone === "royal";
+  const prestigeMenu = menuTone === "prestige";
   const [query, setQuery] = useState(initialQuery);
   const [open, setOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -1617,14 +1618,17 @@ export function AddressAutocomplete({
             style={
               royalMenu
                 ? { background: "#f6f1e8" }
-                : {
-                    background:
-                      "radial-gradient(1600px 1100px at 8% -12%, rgb(var(--tenant-primary-rgb) / 0.12), rgb(var(--tenant-primary-rgb) / 0) 72%), radial-gradient(1400px 1000px at 92% -8%, rgb(var(--tenant-accent-rgb) / 0.1), rgb(var(--tenant-accent-rgb) / 0) 70%), var(--mist)",
-                  }
+                : prestigeMenu
+                  ? { background: "#060607", color: "#f2eee6" }
+                  : {
+                      background:
+                        "radial-gradient(1600px 1100px at 8% -12%, rgb(var(--tenant-primary-rgb) / 0.12), rgb(var(--tenant-primary-rgb) / 0) 72%), radial-gradient(1400px 1000px at 92% -8%, rgb(var(--tenant-accent-rgb) / 0.1), rgb(var(--tenant-accent-rgb) / 0) 70%), var(--mist)",
+                    }
             }
             role="dialog"
             aria-modal="true"
             aria-label="Search homes"
+            data-prestige-search={prestigeMenu ? "" : undefined}
           >
             <div
               className={cn(
@@ -1706,12 +1710,15 @@ export function AddressAutocomplete({
       id={listboxId}
       role="listbox"
       data-ac-portal={listboxId}
+      data-prestige-search={prestigeMenu ? "" : undefined}
       style={panelStyle}
       className={cn(
         "overflow-auto border py-1.5 shadow-lg",
         royalMenu
           ? "rounded-none border-[#e6dccb] bg-[#fffdf8] shadow-[0_24px_48px_-28px_rgba(7,22,41,0.5)]"
-          : "rounded-md border-line bg-surface",
+          : prestigeMenu
+            ? "rounded-none border-[rgba(242,238,230,0.16)] bg-[#111114] text-[#f2eee6]"
+            : "rounded-md border-line bg-surface",
         listboxClassName,
         !portalDesktopSuggestions &&
           "absolute z-50 mt-4 max-h-[min(28rem,70vh)] w-full",

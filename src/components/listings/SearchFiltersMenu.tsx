@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuthModal } from "@/components/auth/AuthModalProvider";
+import { usePrestigeCollectionSearchSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { browserCaptureIntentStore } from "@/components/auth/capture-intent-browser";
 import { useSiteAlert } from "@/components/feedback/SiteAlertProvider";
 import {
@@ -175,6 +176,7 @@ export function SearchFiltersMenu({
 }) {
   const { openAuth } = useAuthModal();
   const { toast } = useSiteAlert();
+  const prestigeSearch = usePrestigeCollectionSearchSkin();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [draft, setDraft] = useState(filters);
@@ -434,6 +436,7 @@ export function SearchFiltersMenu({
         role="dialog"
         aria-labelledby={id}
         data-search-filters-flyout=""
+        data-prestige-search={prestigeSearch ? "" : undefined}
         style={flyoutStyle}
         className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line/80 bg-surface shadow-[0_12px_40px_rgba(20,32,28,0.12)]"
       >

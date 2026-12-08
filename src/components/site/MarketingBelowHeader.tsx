@@ -82,11 +82,18 @@ export function MarketingBelowHeader({
       <div className="flex min-h-0 flex-1 flex-col">
         {!hideChrome && !(prestigeCollection && pathname === "/") ? <HomepagePersonalizationBanner cities={cities} /> : null}
         {!hideChrome && !(prestigeCollection && pathname === "/") ? <SavedSearchChipBar cities={cities} /> : null}
-        <main className={prestigeCollection && pathname !== "/" ? "min-h-0 flex-1 pt-[88px]" : "min-h-0 flex-1"}>
+        <main
+          className="min-h-0 flex-1"
+          style={
+            prestigeCollection && pathname !== "/" && !immersive
+              ? { paddingTop: "var(--pc-fixed-header, 103px)" }
+              : undefined
+          }
+        >
           {!hideChrome && pathname !== "/" ? (
             <AccountVerifiedSuccessBanner />
           ) : null}
-          {prestigeCollection && pathname !== "/" ? <PrestigePageBanner /> : null}
+          {prestigeCollection && pathname !== "/" && !immersive ? <PrestigePageBanner /> : null}
           {children}
         </main>
         {/* Bottom-nav clearance after footer — not on main (avoids a blank band above the footer). */}

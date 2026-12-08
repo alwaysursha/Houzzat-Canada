@@ -62,8 +62,8 @@ export function SearchResultsPane({
   emptyHint: string;
   /** Existing filter-adjustment actions when the result set is empty. */
   emptyActions?: SearchEmptyAction[];
-  /** Royal Collection empty state. The default presentation is unchanged. */
-  emptyPresentation?: "default" | "royal";
+  /** Collection empty state. The default presentation is unchanged. */
+  emptyPresentation?: "default" | "royal" | "prestige";
   /** Desktop sort (and related) controls in the results heading. */
   headingTrailing?: ReactNode;
   mobileChatClearance?: boolean;
@@ -71,6 +71,7 @@ export function SearchResultsPane({
   const presentation = useTemplatePresentation();
   const quietCollection =
     emptyPresentation === "royal" && presentation.quietCollection === true;
+  const prestigeEmpty = emptyPresentation === "prestige";
   return (
     <div
       className="h-full overflow-y-auto overscroll-contain bg-mist/50"
@@ -133,12 +134,28 @@ export function SearchResultsPane({
             Loading listings
           </p>
         ) : null}
+        {items.length === 0 && pending && prestigeEmpty ? (
+          <div className="col-span-full grid gap-3" aria-hidden>
+            {[0, 1, 2].map((slot) => (
+              <div key={slot} className="prestige-search-skeleton animate-pulse">
+                <div className="prestige-search-skeleton-block aspect-[3/2] w-full" />
+                <div className="space-y-2 p-3">
+                  <div className="prestige-search-skeleton-block h-6 w-36" />
+                  <div className="prestige-search-skeleton-block h-4 w-52" />
+                  <div className="prestige-search-skeleton-block h-3.5 w-40" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {items.length === 0 && !pending ? (
           <div
             className={cn(
               "col-span-full mx-auto max-w-md px-3 py-8 text-center sm:py-10",
               emptyPresentation === "royal" &&
                 "max-w-lg border border-[#e6dccb] bg-[#fffdf8] px-6 py-12",
+              prestigeEmpty &&
+                "max-w-lg border border-[rgba(242,238,230,0.16)] bg-[#111114] px-6 py-10",
             )}
           >
             <p
@@ -146,11 +163,15 @@ export function SearchResultsPane({
                 "text-base font-semibold tracking-tight text-ink/80",
                 emptyPresentation === "royal" &&
                   "text-3xl font-normal tracking-[-0.03em] text-[#071629]",
+                prestigeEmpty &&
+                  "text-[2rem] font-normal tracking-[-0.02em] text-[#f2eee6]",
               )}
               style={
                 emptyPresentation === "royal"
                   ? { fontFamily: "var(--font-rc-serif), Georgia, serif" }
-                  : undefined
+                  : prestigeEmpty
+                    ? { fontFamily: '"Prestige Instrument Serif", Georgia, serif' }
+                    : undefined
               }
             >
               {quietCollection
@@ -163,6 +184,7 @@ export function SearchResultsPane({
               className={cn(
                 "mt-1.5 text-sm leading-relaxed text-ink/45",
                 emptyPresentation === "royal" && "mt-3 text-[15px] leading-7 text-[#6d6458]",
+                prestigeEmpty && "mt-3 text-[15px] leading-7 text-[#d9d3c7]",
               )}
             >
               {quietCollection
@@ -190,13 +212,18 @@ export function SearchResultsPane({
                       "inline-flex h-10 items-center justify-center rounded-full px-3.5 text-xs font-semibold transition sm:h-9",
                       emptyPresentation === "royal" &&
                         "h-12 rounded-none px-4 text-[11px] uppercase tracking-[0.14em]",
+                      prestigeEmpty && "h-11 rounded-none px-4 text-[13px]",
                       action.tone === "primary"
                         ? emptyPresentation === "royal"
                           ? "bg-[#071629] text-[#c8a66a] hover:bg-[#0b1f3a]"
-                          : "bg-canopy text-white shadow-sm hover:bg-canopy/90"
+                          : prestigeEmpty
+                            ? "bg-[#c9a86a] text-[#060607] hover:bg-[#d4b57a]"
+                            : "bg-canopy text-white shadow-sm hover:bg-canopy/90"
                         : emptyPresentation === "royal"
                           ? "border border-[#e6dccb] bg-white text-[#071629] hover:border-[#c8a66a]"
-                          : "border border-line/90 bg-surface text-ink/70 hover:border-canopy/35 hover:text-ink",
+                          : prestigeEmpty
+                            ? "border border-[rgba(242,238,230,0.22)] bg-transparent text-[#f2eee6] hover:border-[#c9a86a]"
+                            : "border border-line/90 bg-surface text-ink/70 hover:border-canopy/35 hover:text-ink",
                     )}
                   >
                     {action.label}

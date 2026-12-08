@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { PropertyType } from "@prisma/client";
 import { ArrowLeft, Check, Loader2, RotateCcw } from "lucide-react";
 import { useAuthModal } from "@/components/auth/AuthModalProvider";
+import { usePrestigeCollectionSearchSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { browserCaptureIntentStore } from "@/components/auth/capture-intent-browser";
 import { useSiteAlert } from "@/components/feedback/SiteAlertProvider";
 import { Button } from "@/components/ui/button";
@@ -173,6 +174,7 @@ export function SearchFiltersSheet({
   const router = useRouter();
   const { openAuth } = useAuthModal();
   const { toast } = useSiteAlert();
+  const prestigeSearch = usePrestigeCollectionSearchSkin();
   const titleId = useId();
   const [mounted, setMounted] = useState(false);
   const [entered, setEntered] = useState(false);
@@ -543,6 +545,7 @@ export function SearchFiltersSheet({
     <div
       ref={overlayRef}
       data-search-filters-overlay=""
+      data-prestige-search={prestigeSearch ? "" : undefined}
       className="fixed top-0 left-0 z-[90] h-full w-full overflow-hidden overscroll-none"
       role="presentation"
     >

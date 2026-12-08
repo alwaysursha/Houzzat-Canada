@@ -3,6 +3,7 @@ import { RoyalCollectionSearchDemonstration } from "@/components/templates/royal
 import { buildMarketingPageMetadata } from "@/lib/tenancy/marketing-page-metadata";
 import { resolveMarketingPresentationBrand } from "@/lib/tenancy/resolve-marketing-tenancy";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
+import { isPrestigeCollectionOneTemplateId } from "@/lib/tenancy/templates";
 import { isHighOctaneConceptFixture } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,5 +37,9 @@ export default async function SearchPage() {
   }
 
   const { OperationalPropertySearch } = await import("./search-operational");
-  return <OperationalPropertySearch />;
+  return (
+    <OperationalPropertySearch
+      prestige={Boolean(brand && isPrestigeCollectionOneTemplateId(brand.templateId))}
+    />
+  );
 }
