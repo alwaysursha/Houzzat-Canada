@@ -623,8 +623,7 @@
   position: absolute;
   top: 50%;
   left: 0.75rem;
-  translate: none;
-  transform: translateY(-50%);
+  transform: none;
 }
 
 .searchField:focus-within {
