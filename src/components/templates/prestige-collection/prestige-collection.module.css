@@ -488,6 +488,10 @@
   filter: saturate(0.55) contrast(1.04) brightness(0.9);
 }
 
+.portrait .portraitCutout {
+  display: none;
+}
+
 .emptyPortrait {
   background: #111114;
 }
@@ -1700,7 +1704,7 @@
   .hero {
     display: flex;
     flex-direction: column;
-    min-height: calc(100svh - var(--mobile-bottom-nav, calc(60px + env(safe-area-inset-bottom, 0px))));
+    min-height: calc(100svh - var(--mobile-bottom-nav, calc(3.75rem + env(safe-area-inset-bottom, 0px))));
     height: auto;
   }
 
@@ -1711,8 +1715,8 @@
     justify-content: flex-start;
     width: 100%;
     min-height: auto;
-    padding-top: calc(var(--pc-fixed-header, 76px) + 0.85rem);
-    padding-bottom: 0;
+    padding-top: calc(var(--pc-fixed-header, 76px) + 0.35rem);
+    padding-bottom: 0.7rem;
   }
 
   .heroStack,
@@ -1738,45 +1742,68 @@
   }
 
   .hero .heroGrid {
+    display: flex;
     flex: 1 1 auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-    align-items: start;
-    row-gap: 0.85rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
     min-height: 100%;
   }
 
   .hero .heroCopy,
   .hero .searchBlock,
-  .hero .portrait,
-  .hero .ledeMobile,
-  .hero .actions {
+  .hero .portrait {
     max-width: none;
     min-width: 0;
   }
 
-  .hero .heroLede {
-    display: contents;
-    transform: none !important;
-    opacity: 1 !important;
-    filter: none !important;
-    will-change: auto !important;
+  .hero .heroLede,
+  .hero .lede,
+  .hero .ledeMobile,
+  .hero .actions,
+  .hero .searchLabel,
+  .hero .meta,
+  .hero .caption {
+    display: none;
   }
 
-  .hero .heroCopy { grid-column: 1; grid-row: 1; }
-  .hero .searchBlock { grid-column: 1; grid-row: 2; margin-top: 0; }
-  .hero .ledeMobile { grid-column: 1; grid-row: 3; align-self: start; }
-  .hero .portrait {
-    grid-column: 1;
-    grid-row: 4;
-    justify-self: end;
-    align-self: end;
-    width: clamp(8.75rem, 42vw, 11rem);
-    margin: 0;
-    padding: 0;
-    background: transparent;
+  .hero .searchBlock {
+    position: relative;
+    z-index: 2;
+    margin-top: 0;
   }
-  .hero .actions { display: none; }
+
+  .hero .portrait {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: 1 1 auto;
+    align-self: flex-end;
+    align-items: flex-end;
+    justify-content: flex-end;
+    width: min(72vw, 19.5rem);
+    min-height: 0;
+    margin: 0 0 -0.45rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .hero .portrait:has(.portraitCutout) .portraitPhoto {
+    display: none;
+  }
+
+  .hero .portraitCutout {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+    object-fit: contain;
+    object-position: right bottom;
+    filter: none;
+  }
 
   .hero .heroTitle {
     max-width: none;
@@ -1801,25 +1828,6 @@
     overflow-wrap: anywhere;
   }
 
-  .hero .lede { display: none; }
-
-  .hero .ledeMobile {
-    display: flex;
-    flex-direction: column;
-    gap: 0.12rem;
-    margin: 0;
-    color: rgba(242, 238, 230, 0.92);
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1.35;
-    letter-spacing: -0.011em;
-  }
-
-  .hero .searchLabel {
-    display: none;
-  }
-
-  .hero .searchLabel span:last-child,
   .hero .tabNote {
     display: none;
   }
@@ -1844,50 +1852,37 @@
 
   .hero .sellTab { display: block; }
 
-  .hero .searchBody { padding: 0.5rem; }
+  .hero .searchBody { padding: 0.45rem; }
 
   .hero .searchField {
-    flex-wrap: wrap;
-    height: auto;
-    gap: 0.45rem;
-    padding: 0.4rem 0.45rem;
+    flex-wrap: nowrap;
+    height: 46px;
+    gap: 0.4rem;
+    padding: 0 0.25rem 0 0.7rem;
   }
 
   .hero .searchField input {
     flex: 1 1 auto;
     width: auto;
-    height: 44px;
+    height: 100%;
     font-size: 16px;
   }
 
   .hero .searchSubmit {
-    flex: 1 1 100%;
+    flex: 0 0 44px;
     justify-content: center;
-    height: 44px;
-    padding: 0 0.8rem;
-    font-size: 13px;
-    letter-spacing: 0.04em;
+    width: 44px;
+    height: 36px;
+    padding: 0;
   }
 
-  .hero .searchSubmit span { display: inline; }
-  .hero .searchSubmit svg { display: none; }
+  .hero .searchSubmit span { display: none; }
+  .hero .searchSubmit svg { display: block; }
 
   .hero .priceToggle,
   .hero .priceRow,
   .hero .priceRow.priceRowOpen,
   .hero .suggestRow {
-    display: none;
-  }
-
-  .hero .portrait img,
-  .hero .emptyPortrait {
-    width: 100%;
-    height: auto;
-    aspect-ratio: auto;
-    object-fit: contain;
-  }
-
-  .hero .caption {
     display: none;
   }
 }

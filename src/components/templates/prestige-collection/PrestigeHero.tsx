@@ -64,9 +64,17 @@ export function PrestigeHero({ view }: { view: PrestigeCollectionView }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1, delay: 0.65, ease: PRESTIGE_EASE_OUT }}
         >
-          {view.portraitUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={view.portraitUrl} alt={name} />
+          {view.portraitUrl || view.portraitMobileUrl ? (
+            <>
+              {view.portraitUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.portraitPhoto} src={view.portraitUrl} alt={view.portraitMobileUrl ? "" : name} />
+              ) : null}
+              {view.portraitMobileUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.portraitCutout} src={view.portraitMobileUrl} alt={name} />
+              ) : null}
+            </>
           ) : (
             <div className={styles.emptyPortrait} aria-hidden="true" />
           )}

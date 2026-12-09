@@ -104,6 +104,13 @@ vanita.workspaceId = "cmxdlx461000g08l2imwnqd8p";
 vanita.workspaceSlug = "vanita-bassi";
 const vanitaView = resolvePrestigeCollectionView(vanita);
 assert.equal(vanitaView.portraitUrl, websitePortrait);
+assert.equal(vanitaView.portraitMobileUrl, "/tenant-website/vanita-bassi/portrait-mobile.png");
+assert.equal(first.portraitMobileUrl, null);
+assert.equal(
+  resolvePrestigeCollectionView({ ...vanita, workspaceSlug: "another-team" }).portraitMobileUrl,
+  null,
+);
+assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/portrait-mobile.png")), true);
 assert.equal(
   resolvePrestigeCollectionView({
     ...vanita,
