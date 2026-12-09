@@ -53,6 +53,17 @@ export function PrestigeCollectionFooter({ view }: { view: PrestigeCollectionVie
             )}
             <p className={styles.title}>A rarer kind of home. <em className={styles.serif}>A quieter way to find it.</em></p>
             <p className={styles.muted}>{name}{view.designation ? ` · ${view.designation}` : ""}{view.brokerageName ? ` · ${view.brokerageName}` : ""}</p>
+            {view.brokerageAddress ? (
+              <p className={styles.footerAddress}>
+                {view.brokerageAddress}
+                {view.brokeragePhone ? (
+                  <>
+                    {"\n"}
+                    <a href={`tel:${view.brokeragePhone}`}>{view.brokeragePhone}</a>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
             <div className={styles.actions}>
               {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
               {view.email ? <a className={styles.linkLine} href={`mailto:${view.email}`}>{view.email}</a> : null}
