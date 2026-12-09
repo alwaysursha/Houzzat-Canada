@@ -432,9 +432,24 @@ function PrestigeMobileFabClearance() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(update);
     };
+    const boxes = new ResizeObserver(schedule);
+    const watchLayout = () => {
+      for (const node of document.querySelectorAll("[data-prestige-hero], [data-prestige-portrait], main form[role='search']")) {
+        boxes.observe(node);
+      }
+    };
+    const onAssetLoad = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLImageElement && target.closest("[data-prestige-portrait]")) schedule();
+    };
     update();
-    const observer = new MutationObserver(schedule);
+    watchLayout();
+    const observer = new MutationObserver(() => {
+      watchLayout();
+      schedule();
+    });
     observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("load", onAssetLoad, true);
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     document.addEventListener("focusin", update);
@@ -444,7 +459,9 @@ function PrestigeMobileFabClearance() {
     media.addEventListener("change", update);
     return () => {
       cancelAnimationFrame(frame);
+      boxes.disconnect();
       observer.disconnect();
+      document.removeEventListener("load", onAssetLoad, true);
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       document.removeEventListener("focusin", update);
