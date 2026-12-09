@@ -552,6 +552,7 @@
   border-bottom: 1px solid rgba(242, 238, 230, 0.1);
 }
 
+.sellTab,
 .tabNote,
 .priceNote,
 .phoneLink,
@@ -1696,19 +1697,28 @@
     height: 2.75rem;
   }
 
-  .hero,
-  .heroFrame {
-    min-height: 0;
+  .hero {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--mobile-bottom-nav, calc(60px + env(safe-area-inset-bottom, 0px))));
     height: auto;
   }
 
   .heroFrame {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     justify-content: flex-start;
-    padding-top: calc(var(--pc-fixed-header, 76px) + 1.15rem);
-    padding-bottom: 1.75rem;
+    width: 100%;
+    padding-top: calc(var(--pc-fixed-header, 76px) + 0.85rem);
+    padding-bottom: 0;
   }
 
-  .heroStack {
+  .heroStack,
+  .heroBody {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     align-items: stretch;
   }
 
@@ -1727,10 +1737,12 @@
   }
 
   .hero .heroGrid {
-    grid-template-columns: minmax(0, 1fr) clamp(7.2rem, 32vw, 8.75rem);
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     align-items: start;
-    column-gap: 0.75rem;
-    row-gap: 1.6rem;
+    row-gap: 0.85rem;
+    min-height: 100%;
   }
 
   .hero .heroCopy,
@@ -1750,18 +1762,20 @@
     will-change: auto !important;
   }
 
-  .hero .heroCopy { grid-column: 1 / -1; grid-row: 1; }
-  .hero .ledeMobile { grid-column: 1; grid-row: 2; align-self: start; }
+  .hero .heroCopy { grid-column: 1; grid-row: 1; }
+  .hero .searchBlock { grid-column: 1; grid-row: 2; margin-top: 0; }
+  .hero .ledeMobile { grid-column: 1; grid-row: 3; align-self: start; }
   .hero .portrait {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: stretch;
-    width: 100%;
+    grid-column: 1;
+    grid-row: 4;
+    justify-self: end;
+    align-self: end;
+    width: clamp(8.75rem, 42vw, 11rem);
     margin: 0;
-    align-self: start;
+    padding: 0;
+    background: transparent;
   }
-  .hero .actions { grid-column: 1 / -1; grid-row: 3; }
-  .hero .searchBlock { grid-column: 1 / -1; grid-row: 4; margin-top: 0; }
+  .hero .actions { display: none; }
 
   .hero .heroTitle {
     max-width: none;
@@ -1800,39 +1814,8 @@
     letter-spacing: -0.011em;
   }
 
-  .hero .actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.5rem;
-    margin-top: 0;
-  }
-
-  .hero .actions .button,
-  .hero .actions .linkLine {
-    width: 100%;
-    min-height: 46px;
-    white-space: nowrap;
-    font-size: 13px;
-    letter-spacing: 0.03em;
-  }
-
-  .hero .actions .button {
-    background: var(--pc-champagne);
-    color: var(--pc-ink);
-  }
-
-  .hero .actions .linkLine {
-    border: 1px solid rgba(242, 238, 230, 0.28);
-    border-bottom-width: 1px;
-  }
-
   .hero .searchLabel {
-    margin-bottom: 0.45rem;
-  }
-
-  .hero .searchLabel span:first-child {
-    font-size: 12px;
-    letter-spacing: 0.08em;
+    display: none;
   }
 
   .hero .searchLabel span:last-child,
@@ -1845,14 +1828,20 @@
     overflow: hidden;
   }
 
-  .hero .tab {
+  .hero .tab,
+  .hero .sellTab {
     flex: 1 1 0;
     min-height: 40px;
     padding: 0.45rem 0.2rem;
     font-size: 12px;
     letter-spacing: 0.03em;
     text-align: center;
+    text-decoration: none;
   }
+
+  .hero .soldTab { display: none; }
+
+  .hero .sellTab { display: block; }
 
   .hero .searchBody { padding: 0.5rem; }
 
@@ -1882,87 +1871,22 @@
   .hero .searchSubmit span { display: inline; }
   .hero .searchSubmit svg { display: none; }
 
-  .hero .priceToggle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    min-height: 40px;
-    margin-top: 0.4rem;
-    border: 1px solid rgba(242, 238, 230, 0.16);
-    background: transparent;
-    color: #f2eee6;
-    padding: 0 0.75rem;
-    font-family: var(--font-pc-sans), sans-serif;
-    font-size: 13px;
-    letter-spacing: 0.03em;
-  }
-
-  .hero .priceRow { display: none; margin-top: 0.55rem; }
-
-  .hero .priceRow.priceRowOpen { display: flex; }
-
-  .hero .priceRow label {
-    flex: 1 1 0;
-    height: 44px;
-    font-size: 12px;
-  }
-
-  .hero .priceRow input {
-    width: 100%;
-    font-size: 16px;
-  }
-
+  .hero .priceToggle,
+  .hero .priceRow,
+  .hero .priceRow.priceRowOpen,
   .hero .suggestRow {
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    overflow: visible;
-    padding: 0.45rem 0.5rem 0.55rem;
+    display: none;
   }
 
-  .hero .suggestRow > span:first-child {
-    font-size: 12px;
-    letter-spacing: 0.06em;
-  }
-
-  .hero .suggestRow button {
-    flex: none;
-    max-width: 100%;
-    min-height: 40px;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-
-  .hero .portrait {
-    padding: 0.28rem;
+  .hero .portrait img,
+  .hero .emptyPortrait {
+    width: 100%;
+    height: auto;
+    aspect-ratio: auto;
+    object-fit: contain;
   }
 
   .hero .caption {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.15rem;
-    padding: 0.35rem 0.08rem 0.12rem;
-    letter-spacing: 0;
-  }
-
-  .hero .caption span:first-child {
-    color: #f2eee6;
-    font-family: var(--font-pc-serif), Georgia, serif;
-    font-size: 0.95rem;
-    letter-spacing: 0;
-    line-height: 1.15;
-    text-transform: none;
-  }
-
-  .hero .caption span:nth-child(2) {
-    display: block;
-    color: #d9d3c7;
-    font-size: 11px;
-    letter-spacing: 0.03em;
-    line-height: 1.25;
-  }
-
-  .hero .captionBroker {
     display: none;
   }
 }

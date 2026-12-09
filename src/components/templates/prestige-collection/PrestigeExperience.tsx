@@ -383,6 +383,7 @@ function PrestigeMobileFabClearance() {
       );
       const overlaps = blockers.some((node) => {
         const rect = node.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return false;
         return rect.bottom > fabRect.top && rect.top < fabRect.bottom && rect.right > fabRect.left && rect.left < fabRect.right;
       });
       if (overlaps) root.setAttribute("data-prestige-fab-clear", "");

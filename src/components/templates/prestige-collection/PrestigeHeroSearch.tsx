@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PrestigeSuggestedSearch } from "@/lib/tenancy/templates/prestige-workspace-content";
 import styles from "./prestige-collection.module.css";
@@ -66,13 +67,16 @@ export function PrestigeHeroSearch({
             <button
               key={item.id}
               type="button"
-              className={item.id === tab ? `${styles.tab} ${styles.tabOn}` : styles.tab}
+              className={[styles.tab, item.id === tab ? styles.tabOn : "", item.id === "sold" ? styles.soldTab : ""].filter(Boolean).join(" ")}
               aria-pressed={item.id === tab}
               onClick={() => setTab(item.id)}
             >
               {item.label}
             </button>
           ))}
+          <Link href="/home-valuation" className={`${styles.tab} ${styles.sellTab}`}>
+            Sell
+          </Link>
         </div>
         <span className={styles.tabNote}>{territory}</span>
       </div>
