@@ -605,10 +605,25 @@
 }
 
 .searchAutocomplete > div,
+.searchAutocomplete > div > div {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+
 .searchAutocomplete input {
   width: 100%;
   min-width: 0;
   height: 100%;
+}
+
+.searchField .searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
 }
 
 .searchField:focus-within {
@@ -626,10 +641,14 @@
   min-width: 0;
   flex: 1;
   height: 100%;
+  margin: 0;
   border: 0;
   background: transparent;
+  padding-top: 0;
+  padding-bottom: 0;
   color: var(--pc-bone);
   font-size: 16px;
+  line-height: normal;
   outline: none;
 }
 
@@ -845,6 +864,12 @@
   font-size: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  transition: color 0.3s ease, border-color 0.3s ease;
+}
+
+.actions .linkLine:hover {
+  border-bottom-color: var(--pc-champagne);
+  color: var(--pc-champagne);
 }
 
 .actions {
@@ -1368,7 +1393,7 @@
   .tab { padding: 0.75rem 1.5rem; font-size: 13px; }
   .searchBody { padding: 1rem; }
   .searchField { height: 4rem; }
-  .searchField input { font-size: 16px; }
+  .searchField input { height: 4rem; padding-top: 0; padding-bottom: 0; font-size: 16px; line-height: 4rem; }
   .searchSubmit { padding: 0 1.5rem; }
   .searchSubmit span { display: inline; }
   .eyebrow { margin-bottom: 1.5rem; font-size: 0.6875rem; }
@@ -1393,6 +1418,29 @@
   .heroGrid .searchBlock { margin-top: 0.25rem; }
   .priceNote { display: inline; }
   .portrait { grid-column: 2; grid-row: 1 / span 2; align-self: end; }
+  .heroGrid .searchBlock { position: relative; z-index: 2; }
+  .heroGrid .portrait:has(.portraitCutout) {
+    z-index: 1;
+    align-self: end;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+    transform: translateY(4.35rem);
+  }
+  .heroGrid .portrait:has(.portraitCutout) .portraitPhoto,
+  .heroGrid .portrait:has(.portraitCutout) .caption { display: none; }
+  .heroGrid .portrait:has(.portraitCutout) .portraitCutout {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: auto;
+    object-fit: contain;
+    object-position: center bottom;
+    filter: none;
+    background: transparent;
+  }
   .grid.areas { grid-template-columns: repeat(4, 1fr); }
   .grid.cards { grid-template-columns: repeat(3, 1fr); }
   .columns { grid-template-columns: repeat(4, 1fr); }
@@ -1877,16 +1925,28 @@
   .hero .searchBody { padding: 0.45rem; }
 
   .hero .searchField {
+    align-items: center;
     flex-wrap: nowrap;
     height: 46px;
     gap: 0.4rem;
     padding: 0 0.25rem 0 0;
   }
 
+  .hero .searchAutocomplete,
+  .hero .searchAutocomplete > div,
+  .hero .searchAutocomplete > div > div {
+    display: flex;
+    align-items: center;
+    height: 100%;
+  }
+
   .hero .searchField input {
     width: 100%;
-    height: 100%;
+    height: 46px;
+    padding-top: 0;
+    padding-bottom: 0;
     font-size: 16px;
+    line-height: 46px;
   }
 
   .hero .searchSubmit {

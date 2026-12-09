@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LazyAddressAutocomplete } from "@/components/listings/LazyAddressAutocomplete";
@@ -21,17 +21,13 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 type SearchTab = (typeof TABS)[number];
 
-function decorateSearchHref(href: string, tab: SearchTab, min: string, max: string) {
+function decorateSearchHref(href: string, tab: SearchTab) {
   const path = href.split("?")[0] ?? href;
   if (path !== "/search") return href;
   const url = new URL(href, "https://houzzat.local");
   url.searchParams.set("transactionType", tab.transactionType);
   if (tab.segment) url.searchParams.set("segment", tab.segment);
   if (tab.status) url.searchParams.set("status", tab.status);
-  const minPrice = min.replace(/[^\d]/g, "");
-  const maxPrice = max.replace(/[^\d]/g, "");
-  if (minPrice) url.searchParams.set("minPrice", minPrice);
-  if (maxPrice) url.searchParams.set("maxPrice", maxPrice);
   const search = url.searchParams.toString();
   return search ? `${url.pathname}?${search}` : url.pathname;
 }
@@ -46,15 +42,11 @@ export function PrestigeHeroSearch({
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("buy");
   const [query, setQuery] = useState("");
-  const [min, setMin] = useState("");
-  const [max, setMax] = useState("");
-  const [pricesOpen, setPricesOpen] = useState(false);
-  const priceId = useId();
   const current = TABS.find((item) => item.id === tab) ?? TABS[0];
   const chips = suggestions.slice(0, 3);
 
   function openHref(href: string, label: string) {
-    const next = decorateSearchHref(href, current, min, max);
+    const next = decorateSearchHref(href, current);
     if (label.trim()) pushLocalRecentSearch({ label: label.trim(), href: next });
     pushHref(router, next);
   }
@@ -140,30 +132,6 @@ export function PrestigeHeroSearch({
               <path d="M1 8h14M9 2l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.2" />
             </svg>
           </button>
-        </div>
-        <button
-          type="button"
-          className={styles.priceToggle}
-          aria-expanded={pricesOpen}
-          aria-controls={priceId}
-          onClick={() => setPricesOpen((open) => !open)}
-        >
-          {pricesOpen ? "Hide price" : "Price range"}
-        </button>
-        <div id={priceId} className={pricesOpen ? `${styles.priceRow} ${styles.priceRowOpen}` : styles.priceRow}>
-          <span>Price</span>
-          <label>
-            Min
-            <span>$</span>
-            <input value={min} onChange={(event) => setMin(event.target.value)} inputMode="numeric" placeholder="No min" aria-label="Minimum price" />
-          </label>
-          <span aria-hidden="true">—</span>
-          <label>
-            Max
-            <span>$</span>
-            <input value={max} onChange={(event) => setMax(event.target.value)} inputMode="numeric" placeholder="No max" aria-label="Maximum price" />
-          </label>
-          <span className={styles.priceNote}>Enter to search</span>
         </div>
       </div>
       {chips.length > 0 ? (
