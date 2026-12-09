@@ -3,7 +3,12 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { LazyAddressAutocomplete } from "@/components/listings/LazyAddressAutocomplete";
+import { pushHref } from "@/lib/listings/navigate-listing";
+import { pushLocalRecentSearch } from "@/lib/listings/recent-searches-local";
+import { routeFreeTextInventorySearch } from "@/lib/listings/unified-search-route";
 import type { PrestigeSuggestedSearch } from "@/lib/tenancy/templates/prestige-workspace-content";
+import type { AutocompleteSuggestion } from "@/lib/listings/types";
 import styles from "./prestige-collection.module.css";
 
 const TABS = [
@@ -14,19 +19,21 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
+type SearchTab = (typeof TABS)[number];
 
-function searchHref(tab: (typeof TABS)[number], query: string, min: string, max: string) {
-  const params = new URLSearchParams();
-  const q = query.trim();
-  if (q) params.set("q", q);
-  params.set("transactionType", tab.transactionType);
-  if (tab.segment) params.set("segment", tab.segment);
-  if (tab.status) params.set("status", tab.status);
+function decorateSearchHref(href: string, tab: SearchTab, min: string, max: string) {
+  const path = href.split("?")[0] ?? href;
+  if (path !== "/search") return href;
+  const url = new URL(href, "https://houzzat.local");
+  url.searchParams.set("transactionType", tab.transactionType);
+  if (tab.segment) url.searchParams.set("segment", tab.segment);
+  if (tab.status) url.searchParams.set("status", tab.status);
   const minPrice = min.replace(/[^\d]/g, "");
   const maxPrice = max.replace(/[^\d]/g, "");
-  if (minPrice) params.set("minPrice", minPrice);
-  if (maxPrice) params.set("maxPrice", maxPrice);
-  return `/search?${params.toString()}`;
+  if (minPrice) url.searchParams.set("minPrice", minPrice);
+  if (maxPrice) url.searchParams.set("maxPrice", maxPrice);
+  const search = url.searchParams.toString();
+  return search ? `${url.pathname}?${search}` : url.pathname;
 }
 
 export function PrestigeHeroSearch({
@@ -43,13 +50,38 @@ export function PrestigeHeroSearch({
   const [max, setMax] = useState("");
   const [pricesOpen, setPricesOpen] = useState(false);
   const priceId = useId();
-  const current = TABS.find((item) => item.id === tab);
+  const current = TABS.find((item) => item.id === tab) ?? TABS[0];
   const chips = suggestions.slice(0, 3);
-  if (!current) return null;
 
-  const go = () => {
-    router.push(searchHref(current, query, min, max));
-  };
+  function openHref(href: string, label: string) {
+    const next = decorateSearchHref(href, current, min, max);
+    if (label.trim()) pushLocalRecentSearch({ label: label.trim(), href: next });
+    pushHref(router, next);
+  }
+
+  async function runSearch(raw?: string) {
+    const q = (raw ?? query).trim();
+    const routed = await routeFreeTextInventorySearch(q, {
+      transactionType: current.transactionType,
+    });
+    openHref(routed.href, q || current.label);
+  }
+
+  function onSearchPlace(suggestion: AutocompleteSuggestion) {
+    setQuery(suggestion.label);
+    if (suggestion.mlsNumber) {
+      openHref(
+        suggestion.href ?? `/listing/${encodeURIComponent(suggestion.mlsNumber)}`,
+        suggestion.label,
+      );
+      return;
+    }
+    if (suggestion.href) {
+      openHref(suggestion.href, suggestion.label);
+      return;
+    }
+    void runSearch(suggestion.label);
+  }
 
   return (
     <form
@@ -58,7 +90,7 @@ export function PrestigeHeroSearch({
       aria-label="Search properties"
       onSubmit={(event) => {
         event.preventDefault();
-        go();
+        void runSearch();
       }}
     >
       <div className={styles.tabRow}>
@@ -82,18 +114,26 @@ export function PrestigeHeroSearch({
       </div>
       <div className={styles.searchBody}>
         <div className={styles.searchField}>
-          <svg viewBox="0 0 18 18" className={styles.searchIcon} aria-hidden="true">
-            <circle cx="7.5" cy="7.5" r="5.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
-            <path d="m12 12 4.4 4.4" fill="none" stroke="currentColor" strokeWidth="1.2" />
-          </svg>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label="Search properties"
-            placeholder="Search by city, neighbourhood, address or describe your ideal home..."
-            autoComplete="off"
-          />
+          <div className={styles.searchAutocomplete}>
+            <LazyAddressAutocomplete
+              key={current.id}
+              initialQuery={query}
+              onQueryChange={setQuery}
+              onSearchSubmit={(value) => {
+                void runSearch(value);
+              }}
+              onPlaceSelect={onSearchPlace}
+              source="listings"
+              transactionType={current.transactionType}
+              menuTone="prestige"
+              portalDesktopSuggestions
+              closeWhenHiddenBehindHeader
+              placeholder="Search by city, neighbourhood, address or describe your ideal home..."
+              className="h-full"
+              inputClassName="h-full rounded-none border-0 bg-transparent pl-10 text-base text-inherit shadow-none placeholder:text-[rgba(155,151,142,0.45)] focus-visible:ring-0"
+              iconClassName={styles.searchIcon}
+            />
+          </div>
           <button className={styles.searchSubmit} type="submit">
             <span>Search</span>
             <svg viewBox="0 0 16 16" aria-hidden="true">

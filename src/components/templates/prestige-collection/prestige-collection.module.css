@@ -595,7 +595,20 @@
   height: 3.5rem;
   border: 1px solid rgba(242, 238, 230, 0.15);
   background: rgba(6, 6, 7, 0.55);
-  padding: 0 0.4rem 0 0.75rem;
+  padding: 0 0.4rem 0 0;
+}
+
+.searchAutocomplete {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 100%;
+}
+
+.searchAutocomplete > div,
+.searchAutocomplete input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
 }
 
 .searchField:focus-within {
@@ -1844,10 +1857,14 @@
 
   .hero .tab,
   .hero .sellTab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 1 1 0;
     min-height: 40px;
     padding: 0.45rem 0.2rem;
     font-size: 12px;
+    line-height: 1;
     letter-spacing: 0.03em;
     text-align: center;
     text-decoration: none;
@@ -1855,7 +1872,7 @@
 
   .hero .soldTab { display: none; }
 
-  .hero .sellTab { display: block; }
+  .hero .sellTab { display: inline-flex; }
 
   .hero .searchBody { padding: 0.45rem; }
 
@@ -1863,12 +1880,11 @@
     flex-wrap: nowrap;
     height: 46px;
     gap: 0.4rem;
-    padding: 0 0.25rem 0 0.7rem;
+    padding: 0 0.25rem 0 0;
   }
 
   .hero .searchField input {
-    flex: 1 1 auto;
-    width: auto;
+    width: 100%;
     height: 100%;
     font-size: 16px;
   }
