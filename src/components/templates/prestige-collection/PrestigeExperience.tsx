@@ -389,11 +389,20 @@ function PrestigeMobileFabClearance() {
       if (overlaps) root.setAttribute("data-prestige-fab-clear", "");
       else root.removeAttribute("data-prestige-fab-clear");
     };
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    };
     update();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     media.addEventListener("change", update);
     return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       media.removeEventListener("change", update);
