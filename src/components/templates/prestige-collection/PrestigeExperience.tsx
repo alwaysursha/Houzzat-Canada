@@ -394,6 +394,11 @@ function PrestigeMobileFabClearance() {
 
       const search = pathname === "/" ? document.querySelector("main form[role='search']") : null;
       const hero = pathname === "/" ? document.querySelector("[data-prestige-hero]") : null;
+      if (hero instanceof Element && hero.getBoundingClientRect().bottom <= 0) {
+        root.setAttribute("data-prestige-past-hero", "");
+      } else {
+        root.removeAttribute("data-prestige-past-hero");
+      }
       if (!mobile || !search || !hero) {
         root.style.removeProperty("--pc-float-bottom");
       } else {
@@ -471,6 +476,7 @@ function PrestigeMobileFabClearance() {
       media.removeEventListener("change", update);
       root.removeAttribute("data-prestige-fab-clear");
       root.removeAttribute("data-prestige-float-hold");
+      root.removeAttribute("data-prestige-past-hero");
       root.style.removeProperty("--pc-float-bottom");
     };
   }, [pathname]);

@@ -1,6 +1,19 @@
 /* Prestige mobile chrome. The header, nav, and chat button sit outside
    the homepage grid, so these rules key off data attributes. */
 
+/* Homepage only: both controls stay hidden until the hero has fully left. */
+html:not([data-prestige-past-hero]) body:has([data-prestige-hero]) [data-prestige-fab]:not([data-listing-fab]),
+html:not([data-prestige-past-hero]) body:has([data-prestige-hero]) [data-scroll-top] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-prestige-past-hero]:not([data-prestige-float-hold]) body:has([data-prestige-hero]) [data-scroll-top] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
 @media (max-width: 767px) {
   nav[data-prestige-nav] {
     border-top: 1px solid rgba(201, 168, 106, 0.38);
@@ -69,12 +82,6 @@
 
   body:not(:has([data-listing-fab])):not(:has([data-scroll-top].opacity-100)) [data-prestige-fab]:not([data-listing-fab]) {
     bottom: var(--pc-float-bottom, calc(var(--mobile-bottom-nav, 0px) + 12px));
-  }
-
-  body:has([data-prestige-hero]) [data-scroll-top],
-  body:has([data-prestige-hero]) [data-prestige-fab]:not([data-listing-fab]) {
-    right: auto;
-    left: 16px;
   }
 
   html[data-prestige-fab-clear] [data-prestige-fab]:not([data-listing-fab]),
