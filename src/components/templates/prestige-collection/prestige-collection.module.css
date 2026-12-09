@@ -1710,6 +1710,7 @@
     flex-direction: column;
     justify-content: flex-start;
     width: 100%;
+    min-height: auto;
     padding-top: calc(var(--pc-fixed-header, 76px) + 0.85rem);
     padding-bottom: 0;
   }
