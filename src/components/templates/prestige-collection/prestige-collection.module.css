@@ -623,6 +623,7 @@
   position: absolute;
   top: 50%;
   left: 0.75rem;
+  translate: none;
   transform: translateY(-50%);
 }
 
@@ -1427,7 +1428,7 @@
     border: 0;
     background: transparent;
     pointer-events: none;
-    transform: translateY(4.35rem);
+    transform: translateY(8.75rem);
   }
   .heroGrid .portrait:has(.portraitCutout) .portraitPhoto,
   .heroGrid .portrait:has(.portraitCutout) .caption { display: none; }
