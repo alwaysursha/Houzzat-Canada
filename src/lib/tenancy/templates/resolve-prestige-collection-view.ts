@@ -2,6 +2,7 @@ import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-present
 import {
   prestigeWebsiteLogo,
   prestigeWebsitePortrait,
+  prestigeWebsitePortraitMobile,
   prestigeWorkspaceContent,
   type PrestigeSuggestedSearch,
 } from "@/lib/tenancy/templates/prestige-workspace-content";
@@ -23,6 +24,8 @@ export type PrestigeCollectionView = {
   designation: string | null;
   bio: string | null;
   portraitUrl: string | null;
+  /** Transparent cutout for the mobile hero. Null for every other workspace. */
+  portraitMobileUrl: string | null;
   brokerageName: string | null;
   brokeragePhone: string | null;
   agentPhone: string | null;
@@ -57,6 +60,7 @@ export function resolvePrestigeCollectionView(
     designation: identity.agent.designation?.trim() || agent?.title?.trim() || null,
     bio: agent?.bio?.trim() || roster?.aboutText?.trim() || null,
     portraitUrl: prestigeWebsitePortrait(brand.workspaceId, brand.workspaceSlug),
+    portraitMobileUrl: prestigeWebsitePortraitMobile(brand.workspaceId, brand.workspaceSlug),
     brokerageName:
       identity.brokerage.name?.trim() || agent?.brokerageName?.trim() || null,
     brokeragePhone:

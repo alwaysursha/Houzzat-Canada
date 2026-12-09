@@ -370,23 +370,61 @@ function PrestigeMobileFabClearance() {
   useEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(max-width: 767px)");
+    const overlapsRect = (rect: DOMRect, fabRect: DOMRect) =>
+      rect.width >= 1 &&
+      rect.height >= 1 &&
+      rect.bottom > fabRect.top &&
+      rect.top < fabRect.bottom &&
+      rect.right > fabRect.left &&
+      rect.left < fabRect.right;
+
     const update = () => {
+      const mobile = media.matches;
+      const active = document.activeElement;
+      const typing =
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement ||
+        (active instanceof HTMLElement && active.isContentEditable);
+      const viewport = window.visualViewport;
+      const keyboard = Boolean(viewport && window.innerHeight - viewport.height > 140);
+      const dialog = Boolean(document.querySelector("[role='dialog'], [aria-modal='true']"));
+      if (mobile && (typing || keyboard || dialog)) root.setAttribute("data-prestige-float-hold", "");
+      else root.removeAttribute("data-prestige-float-hold");
+
       const search = pathname === "/" ? document.querySelector("main form[role='search']") : null;
+      const hero = pathname === "/" ? document.querySelector("[data-prestige-hero]") : null;
+      if (!mobile || !search || !hero) {
+        root.style.removeProperty("--pc-float-bottom");
+      } else {
+        const searchRect = search.getBoundingClientRect();
+        const heroRect = hero.getBoundingClientRect();
+        const searchOnScreen = heroRect.bottom > 0 && searchRect.bottom > 0 && searchRect.top < window.innerHeight;
+        if (searchOnScreen) {
+          root.style.setProperty("--pc-float-bottom", `${Math.round(window.innerHeight - searchRect.top + 12)}px`);
+        } else {
+          root.style.removeProperty("--pc-float-bottom");
+        }
+      }
+
       const fab = document.querySelector("[data-prestige-fab]:not([data-listing-fab])");
-      if (!media.matches || !search || !fab) {
+      if (!mobile || !search || !fab) {
         root.removeAttribute("data-prestige-fab-clear");
         return;
       }
       const fabRect = fab.getBoundingClientRect();
-      const blockers = [search, document.querySelector("[data-prestige-portrait]"), document.querySelector("[data-prestige-hero-actions]")].filter(
+      const blockers = [search, document.querySelector("[data-prestige-hero] h1"), document.querySelector("nav[data-prestige-nav]")].filter(
         (node): node is Element => node instanceof Element,
       );
-      const overlaps = blockers.some((node) => {
-        const rect = node.getBoundingClientRect();
+      const overlaps = blockers.some((node) => overlapsRect(node.getBoundingClientRect(), fabRect));
+      const portrait = document.querySelector("[data-prestige-portrait]");
+      const faceCovered = portrait instanceof Element && (() => {
+        const rect = portrait.getBoundingClientRect();
         if (rect.width < 1 || rect.height < 1) return false;
-        return rect.bottom > fabRect.top && rect.top < fabRect.bottom && rect.right > fabRect.left && rect.left < fabRect.right;
-      });
-      if (overlaps) root.setAttribute("data-prestige-fab-clear", "");
+        const face = new DOMRect(rect.x, rect.y, rect.width, rect.height * 0.46);
+        return overlapsRect(face, fabRect);
+      })();
+      if (overlaps || faceCovered) root.setAttribute("data-prestige-fab-clear", "");
       else root.removeAttribute("data-prestige-fab-clear");
     };
     let frame = 0;
@@ -399,14 +437,24 @@ function PrestigeMobileFabClearance() {
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", update);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
     media.addEventListener("change", update);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", update);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
       media.removeEventListener("change", update);
       root.removeAttribute("data-prestige-fab-clear");
+      root.removeAttribute("data-prestige-float-hold");
+      root.style.removeProperty("--pc-float-bottom");
     };
   }, [pathname]);
 

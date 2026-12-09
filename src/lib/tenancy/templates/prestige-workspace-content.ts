@@ -13,6 +13,8 @@ export type PrestigeWorkspaceContent = {
   suggestedSearches: PrestigeSuggestedSearch[];
   /** Website design asset. Independent of the agent profile photograph. */
   marketingPortraitUrl?: string | null;
+  /** Transparent cutout used only on this workspace's mobile hero. */
+  marketingPortraitMobileUrl?: string | null;
   /** Full wordmark. Independent of the Prestige default and of other workspaces. */
   marketingLogoUrl?: string | null;
   /** Compact mark for favicon-sized slots. The full wordmark is not scaled into these. */
@@ -50,6 +52,7 @@ const BY_WORKSPACE_ID: Record<string, PrestigeWorkspaceContent> = {
       },
     ],
     marketingPortraitUrl: "/tenant-website/vanita-bassi/portrait.png",
+    marketingPortraitMobileUrl: "/tenant-website/vanita-bassi/portrait-mobile.png",
     marketingLogoUrl: "/tenant-website/vanita-bassi/logo.png",
     marketingMarkUrl: "/tenant-website/vanita-bassi/mark.svg",
     marketingPortraitSlug: "vanita-bassi",
@@ -69,6 +72,11 @@ function prestigeDesign(workspaceId: string, workspaceSlug: string): PrestigeWor
 /** Marketing portrait for one workspace. A profile photograph never fills this slot. */
 export function prestigeWebsitePortrait(workspaceId: string, workspaceSlug: string): string | null {
   return prestigeDesign(workspaceId, workspaceSlug)?.marketingPortraitUrl?.trim() || null;
+}
+
+/** Transparent mobile-hero cutout. Other workspaces, and the desktop hero, do not receive it. */
+export function prestigeWebsitePortraitMobile(workspaceId: string, workspaceSlug: string): string | null {
+  return prestigeDesign(workspaceId, workspaceSlug)?.marketingPortraitMobileUrl?.trim() || null;
 }
 
 /** Approved wordmark for one workspace. Other workspaces keep their own logo. */
