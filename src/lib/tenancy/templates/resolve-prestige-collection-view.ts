@@ -24,10 +24,11 @@ export type PrestigeCollectionView = {
   designation: string | null;
   bio: string | null;
   portraitUrl: string | null;
-  /** Transparent cutout for the mobile hero. Null for every other workspace. */
+  /** Transparent cutout for this workspace's heroes. Null for every other workspace. */
   portraitMobileUrl: string | null;
   brokerageName: string | null;
   brokeragePhone: string | null;
+  brokerageAddress: string | null;
   agentPhone: string | null;
   email: string | null;
   serviceAreas: string[];
@@ -65,6 +66,7 @@ export function resolvePrestigeCollectionView(
       identity.brokerage.name?.trim() || agent?.brokerageName?.trim() || null,
     brokeragePhone:
       identity.brokerage.phone?.trim() || agent?.brokeragePhone?.trim() || null,
+    brokerageAddress: identity.brokerage.address?.trim() || null,
     agentPhone: identity.agent.cellPhone?.trim() || agent?.phone?.trim() || brand.contact.phone,
     email: agent?.email?.trim() || brand.contact.email,
     serviceAreas,

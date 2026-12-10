@@ -23,6 +23,8 @@ import {
   prestigeHasWebsiteWordmark,
   prestigeWebsiteLogo,
   prestigeWebsiteMark,
+  prestigeWebsitePortrait,
+  prestigeWebsitePortraitMobile,
 } from "../src/lib/tenancy/templates/prestige-workspace-content";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -159,6 +161,62 @@ assert.equal(
 assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/logo.png")), true);
 assert.equal(existsSync(join(root, "public/tenant-website/vanita-bassi/mark.svg")), true);
 
+const ahsanId = "cmxgbu7x1002q08jqdvkcdh2q";
+const ahsanSlug = "ahsan-wali";
+const ahsanPortrait = "/tenant-website/ahsan-wali/portrait.png";
+const ahsanCutout = "/tenant-website/ahsan-wali/portrait-mobile.png";
+const ahsanLogo = "/tenant-website/ahsan-wali/logo.png";
+const ahsanMark = "/tenant-website/ahsan-wali/mark.svg";
+const ahsan = brand("Team Ahsan Wali", "https://example.test/ahsan-profile.jpg");
+ahsan.workspaceId = ahsanId;
+ahsan.workspaceSlug = ahsanSlug;
+ahsan.teamRoster = {
+  aboutText: null,
+  serviceAreas: [],
+  leaderMemberId: null,
+  members: [],
+};
+ahsan.professionalIdentity = {
+  ...ahsan.professionalIdentity,
+  brokerage: {
+    ...ahsan.professionalIdentity.brokerage,
+    name: "Cityscape Real Estate Ltd.",
+    phone: "(905) 997 - 3632",
+    address: "885 Plymouth Dr #2\nMississauga, ON L5V 0B5",
+  },
+};
+const ahsanView = resolvePrestigeCollectionView(ahsan);
+assert.equal(ahsanView.portraitUrl, ahsanPortrait);
+assert.equal(ahsanView.portraitMobileUrl, ahsanCutout);
+assert.equal(ahsanView.territory, "Toronto & the GTA");
+assert.equal(ahsanView.brokerageName, "Cityscape Real Estate Ltd.");
+assert.equal(ahsanView.brokerageAddress, "885 Plymouth Dr #2\nMississauga, ON L5V 0B5");
+assert.notEqual(ahsanView.portraitUrl, vanitaView.portraitUrl);
+assert.notEqual(ahsanView.portraitMobileUrl, vanitaView.portraitMobileUrl);
+assert.equal(ahsanView.portraitUrl === "https://example.test/ahsan-profile.jpg", false);
+assert.equal(prestigeWebsiteLogo(ahsanId, ahsanSlug), ahsanLogo);
+assert.equal(prestigeWebsiteMark(ahsanId, ahsanSlug), ahsanMark);
+assert.equal(prestigeWebsiteLogo(ahsanId, vanita.workspaceSlug), null);
+assert.equal(prestigeWebsiteLogo(vanita.workspaceId, ahsanSlug), null);
+assert.equal(prestigeWebsitePortrait(ahsanId, vanita.workspaceSlug), null);
+assert.equal(prestigeWebsitePortrait(vanita.workspaceId, ahsanSlug), null);
+assert.equal(prestigeWebsitePortraitMobile(vanita.workspaceId, ahsanSlug), null);
+assert.equal(prestigeHasWebsiteWordmark(ahsanSlug), true);
+assert.equal(
+  resolvePrestigeCollectionView({ ...ahsan, logoUrl: ahsanLogo }).headerWordmark,
+  true,
+);
+assert.equal(
+  resolvePrestigeCollectionView({ ...ahsan, workspaceSlug: "vanita-bassi", logoUrl: ahsanLogo }).headerWordmark,
+  false,
+);
+assert.equal(existsSync(join(root, "public/tenant-website/ahsan-wali/logo.png")), true);
+assert.equal(existsSync(join(root, "public/tenant-website/ahsan-wali/portrait.png")), true);
+assert.equal(existsSync(join(root, "public/tenant-website/ahsan-wali/portrait-mobile.png")), true);
+assert.equal(existsSync(join(root, "public/tenant-website/ahsan-wali/mark.svg")), true);
+assert.equal(vanitaView.portraitUrl, websitePortrait);
+assert.equal(vanitaView.brokerageAddress, null);
+
 const componentDir = join(root, "src/components/templates/prestige-collection");
 const source = readdirSync(componentDir)
   .filter((name) => name.endsWith(".tsx") || name.endsWith(".ts") || name.endsWith(".css"))
@@ -166,6 +224,8 @@ const source = readdirSync(componentDir)
   .join("\n");
 for (const forbidden of [
   "Vanita",
+  "Ahsan",
+  "ahsansellshome",
   "Northstar",
   "vanitahomes",
   "4168055672",

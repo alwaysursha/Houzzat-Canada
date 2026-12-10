@@ -13,7 +13,7 @@ export type PrestigeWorkspaceContent = {
   suggestedSearches: PrestigeSuggestedSearch[];
   /** Website design asset. Independent of the agent profile photograph. */
   marketingPortraitUrl?: string | null;
-  /** Transparent cutout used only on this workspace's mobile hero. */
+  /** Transparent cutout for this workspace's desktop and mobile heroes. */
   marketingPortraitMobileUrl?: string | null;
   /** Full wordmark. Independent of the Prestige default and of other workspaces. */
   marketingLogoUrl?: string | null;
@@ -57,6 +57,38 @@ const BY_WORKSPACE_ID: Record<string, PrestigeWorkspaceContent> = {
     marketingMarkUrl: "/tenant-website/vanita-bassi/mark.svg",
     marketingPortraitSlug: "vanita-bassi",
   },
+  cmxgbu7x1002q08jqdvkcdh2q: {
+    territory: "Toronto & the GTA",
+    serviceAreas: [
+      "Mississauga",
+      "Toronto",
+      "Etobicoke",
+      "Brampton",
+      "Oakville",
+      "Vaughan",
+      "Milton",
+      "Downtown Toronto",
+    ],
+    suggestedSearches: [
+      {
+        label: "Homes in Mississauga",
+        href: "/search?transactionType=SALE&cities=Mississauga",
+      },
+      {
+        label: "Condos in Mississauga",
+        href: "/search?transactionType=SALE&cities=Mississauga&propertyTypes=CONDO_APT",
+      },
+      {
+        label: "Homes in Toronto",
+        href: "/search?transactionType=SALE&cities=Toronto",
+      },
+    ],
+    marketingPortraitUrl: "/tenant-website/ahsan-wali/portrait.png",
+    marketingPortraitMobileUrl: "/tenant-website/ahsan-wali/portrait-mobile.png",
+    marketingLogoUrl: "/tenant-website/ahsan-wali/logo.png",
+    marketingMarkUrl: "/tenant-website/ahsan-wali/mark.svg",
+    marketingPortraitSlug: "ahsan-wali",
+  },
 };
 
 export function prestigeWorkspaceContent(workspaceId: string): PrestigeWorkspaceContent | null {
@@ -74,7 +106,7 @@ export function prestigeWebsitePortrait(workspaceId: string, workspaceSlug: stri
   return prestigeDesign(workspaceId, workspaceSlug)?.marketingPortraitUrl?.trim() || null;
 }
 
-/** Transparent mobile-hero cutout. Other workspaces, and the desktop hero, do not receive it. */
+/** Transparent hero cutout. Other workspaces do not receive it. */
 export function prestigeWebsitePortraitMobile(workspaceId: string, workspaceSlug: string): string | null {
   return prestigeDesign(workspaceId, workspaceSlug)?.marketingPortraitMobileUrl?.trim() || null;
 }
