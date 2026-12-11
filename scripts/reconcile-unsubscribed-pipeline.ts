@@ -5,5 +5,12 @@
  */
 import { reconcileGloballyUnsubscribedLeads } from "../src/lib/crm/unsubscribe-lead";
 
-const counts = await reconcileGloballyUnsubscribedLeads();
-console.log(JSON.stringify(counts));
+async function main() {
+  const counts = await reconcileGloballyUnsubscribedLeads();
+  console.log(JSON.stringify(counts));
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
