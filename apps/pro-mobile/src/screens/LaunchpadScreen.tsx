@@ -3,9 +3,10 @@
  * Data: GET /api/mobile/v2/launchpad
  */
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   LayoutAnimation,
   Platform,
   RefreshControl,
@@ -14,10 +15,13 @@ import {
   Text,
   TouchableOpacity,
   UIManager,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { mobileApiClient } from "../api/client";
-import { AgentServicesComingSoonBanner } from "../components/AgentServicesComingSoonBanner";
+import { MobileApiClient, mobileApiClient } from "../api/client";
+import { subscribeAppResume } from "../lib/app-resume";
+import { markPerf } from "../lib/dev-perf";
+import { LaunchpadDeskSections } from "../components/LaunchpadDeskSections";
 import {
   LaunchpadStatsIcon,
   LaunchpadTaskIcon,
@@ -29,6 +33,8 @@ import {
   type MobileLaunchpadCachePayload,
 } from "../lib/lead-tab-cache";
 import { useAuth } from "../state/AuthContext";
+import { useFocusEffect } from "@react-navigation/native";
+import { useVisibleScreen } from "../hooks/useVisibleScreen";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -36,12 +42,22 @@ if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental
 
 type ModuleId =
   | "callNew"
-  | "contacted"
   | "messages"
   | "tasks"
   | "statistics"
   | "online"
   | "hot";
+
+const LAUNCHPAD_TABS = ["Quick Modules", "Appointments", "Engagements", "Actions"] as const;
+const ZERO_COUNT = "#94A3B8";
+const OVERDUE_RED = "#E11D48";
+
+function countTone(value: number, color: string, overdue = false) {
+  return {
+    color: value === 0 ? ZERO_COUNT : overdue ? OVERDUE_RED : color,
+    fontWeight: "800" as const,
+  };
+}
 
 type LeadPreview = {
   id: string;
@@ -90,7 +106,16 @@ type UnreadMessagePreview = {
   lastMessageAt: string;
 };
 
-type LaunchpadData = MobileLaunchpadCachePayload & {
+type LaunchpadData = Omit<
+  MobileLaunchpadCachePayload,
+  | "callNewLeads"
+  | "contactedLeads"
+  | "openTasks"
+  | "onlineLeads"
+  | "hotLeads"
+  | "unreadMessages"
+  | "contactRequested"
+> & {
   callNewLeads: LeadPreview[];
   contactedLeads: LeadPreview[];
   openTasks: TaskPreview[];
@@ -102,10 +127,19 @@ type LaunchpadData = MobileLaunchpadCachePayload & {
 
 interface LaunchpadScreenProps {
   onNavigateToLeads: (statusFilter?: string) => void;
+  onNavigateToOnlineLeads: (leadIds: string[]) => void;
+  onNavigateToHotLeads: (leadIds: string[]) => void;
+  onOpenChat: (leadId: string, title: string) => void;
   onNavigateToTasks: () => void;
   onNavigateToStatistics: () => void;
   onNavigateToChats: () => void;
   onOpenLead: (leadId: string, leadIds?: string[]) => void;
+  onOpenAppointment: (appointmentId: string) => void;
+  onOpenFullOnlineList?: () => void;
+}
+
+function idsOf(rows: ReadonlyArray<{ id?: unknown }>): string[] {
+  return rows.flatMap((row) => (typeof row.id === "string" ? [row.id] : []));
 }
 
 function leadLabel(lead: LeadPreview | ContactRequestedPreview): string {
@@ -164,12 +198,17 @@ function emptyLaunchpad(workspaceId: string): LaunchpadData {
 
 export function LaunchpadScreen({
   onNavigateToLeads,
+  onNavigateToOnlineLeads,
+  onNavigateToHotLeads,
+  onOpenChat,
   onNavigateToTasks,
   onNavigateToStatistics,
   onNavigateToChats,
   onOpenLead,
+  onOpenAppointment,
+  onOpenFullOnlineList,
 }: LaunchpadScreenProps) {
-  const { activeWorkspace, activeMembership } = useAuth();
+  const { user, activeWorkspace, activeMembership } = useAuth();
   const workspaceId = activeWorkspace?.id;
   const cacheKey = workspaceId ? launchpadCacheKey(workspaceId) : "";
   const cached = cacheKey ? launchpadCache.get(cacheKey)?.launchpad : undefined;
@@ -183,6 +222,36 @@ export function LaunchpadScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedModule, setExpandedModule] = useState<ModuleId | null>(null);
+  const [deskRevision, setDeskRevision] = useState(0);
+  const { width } = useWindowDimensions();
+  const pagerRef = useRef<{
+    scrollTo: (options: { x?: number; y?: number; animated?: boolean }) => void;
+  } | null>(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const [page, setPage] = useState(0);
+  const pageRef = useRef(0);
+  const [pageHeight, setPageHeight] = useState(0);
+  const goToPage = useCallback(
+    (index: number) => {
+      pageRef.current = index;
+      pagerRef.current?.scrollTo({ x: width * index, animated: true });
+      setPage(index);
+    },
+    [width],
+  );
+  const restorePage = useCallback(() => {
+    pagerRef.current?.scrollTo({ x: width * pageRef.current, animated: false });
+  }, [width]);
+  useEffect(() => {
+    if (pageHeight <= 0 || width <= 0) return;
+    restorePage();
+  }, [pageHeight, width, restorePage]);
+  useFocusEffect(
+    useCallback(() => {
+      const frame = requestAnimationFrame(restorePage);
+      return () => cancelAnimationFrame(frame);
+    }, [restorePage]),
+  );
 
   const now = new Date();
   const dateFormatted = now.toLocaleDateString("en-CA", {
@@ -204,9 +273,11 @@ export function LaunchpadScreen({
         const res = await mobileApiClient.get<{
           ok?: boolean;
           data?: LaunchpadData;
-        }>("/launchpad");
+        }>("/launchpad", { cache: isPull ? "reload" : "default" });
 
+        if (!mobileApiClient.workspaceStill(workspaceId)) return;
         if (!res.ok) {
+          if (res.message === MobileApiClient.staleSessionMessage) return;
           setError(res.message || "Couldn't load Launchpad");
           return;
         }
@@ -244,6 +315,8 @@ export function LaunchpadScreen({
         };
 
         setData(next);
+        markPerf("launchpad-paint");
+        setDeskRevision((current) => current + 1);
         launchpadCache.set(launchpadCacheKey(workspaceId), {
           launchpad: next,
           timestamp: Date.now(),
@@ -263,20 +336,28 @@ export function LaunchpadScreen({
   useEffect(() => {
     if (!workspaceId) return;
     const entry = launchpadCache.get(launchpadCacheKey(workspaceId));
-    const FRESH_MS = 60_000;
     if (entry) {
       setData(entry.launchpad as LaunchpadData);
+      markPerf("launchpad-paint");
       setLoading(false);
-      // Skip immediate refetch when hydrated cache is still fresh.
-      if (Date.now() - entry.timestamp < FRESH_MS) {
-        return;
-      }
     } else {
       setData(emptyLaunchpad(workspaceId));
       setLoading(true);
     }
     void load(false);
   }, [workspaceId, load]);
+
+  const visible = useVisibleScreen();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const resumeReady = useRef(false);
+  useEffect(() => {
+    resumeReady.current = true;
+    return subscribeAppResume(() => {
+      if (!resumeReady.current || !visibleRef.current || !workspaceId) return;
+      void load(false);
+    });
+  }, [load, workspaceId]);
 
   const toggleModule = (id: ModuleId) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -290,7 +371,7 @@ export function LaunchpadScreen({
   const modules: Array<{
     id: ModuleId;
     title: string;
-    subtitle: string;
+    subtitle: React.ReactNode;
     accentColor: string;
     icon: React.ReactNode;
     linkLabel: string;
@@ -300,7 +381,12 @@ export function LaunchpadScreen({
     {
       id: "callNew",
       title: "Call New Leads",
-      subtitle: `${data.newLeadCount} new leads to call`,
+      subtitle: (
+        <Text style={styles.moduleSubtitle}>
+          <Text style={countTone(data.newLeadCount, "#E11D48")}>{data.newLeadCount}</Text>
+          {" new leads to call"}
+        </Text>
+      ),
       accentColor: "#E11D48",
       icon: <Text style={styles.moduleIconText}>📞</Text>,
       linkLabel: "Open in leads dashboard",
@@ -319,35 +405,30 @@ export function LaunchpadScreen({
       ),
     },
     {
-      id: "contacted",
-      title: "Contacted Leads",
-      subtitle: `${data.contactedCount} clients to follow up with`,
-      accentColor: "#D97706",
-      icon: <Text style={styles.moduleIconText}>👤</Text>,
-      linkLabel: "Open in leads dashboard",
-      onLink: () => onNavigateToLeads("CONTACTED"),
-      body: (
-        <LeadList
-          leads={data.contactedLeads}
-          empty="No follow-up leads right now."
-          onSelect={(id) =>
-            openLeadFromList(
-              id,
-              data.contactedLeads.map((l) => l.id),
-            )
-          }
-        />
-      ),
-    },
-    {
       id: "messages",
       title: "New Messages",
       subtitle:
-        data.unreadMessageCount === 0
-          ? "No unread texts or chats"
-          : data.unreadConversationCount === 1
-            ? `${data.unreadMessageCount} unread message${data.unreadMessageCount === 1 ? "" : "s"}`
-            : `${data.unreadMessageCount} unread · ${data.unreadConversationCount} conversations`,
+        data.unreadMessageCount === 0 ? (
+          <Text style={styles.moduleSubtitle}>No unread texts or chats</Text>
+        ) : data.unreadConversationCount === 1 ? (
+          <Text style={styles.moduleSubtitle}>
+            <Text style={countTone(data.unreadMessageCount, "#0284C7")}>
+              {data.unreadMessageCount}
+            </Text>
+            {` unread message${data.unreadMessageCount === 1 ? "" : "s"}`}
+          </Text>
+        ) : (
+          <Text style={styles.moduleSubtitle}>
+            <Text style={countTone(data.unreadMessageCount, "#0284C7")}>
+              {data.unreadMessageCount}
+            </Text>
+            {" unread · "}
+            <Text style={countTone(data.unreadConversationCount, "#0284C7")}>
+              {data.unreadConversationCount}
+            </Text>
+            {" conversations"}
+          </Text>
+        ),
       accentColor: "#0284C7",
       icon: <Text style={styles.moduleIconText}>💬</Text>,
       linkLabel: "Open chats inbox",
@@ -356,19 +437,31 @@ export function LaunchpadScreen({
         <MessageList
           messages={data.unreadMessages}
           empty="No unread texts or chats right now."
-          onSelect={(leadId) =>
-            openLeadFromList(
-              leadId,
-              data.unreadMessages.map((m) => m.leadId),
-            )
-          }
+          onSelect={(leadId) => {
+            const row = data.unreadMessages.find((message) => message.leadId === leadId);
+            const title =
+              row && typeof row.displayName === "string" && row.displayName.trim()
+                ? row.displayName.trim()
+                : "Conversation";
+            onOpenChat(leadId, title);
+          }}
         />
       ),
     },
     {
       id: "tasks",
       title: "Due Tasks",
-      subtitle: `${data.overdueTaskCount} Overdue · ${data.dueTodayCount} Due Today`,
+      subtitle: (
+        <Text style={styles.moduleSubtitle}>
+          <Text style={countTone(data.overdueTaskCount, OVERDUE_RED, true)}>
+            {data.overdueTaskCount}
+          </Text>
+          <Text style={styles.overdueWord}> Overdue</Text>
+          {" · "}
+          <Text style={countTone(data.dueTodayCount, "#F59E0B")}>{data.dueTodayCount}</Text>
+          {" Due Today"}
+        </Text>
+      ),
       accentColor: "#F59E0B",
       icon: <LaunchpadTaskIcon color="#F59E0B" size={16} />,
       linkLabel: "Open tasks",
@@ -385,9 +478,15 @@ export function LaunchpadScreen({
       id: "statistics",
       title: "Statistics",
       subtitle:
-        data.avgResponseMins > 0
-          ? `Response Time · ${data.avgResponseMins} mins`
-          : "Response Time · —",
+        data.avgResponseMins > 0 ? (
+          <Text style={styles.moduleSubtitle}>
+            {"Response Time · "}
+            <Text style={countTone(data.avgResponseMins, "#2B6CB0")}>{data.avgResponseMins}</Text>
+            {" mins"}
+          </Text>
+        ) : (
+          <Text style={styles.moduleSubtitle}>Response Time · —</Text>
+        ),
       accentColor: "#2B6CB0",
       icon: <LaunchpadStatsIcon color="#2B6CB0" size={16} />,
       linkLabel: "Open statistics",
@@ -407,35 +506,54 @@ export function LaunchpadScreen({
       id: "online",
       title: "Online Leads",
       subtitle:
-        data.onlineLeads.length === 0
-          ? "No leads active on the site right now"
-          : `${data.onlineLeads.length} lead${data.onlineLeads.length === 1 ? "" : "s"} active on the site`,
+        data.onlineLeads.length === 0 ? (
+          <Text style={styles.moduleSubtitle}>No leads active on the site right now</Text>
+        ) : (
+          <Text style={styles.moduleSubtitle}>
+            <Text style={countTone(data.onlineLeads.length, "#059669")}>
+              {data.onlineLeads.length}
+            </Text>
+            {` lead${data.onlineLeads.length === 1 ? "" : "s"} active on the site`}
+          </Text>
+        ),
       accentColor: "#059669",
       icon: <Text style={styles.moduleIconText}>⚡</Text>,
       linkLabel: "Open in leads dashboard",
-      onLink: () => onNavigateToLeads("ALL"),
+      onLink: () => onNavigateToOnlineLeads(idsOf(data.onlineLeads)),
       body: (
-        <LeadList
-          leads={data.onlineLeads}
-          empty="Nobody from your desk is on the website right now."
-          showOnline
-          onSelect={(id) =>
-            openLeadFromList(
-              id,
-              data.onlineLeads.map((l) => l.id),
-            )
-          }
-        />
+        <View>
+          <LeadList
+            leads={data.onlineLeads}
+            empty="Nobody from your desk is on the website right now."
+            showOnline
+            onSelect={(id) =>
+              openLeadFromList(
+                id,
+                data.onlineLeads.map((l) => l.id),
+              )
+            }
+          />
+          {onOpenFullOnlineList ? (
+            <TouchableOpacity onPress={onOpenFullOnlineList} style={styles.onlineFullList}>
+              <Text style={styles.onlineFullListText}>Complete online list</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       ),
     },
     {
       id: "hot",
       title: "Hot Pipeline",
-      subtitle: `${data.hotCount} leads scoring hot right now`,
+      subtitle: (
+        <Text style={styles.moduleSubtitle}>
+          <Text style={countTone(data.hotCount, "#0F6B4C")}>{data.hotCount}</Text>
+          {" leads scoring hot right now"}
+        </Text>
+      ),
       accentColor: "#0F6B4C",
       icon: <Text style={styles.moduleIconText}>🔥</Text>,
       linkLabel: "Open hot leads",
-      onLink: () => onNavigateToLeads("ALL"),
+      onLink: () => onNavigateToHotLeads(idsOf(data.hotLeads)),
       body: (
         <LeadList
           leads={data.hotLeads}
@@ -451,61 +569,124 @@ export function LaunchpadScreen({
     },
   ];
 
-  const tasksDueLine =
-    data.dueTodayCount === 1
-      ? "1 task"
-      : `${data.dueTodayCount} tasks`;
-  const overdueLine =
-    data.overdueTaskCount === 1
-      ? "1 overdue"
-      : `${data.overdueTaskCount} overdue`;
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={() => {
+        if (workspaceId) clearLaunchpadCache(workspaceId);
+        void load(true);
+      }}
+      tintColor="#0F6B4C"
+      colors={["#0F6B4C"]}
+    />
+  );
+  const tabWidth = width / LAUNCHPAD_TABS.length;
+  const indicatorX = scrollX.interpolate({
+    inputRange: [0, Math.max(width, 1)],
+    outputRange: [0, tabWidth],
+  });
+  const pageStyle = { width, height: pageHeight };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            if (workspaceId) clearLaunchpadCache(workspaceId);
-            void load(true);
-          }}
-          tintColor="#0F6B4C"
-          colors={["#0F6B4C"]}
-        />
-      }
+    <LaunchpadDeskSections
+      revision={deskRevision}
+      dueTodayCount={data.dueTodayCount}
+      hotLeads={data.hotLeads}
+      tasks={data.openTasks}
+      contacts={data.contactRequested}
+      onOpenLead={(leadId) => onOpenLead(leadId)}
+      onOpenTasks={onNavigateToTasks}
+      onOpenAppointment={onOpenAppointment}
+      onOpenChat={onOpenChat}
+      refreshControl={refreshControl}
     >
+      {(slots) => (
+        <View style={styles.container}>
+          <View style={styles.launchpadTop}>
       <View style={styles.dateHeaderSection}>
+        {user?.name ? (
+          <Text style={styles.agentName} numberOfLines={1}>
+            {user.name}
+          </Text>
+        ) : null}
         <Text style={styles.dateTitle}>{dateFormatted}</Text>
         <Text style={styles.dateSubtitle}>
-          Today you have <Text style={styles.highlightCount}>{tasksDueLine}</Text>{" "}
-          due
-          {data.overdueTaskCount > 0 ? (
-            <>
-              {" · "}
-              <Text style={styles.highlightCount}>{overdueLine}</Text>
-              {"."}
-            </>
-          ) : (
-            "."
-          )}
+          Today you have{" "}
+          <Text style={countTone(data.dueTodayCount, "#0F6B4C")}>{data.dueTodayCount}</Text>
+          {data.dueTodayCount === 1 ? " task" : " tasks"} due ·{" "}
+          <Text style={countTone(data.overdueTaskCount, OVERDUE_RED, true)}>
+            {data.overdueTaskCount}
+          </Text>
+          <Text style={styles.overdueWord}> overdue</Text>
+          .
         </Text>
       </View>
-
-      <AgentServicesComingSoonBanner />
-
-      <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeading}>Quick Modules</Text>
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => onNavigateToLeads("NEW_LEAD")}
-        >
-          <Text style={styles.sectionActionText}>VIEW CRM</Text>
-        </TouchableOpacity>
-      </View>
-
+          </View>
+          <View style={styles.tabBar}>
+            {LAUNCHPAD_TABS.map((label, index) => (
+              <TouchableOpacity
+                key={label}
+                style={styles.tab}
+                activeOpacity={0.8}
+                onPress={() => goToPage(index)}
+              >
+                <Text
+                  style={[styles.tabLabel, page === index && styles.tabLabelOn]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+            <Animated.View
+              style={[
+                styles.tabIndicator,
+                { width: tabWidth, transform: [{ translateX: indicatorX }] },
+              ]}
+            />
+          </View>
+          <View
+            style={styles.pagerHost}
+            onLayout={(event: { nativeEvent: { layout: { height: number } } }) => {
+              const next = Math.round(event.nativeEvent.layout.height);
+              if (next <= 0) return;
+              setPageHeight((current) => (current === next ? current : next));
+            }}
+          >
+            {pageHeight > 0 ? (
+              <Animated.ScrollView
+                ref={pagerRef}
+                horizontal
+                pagingEnabled
+                nestedScrollEnabled
+                directionalLockEnabled
+                keyboardShouldPersistTaps="handled"
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                decelerationRate="fast"
+                onScroll={Animated.event(
+                  [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+                  { useNativeDriver: true },
+                )}
+                onMomentumScrollEnd={(event: {
+                  nativeEvent: { contentOffset: { x: number } };
+                }) => {
+                  const index = Math.round(
+                    event.nativeEvent.contentOffset.x / Math.max(width, 1),
+                  );
+                  pageRef.current = index;
+                  setPage((current) => (current === index ? current : index));
+                }}
+                style={{ height: pageHeight }}
+              >
+                <View style={pageStyle}>
+                  <ScrollView
+                    style={[styles.pageScroll, { height: pageHeight }]}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled
+                    refreshControl={refreshControl}
+                  >
       {loading && !cached ? (
         <View style={styles.loadingBox}>
           <ActivityIndicator color="#0F6B4C" />
@@ -540,7 +721,7 @@ export function LaunchpadScreen({
                 <View style={styles.moduleIconBox}>{mod.icon}</View>
                 <View style={styles.moduleInfo}>
                   <Text style={styles.moduleTitle}>{mod.title}</Text>
-                  <Text style={styles.moduleSubtitle}>{mod.subtitle}</Text>
+                  {mod.subtitle}
                 </View>
                 <Text
                   style={[
@@ -568,61 +749,6 @@ export function LaunchpadScreen({
           );
         })}
       </View>
-
-      <View style={styles.contactRequestedCard}>
-        <View style={styles.crHeaderRow}>
-          <Text style={styles.crTitle}>Contact Requested</Text>
-          <View style={styles.liveTag}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>
-              {data.contactRequested.length > 0
-                ? `${data.contactRequested.length}`
-                : "READY"}
-            </Text>
-          </View>
-        </View>
-        {data.contactRequested.length === 0 ? (
-          <Text style={styles.crBodyText}>
-            Inbound property inquiries and viewing requests routed to your desk
-            will appear here.
-          </Text>
-        ) : (
-          <View style={styles.crList}>
-            {data.contactRequested.slice(0, 8).map((lead) => (
-              <TouchableOpacity
-                key={lead.id}
-                style={styles.crRow}
-                activeOpacity={0.75}
-                onPress={() =>
-                  openLeadFromList(
-                    lead.id,
-                    data.contactRequested.map((l) => l.id),
-                  )
-                }
-              >
-                <View style={styles.crRowMain}>
-                  <Text style={styles.crRowName} numberOfLines={1}>
-                    {leadLabel(lead)}
-                  </Text>
-                  <Text style={styles.crRowMeta} numberOfLines={1}>
-                    {lead.status.replace(/_/g, " ")}
-                    {lead.listingMls ? ` · MLS ${lead.listingMls}` : ""}
-                  </Text>
-                </View>
-                {lead.isOnline ? (
-                  <View style={styles.onlinePill}>
-                    <View style={styles.onlineDot} />
-                    <Text style={styles.onlineText}>Online</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.crChevron}>›</Text>
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </View>
-
       <View style={styles.securityFooterCard}>
         <Text style={styles.secTitle}>Tenant Isolation & Authority</Text>
         <View style={styles.secRow}>
@@ -644,7 +770,27 @@ export function LaunchpadScreen({
           </Text>
         </View>
       </View>
-    </ScrollView>
+                  </ScrollView>
+                </View>
+                <View style={pageStyle}>
+                  <ScrollView
+                    style={[styles.pageScroll, { height: pageHeight }]}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled
+                    refreshControl={refreshControl}
+                  >
+                    {slots.appointments}
+                  </ScrollView>
+                </View>
+                <View style={pageStyle}>{slots.engagements}</View>
+                <View style={pageStyle}>{slots.actions}</View>
+              </Animated.ScrollView>
+            ) : null}
+          </View>
+        </View>
+      )}
+    </LaunchpadDeskSections>
   );
 }
 
@@ -801,48 +947,73 @@ function TaskList({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F4F6F8",
+    backgroundColor: "#F5F7FA",
   },
+  launchpadTop: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  tabBar: {
+    flexDirection: "row",
+    marginTop: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
+  },
+  tab: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  tabLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#64748B",
+  },
+  tabLabelOn: {
+    color: "#0F6B4C",
+  },
+  tabIndicator: {
+    position: "absolute",
+    left: 0,
+    bottom: 0,
+    height: 2,
+    backgroundColor: "#0F6B4C",
+  },
+  pagerHost: { flex: 1 },
+  pageScroll: { flex: 1 },
   scrollContent: {
-    padding: 16,
-    paddingBottom: Platform.OS === "android" ? 36 : 24,
-    gap: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 28,
   },
   dateHeaderSection: {
     marginBottom: 4,
   },
   dateTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "800",
-    color: "#1E2A38",
-    letterSpacing: -0.5,
+    color: "#152336",
+    letterSpacing: -0.4,
+  },
+  agentName: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#152336",
+    marginBottom: 1,
   },
   dateSubtitle: {
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 18,
+    fontWeight: "700",
     color: "#2B6CB0",
-    marginTop: 4,
+    marginTop: 2,
+  },
+  overdueWord: {
+    color: "#E11D48",
+    fontWeight: "800",
   },
   highlightCount: {
     fontWeight: "800",
     color: "#1E2A38",
-  },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  sectionHeading: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#1E2A38",
-  },
-  sectionActionText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#0F6B4C",
-    letterSpacing: 0.5,
   },
   loadingBox: {
     flexDirection: "row",
@@ -874,7 +1045,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   modulesStack: {
-    gap: 10,
+    gap: 8,
   },
   moduleCard: {
     backgroundColor: "#FFFFFF",
@@ -891,8 +1062,8 @@ const styles = StyleSheet.create({
   moduleCardHeader: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderLeftWidth: 4,
   },
   moduleIconBox: {
@@ -907,13 +1078,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   moduleTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
-    color: "#1E2A38",
+    color: "#152336",
   },
   moduleSubtitle: {
-    fontSize: 12,
-    fontWeight: "500",
+    fontSize: 15,
+    fontWeight: "600",
     color: "#5B6775",
     marginTop: 2,
   },
@@ -1021,16 +1192,12 @@ const styles = StyleSheet.create({
   },
   contactRequestedCard: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#D8DEE6",
-    padding: 16,
-    gap: 10,
-    shadowColor: "rgba(15, 23, 42, 0.04)",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 1,
-    shadowRadius: 2,
-    elevation: 1,
+    borderColor: "#E2E8F0",
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 8,
   },
   crHeaderRow: {
     flexDirection: "row",
@@ -1038,9 +1205,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   crTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "700",
-    color: "#1E2A38",
+    color: "#152336",
   },
   liveTag: {
     flexDirection: "row",
@@ -1064,34 +1231,31 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   crBodyText: {
-    fontSize: 12,
-    color: "#5B6775",
-    lineHeight: 18,
+    fontSize: 14,
+    color: "#64748B",
+    lineHeight: 20,
+    paddingVertical: 12,
   },
-  crList: {
-    gap: 6,
-  },
+  crList: {},
   crRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+    gap: 12,
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#E2E8F0",
   },
   crRowMain: {
     flex: 1,
     minWidth: 0,
   },
   crRowName: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "700",
-    color: "#1E2A38",
+    color: "#152336",
   },
   crRowMeta: {
-    fontSize: 11,
+    fontSize: 13,
     color: "#64748B",
     marginTop: 2,
   },
@@ -1128,6 +1292,7 @@ const styles = StyleSheet.create({
     borderColor: "#E2E8F0",
     padding: 14,
     gap: 6,
+    marginTop: 12,
   },
   secTitle: {
     fontSize: 12,
@@ -1154,4 +1319,6 @@ const styles = StyleSheet.create({
     maxWidth: "65%",
     textAlign: "right",
   },
+  onlineFullList: { marginTop: 8, alignSelf: "flex-start" },
+  onlineFullListText: { color: "#0F6B4C", fontSize: 13, fontWeight: "700" },
 });

@@ -1,5 +1,5 @@
 /**
- * Listing detail action sheet — Email / Text / WhatsApp / Copy link / Add to viewing.
+ * Listing detail action sheet — Email / Message / WhatsApp / Copy link / Add to viewing.
  *
  * Intentionally NOT a nested RN <Modal>. Nesting Modal inside PropertyDetailModal's
  * Modal leaves an Android Dialog host that eats taps after hardware back (scroll
@@ -28,11 +28,15 @@ type ListingActionsSheetProps = {
   showAddToViewing: boolean;
   onClose: () => void;
   onAddToViewing?: () => void;
+  /** Send through the in-app listing email instead of the device mail app. */
+  onEmailListing?: () => void;
+  /** Send through the lead chat instead of the device SMS app. */
+  onMessageListing?: () => void;
 };
 
 const SHARE_ROWS: { channel: ListingShareChannel; label: string }[] = [
   { channel: "email", label: "Email listing" },
-  { channel: "sms", label: "Text listing" },
+  { channel: "sms", label: "Message listing" },
   { channel: "whatsapp", label: "WhatsApp" },
   { channel: "copy_link", label: "Copy link" },
 ];
@@ -43,6 +47,8 @@ export function ListingActionsSheet({
   showAddToViewing,
   onClose,
   onAddToViewing,
+  onEmailListing,
+  onMessageListing,
 }: ListingActionsSheetProps) {
   const [busy, setBusy] = useState(false);
 
@@ -54,12 +60,20 @@ export function ListingActionsSheet({
       try {
         switch (channel) {
           case "email": {
+            if (onEmailListing) {
+              onEmailListing();
+              break;
+            }
             const subject = encodeURIComponent(payload.subject);
             const body = encodeURIComponent(payload.body);
             await Linking.openURL(`mailto:?subject=${subject}&body=${body}`);
             break;
           }
           case "sms": {
+            if (onMessageListing) {
+              onMessageListing();
+              break;
+            }
             const body = encodeURIComponent(payload.body);
             await Linking.openURL(`sms:?body=${body}`);
             break;
@@ -85,7 +99,7 @@ export function ListingActionsSheet({
         setBusy(false);
       }
     },
-    [listing, busy, onClose],
+    [listing, busy, onClose, onEmailListing, onMessageListing],
   );
 
   const handleAddToViewing = useCallback(() => {

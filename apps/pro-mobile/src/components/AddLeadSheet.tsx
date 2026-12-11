@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { sendWelcomeEmailField } from "../lib/add-lead-submit";
+import { formatPhoneAsYouType } from "../lib/phone-display";
 import {
-  ActivityIndicator,
-  Alert,
   Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,265 +11,336 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { mobileApiClient } from "../api/client";
 
-const ATTESTATION =
+export const LEAD_CONTACT_ATTESTATION =
   "I confirm I have documented the applicable permission or lawful basis to contact this lead.";
 
-const SOURCES = [
-  "Manual Entry",
-  "Referral",
-  "Door Knocking",
-  "Open House",
-  "Cold Calling",
-  "Social Media",
-  "Personal Contact",
-  "Other",
-] as const;
-
-type LeadKind = "buyer" | "seller" | "both";
+type Basis = "" | "express" | "implied";
 
 export function AddLeadSheet({
   visible,
+  saving,
   onClose,
-  onCreated,
+  onSubmit,
 }: {
   visible: boolean;
+  saving: boolean;
   onClose: () => void;
-  onCreated: (leadId: string) => void;
+  onSubmit: (body: Record<string, unknown>) => Promise<string | null>;
 }) {
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [kind, setKind] = useState<LeadKind>("buyer");
-  const [source, setSource] = useState<(typeof SOURCES)[number]>("Manual Entry");
-  const [address, setAddress] = useState("");
-  const [notes, setNotes] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [existingLeadId, setExistingLeadId] = useState<string | null>(null);
+  const [phone, setPhone] = useState("");
+  const [attested, setAttested] = useState(false);
+  const [sendWelcome, setSendWelcome] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const wasVisible = useRef(false);
 
-  const reset = () => {
-    setError(null);
-    setExistingLeadId(null);
+  useEffect(() => {
+    if (visible && !wasVisible.current) {
+      setSendWelcome(false);
+      setName("");
+      setEmail("");
+      setPhone("");
+      setError(null);
+      setAttested(false);
+    }
+    wasVisible.current = visible;
+  }, [visible]);
+  const [buyer, setBuyer] = useState(true);
+  const [seller, setSeller] = useState(false);
+  const [city, setCity] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [beds, setBeds] = useState("");
+  const [baths, setBaths] = useState("");
+  const [buyerAlerts, setBuyerAlerts] = useState(false);
+  const [address, setAddress] = useState("");
+  const [weeklyReports, setWeeklyReports] = useState(false);
+  const [basis, setBasis] = useState<Basis>("");
+  const [method, setMethod] = useState<"verbal" | "written" | "electronic">("written");
+  const [obtainedAt, setObtainedAt] = useState("");
+  const [obtainedBy, setObtainedBy] = useState("");
+  const [disclosures, setDisclosures] = useState(false);
+  const [relationship, setRelationship] = useState("existing_business");
+  const [effectiveFrom, setEffectiveFrom] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [buyerScope, setBuyerScope] = useState(false);
+  const [sellerScope, setSellerScope] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const price = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? Math.round(parsed) : undefined;
   };
 
-  const submit = async () => {
-    if (pending) return;
-    setError(null);
-    setExistingLeadId(null);
-    if (!name.trim() || !email.trim()) {
-      setError("Name and email are required.");
+  const save = () => {
+    if (!buyer && !seller) {
+      setError("Select a buyer profile, a seller profile, or both.");
       return;
     }
-    if (!confirmed) {
-      setError("Confirm permission to contact this lead.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Email is required. Phone-only leads are not supported by the current API.");
       return;
     }
-    setPending(true);
-    const noteLines = [
-      notes.trim(),
-      address.trim() ? `Address: ${address.trim()}` : "",
-    ].filter(Boolean);
-    try {
-      const res = await mobileApiClient.post<{
-        ok: boolean;
-        leadId?: string;
-        message?: string;
-        matches?: { leadId?: string }[];
-      }>("/leads", {
-        name: name.trim(),
-        email: email.trim(),
-        ...(phone.trim() ? { phone: phone.trim() } : {}),
-        sendWelcomeEmail: false,
-        manualSource: source,
-        ...(noteLines.length ? { notes: noteLines.join("\n") } : {}),
-        profiles: {
-          buyer: kind === "buyer" || kind === "both",
-          seller: kind === "seller" || kind === "both",
-        },
-        ...(kind !== "buyer" && address.trim()
-          ? { sellerProperty: { address: address.trim() } }
-          : {}),
-        attestation: { confirmed: true, statement: ATTESTATION },
-      });
-      if (!res.ok) {
-        const details = res.details as
-          | { matches?: { leadId?: string }[] }
-          | undefined;
-        const matchId = details?.matches?.find((match) => match.leadId)?.leadId;
-        if (matchId) setExistingLeadId(matchId);
-        setError(res.message || "Could not create the lead.");
-        return;
-      }
-      const leadId = (res.data as { leadId?: string } | undefined)?.leadId;
-      if (!leadId) {
-        setError("The server did not return the new lead.");
-        return;
-      }
-      Alert.alert("Lead created", "The lead is unverified and was not added to marketing email.");
-      onCreated(leadId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Network error");
-    } finally {
-      setPending(false);
-    }
+    const scope = [
+      buyerScope ? "buyer_digest" : null,
+      sellerScope ? "seller_report" : null,
+    ].filter((item): item is string => Boolean(item));
+    void onSubmit({
+      name: name.trim(),
+      email: email.trim(),
+      phone: phone.trim() || undefined,
+      attestation: attested
+        ? { confirmed: true, statement: LEAD_CONTACT_ATTESTATION }
+        : undefined,
+      profiles: { buyer, seller },
+      buyerSearch: buyer
+        ? {
+            cities: city.trim() ? [city.trim()] : undefined,
+            minPrice: price(minPrice),
+            maxPrice: price(maxPrice),
+            minBeds: price(beds),
+            minBaths: price(baths),
+            alerts: buyerAlerts,
+          }
+        : undefined,
+      sellerProperty:
+        seller && address.trim()
+          ? { address: address.trim(), weeklyReports }
+          : undefined,
+      ...sendWelcomeEmailField(sendWelcome),
+      consent: basis
+        ? {
+            basis,
+            obtainedAt: obtainedAt.trim() || undefined,
+            scope,
+            authorizedChannels: scope.length ? ["email"] : [],
+            ...(basis === "express"
+              ? {
+                  method,
+                  expressObtainedBy: obtainedBy.trim() || undefined,
+                  disclosuresConfirmed: disclosures,
+                }
+              : {
+                  impliedRelationship: relationship,
+                  effectiveFrom: effectiveFrom.trim() || undefined,
+                  expiresAt: expiresAt.trim() || undefined,
+                }),
+          }
+        : undefined,
+    }).then((message) => {
+      if (message) setError(message);
+    });
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.screen}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Add lead</Text>
-          <TouchableOpacity onPress={onClose} disabled={pending}>
-            <Text style={styles.close}>Close</Text>
-          </TouchableOpacity>
-        </View>
-        <ScrollView contentContainerStyle={styles.form}>
-          <Field label="Full name" value={name} onChangeText={(value) => { reset(); setName(value); }} />
-          <Field label="Email" value={email} onChangeText={(value) => { reset(); setEmail(value); }} keyboardType="email-address" />
-          <Field label="Cell number" value={phone} onChangeText={(value) => { reset(); setPhone(value); }} keyboardType="phone-pad" />
-          <Text style={styles.label}>Lead type</Text>
-          <View style={styles.row}>
-            {(["buyer", "seller", "both"] as const).map((item) => (
-              <TouchableOpacity
-                key={item}
-                style={[styles.chip, kind === item && styles.chipOn]}
-                onPress={() => setKind(item)}
-              >
-                <Text style={[styles.chipText, kind === item && styles.chipTextOn]}>
-                  {item === "both" ? "Both" : item === "buyer" ? "Buyer" : "Seller"}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <Text style={styles.label}>Source</Text>
-          <View style={styles.row}>
-            {SOURCES.map((item) => (
-              <TouchableOpacity
-                key={item}
-                style={[styles.chip, source === item && styles.chipOn]}
-                onPress={() => setSource(item)}
-              >
-                <Text style={[styles.chipText, source === item && styles.chipTextOn]}>{item}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <Field label="Address (optional)" value={address} onChangeText={setAddress} />
-          <Field label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
-          <TouchableOpacity style={styles.checkRow} onPress={() => setConfirmed((value) => !value)}>
-            <View style={[styles.box, confirmed && styles.boxOn]} />
-            <Text style={styles.checkText}>{ATTESTATION}</Text>
-          </TouchableOpacity>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          {existingLeadId ? (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.root}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View style={styles.sheet}>
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <Text style={styles.title}>Add Lead</Text>
+            <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Name" placeholderTextColor="#94A3B8" />
+            <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor="#94A3B8" autoCapitalize="none" keyboardType="email-address" />
+            <TextInput
+              style={styles.input}
+              value={phone}
+              onChangeText={(next) => setPhone(formatPhoneAsYouType(next))}
+              placeholder="(123) 456 - 7890"
+              placeholderTextColor="#94A3B8"
+              keyboardType="phone-pad"
+            />
+            <Pressable style={styles.checkRow} onPress={() => setAttested((value) => !value)}>
+              <View style={[styles.box, attested && styles.boxOn]}>
+                {attested ? <Text style={styles.mark}>✓</Text> : null}
+              </View>
+              <Text style={styles.checkText}>{LEAD_CONTACT_ATTESTATION}</Text>
+            </Pressable>
+            <Pressable style={styles.checkRow} onPress={() => setSendWelcome((value) => !value)}>
+              <View style={[styles.box, sendWelcome && styles.boxOn]}>
+                {sendWelcome ? <Text style={styles.mark}>✓</Text> : null}
+              </View>
+              <Text style={styles.checkText}>Send Welcome Email to this lead</Text>
+            </Pressable>
+            <Pressable onPress={() => setAdvanced((value) => !value)}>
+              <Text style={styles.advanced}>{advanced ? "Hide Advanced Settings" : "Advanced Settings"}</Text>
+            </Pressable>
+            {advanced ? (
+              <View>
+                <View style={styles.row}>
+                  <Pressable style={styles.checkRow} onPress={() => setBuyer((value) => !value)}>
+                    <View style={[styles.box, buyer && styles.boxOn]}>{buyer ? <Text style={styles.mark}>✓</Text> : null}</View>
+                    <Text style={styles.checkText}>Buyer</Text>
+                  </Pressable>
+                  <Pressable style={styles.checkRow} onPress={() => setSeller((value) => !value)}>
+                    <View style={[styles.box, seller && styles.boxOn]}>{seller ? <Text style={styles.mark}>✓</Text> : null}</View>
+                    <Text style={styles.checkText}>Seller</Text>
+                  </Pressable>
+                </View>
+                {buyer ? (
+                  <View>
+                    <TextInput style={styles.input} value={city} onChangeText={setCity} placeholder="City" placeholderTextColor="#94A3B8" />
+                    <TextInput style={styles.input} value={minPrice} onChangeText={setMinPrice} placeholder="Min price" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    <TextInput style={styles.input} value={maxPrice} onChangeText={setMaxPrice} placeholder="Max price" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    <TextInput style={styles.input} value={beds} onChangeText={setBeds} placeholder="Min beds" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    <TextInput style={styles.input} value={baths} onChangeText={setBaths} placeholder="Min baths" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    <Pressable style={styles.checkRow} onPress={() => setBuyerAlerts((value) => !value)}>
+                      <View style={[styles.box, buyerAlerts && styles.boxOn]}>{buyerAlerts ? <Text style={styles.mark}>✓</Text> : null}</View>
+                      <Text style={styles.checkText}>Email property alerts</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                {seller ? (
+                  <View>
+                    <TextInput style={styles.input} value={address} onChangeText={setAddress} placeholder="Property address" placeholderTextColor="#94A3B8" />
+                    <Pressable style={styles.checkRow} onPress={() => setWeeklyReports((value) => !value)}>
+                      <View style={[styles.box, weeklyReports && styles.boxOn]}>{weeklyReports ? <Text style={styles.mark}>✓</Text> : null}</View>
+                      <Text style={styles.checkText}>Weekly neighbourhood report</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                <Text style={styles.label}>Customer consent for those emails</Text>
+                <View style={styles.row}>
+                  {(["", "express", "implied"] as const).map((item) => (
+                    <Pressable key={item || "none"} onPress={() => setBasis(item)}>
+                      <Text style={[styles.chip, basis === item && styles.chipOn]}>
+                        {item === "" ? "Not documented" : item === "express" ? "Express" : "Implied"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {basis === "express" ? (
+                  <View>
+                    <View style={styles.row}>
+                      {(["verbal", "written", "electronic"] as const).map((item) => (
+                        <Pressable key={item} onPress={() => setMethod(item)}>
+                          <Text style={[styles.chip, method === item && styles.chipOn]}>{item}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <TextInput style={styles.input} value={obtainedBy} onChangeText={setObtainedBy} placeholder="Obtained by" placeholderTextColor="#94A3B8" />
+                    <TextInput style={styles.input} value={obtainedAt} onChangeText={setObtainedAt} placeholder="Obtained on YYYY-MM-DD" placeholderTextColor="#94A3B8" />
+                    <Pressable style={styles.checkRow} onPress={() => setDisclosures((value) => !value)}>
+                      <View style={[styles.box, disclosures && styles.boxOn]}>{disclosures ? <Text style={styles.mark}>✓</Text> : null}</View>
+                      <Text style={styles.checkText}>Required disclosures were confirmed</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                {basis === "implied" ? (
+                  <View>
+                    <View style={styles.row}>
+                      {(
+                        [
+                          ["existing_business", "Business"],
+                          ["existing_non_business", "Non-business"],
+                          ["inquiry", "Inquiry"],
+                          ["business_card", "Card"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <Pressable key={value} onPress={() => setRelationship(value)}>
+                          <Text style={[styles.chip, relationship === value && styles.chipOn]}>{label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <TextInput style={styles.input} value={effectiveFrom} onChangeText={setEffectiveFrom} placeholder="Effective from YYYY-MM-DD" placeholderTextColor="#94A3B8" />
+                    <TextInput style={styles.input} value={expiresAt} onChangeText={setExpiresAt} placeholder="Expires YYYY-MM-DD" placeholderTextColor="#94A3B8" />
+                  </View>
+                ) : null}
+                {basis ? (
+                  <View>
+                    <Pressable style={styles.checkRow} onPress={() => setBuyerScope((value) => !value)}>
+                      <View style={[styles.box, buyerScope && styles.boxOn]}>{buyerScope ? <Text style={styles.mark}>✓</Text> : null}</View>
+                      <Text style={styles.checkText}>Covers buyer property alerts</Text>
+                    </Pressable>
+                    <Pressable style={styles.checkRow} onPress={() => setSellerScope((value) => !value)}>
+                      <View style={[styles.box, sellerScope && styles.boxOn]}>{sellerScope ? <Text style={styles.mark}>✓</Text> : null}</View>
+                      <Text style={styles.checkText}>Covers seller neighbourhood reports</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
             <TouchableOpacity
-              style={styles.secondary}
-              onPress={() => onCreated(existingLeadId)}
+              style={[styles.save, (!attested || saving) && styles.saveOff]}
+              disabled={!attested || saving}
+              onPress={save}
             >
-              <Text style={styles.secondaryText}>Open existing lead</Text>
+              <Text style={styles.saveText}>{saving ? "Saving…" : "Create lead"}</Text>
             </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity style={styles.primary} disabled={pending} onPress={() => void submit()}>
-            {pending ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryText}>Create lead</Text>
-            )}
-          </TouchableOpacity>
-        </ScrollView>
+            <TouchableOpacity onPress={onClose}>
+              <Text style={styles.cancel}>Cancel</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
       </View>
     </Modal>
   );
 }
 
-function Field({
-  label,
-  value,
-  onChangeText,
-  keyboardType,
-  multiline,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  keyboardType?: "email-address" | "phone-pad";
-  multiline?: boolean;
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, multiline && styles.inputMulti]}
-        value={value}
-        onChangeText={onChangeText}
-        autoCapitalize={keyboardType ? "none" : "words"}
-        keyboardType={keyboardType}
-        multiline={multiline}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F8FAFC" },
-  header: {
-    paddingTop: 18,
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+  root: { flex: 1, justifyContent: "flex-end" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(15, 23, 42, 0.45)" },
+  sheet: {
+    maxHeight: "92%",
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 28,
   },
-  title: { fontSize: 18, fontWeight: "700", color: "#0F172A" },
-  close: { color: "#475569", fontSize: 15 },
-  form: { padding: 16, paddingBottom: 40 },
-  field: { marginBottom: 12 },
-  label: { fontSize: 12, fontWeight: "600", color: "#334155", marginBottom: 6 },
+  title: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginBottom: 12 },
   input: {
     borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 8,
-    backgroundColor: "#FFFFFF",
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
     fontSize: 15,
     color: "#0F172A",
+    marginBottom: 8,
   },
-  inputMulti: { minHeight: 72, textAlignVertical: "top" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  checkRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 44, marginBottom: 8 },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: "#94A3B8",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  boxOn: { backgroundColor: "#0F6B4C", borderColor: "#0F6B4C" },
+  mark: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  checkText: { flex: 1, fontSize: 14, color: "#1E293B", lineHeight: 20 },
+  advanced: { color: "#0F6B4C", fontWeight: "700", fontSize: 14, marginVertical: 8 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  label: { fontSize: 13, fontWeight: "700", color: "#334155", marginTop: 8, marginBottom: 6 },
   chip: {
     borderWidth: 1,
-    borderColor: "#CBD5E1",
+    borderColor: "#D5E4DC",
     borderRadius: 999,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    backgroundColor: "#FFFFFF",
+    paddingVertical: 8,
+    color: "#334155",
+    overflow: "hidden",
   },
-  chipOn: { backgroundColor: "#0F172A", borderColor: "#0F172A" },
-  chipText: { fontSize: 12, color: "#334155" },
-  chipTextOn: { color: "#FFFFFF" },
-  checkRow: { flexDirection: "row", gap: 8, alignItems: "flex-start", marginVertical: 8 },
-  box: { width: 18, height: 18, borderWidth: 1, borderColor: "#94A3B8", borderRadius: 4, marginTop: 2 },
-  boxOn: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
-  checkText: { flex: 1, fontSize: 12, color: "#334155" },
-  error: { color: "#BC3541", marginBottom: 8 },
-  primary: {
+  chipOn: { backgroundColor: "#0F6B4C", color: "#FFFFFF", borderColor: "#0F6B4C" },
+  error: { color: "#E11D48", fontSize: 13, marginVertical: 6 },
+  save: {
+    backgroundColor: "#0F6B4C",
+    borderRadius: 10,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
     marginTop: 8,
-    backgroundColor: "#0F766E",
-    borderRadius: 10,
-    alignItems: "center",
-    paddingVertical: 12,
   },
-  primaryText: { color: "#FFFFFF", fontWeight: "700" },
-  secondary: {
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: "#334155",
-    borderRadius: 10,
-    alignItems: "center",
-    paddingVertical: 10,
-  },
-  secondaryText: { color: "#0F172A", fontWeight: "600" },
+  saveOff: { opacity: 0.45 },
+  saveText: { color: "#FFFFFF", fontWeight: "800" },
+  cancel: { textAlign: "center", color: "#64748B", fontWeight: "700", paddingVertical: 12 },
 });

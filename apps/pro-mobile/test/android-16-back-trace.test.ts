@@ -1,5 +1,6 @@
 /**
- * Temporary HOUZZAT_BACK_TRACE instrumentation. Logs only; back behavior stays.
+ * Back instrumentation stays in app-owned files.
+ * @react-navigation/native is the stock package and is not patched.
  *
  * Run: node --import tsx apps/pro-mobile/test/android-16-back-trace.test.ts
  */
@@ -75,8 +76,11 @@ function run() {
   assert.ok(instance.includes("native ReactInstanceManager.onBackPressed emit"));
   assert.ok(backHandler.includes(`${PREFIX} js hardwareBackPress delivered`));
   assert.ok(backHandler.includes(`${PREFIX} js BackHandler.exitApp`));
-  assert.ok(navigation.includes(`${PREFIX} react-navigation useBackButton subscribed`));
   assert.ok(navigation.includes("navigation.goBack()"));
+  assert.equal(
+    navigation.includes(`${PREFIX} react-navigation useBackButton subscribed`),
+    false,
+  );
   assert.equal((bridge.match(/nativeSub = bridge.addEventListener\("hardwareBackPress"/g) ?? []).length, 1);
   assert.equal(agent.includes("BackHandler.addEventListener"), false);
   assert.equal(hook.includes("BackHandler.addEventListener"), false);

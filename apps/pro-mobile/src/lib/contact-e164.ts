@@ -9,12 +9,12 @@ export function resolveCommunicationsE164(
   const derived = normalizeToE164(phone);
   if (derived) return derived;
   if (typeof phone === "string" && phone.trim()) return null;
-  return isE164(phoneE164) ? phoneE164 : null;
+  return typeof phoneE164 === "string" && isE164(phoneE164) ? phoneE164 : null;
 }
 
 const E164_PATTERN = /^\+[1-9]\d{7,14}$/;
 
-function isE164(value: string | null | undefined): value is string {
+function isE164(value: string | null | undefined): boolean {
   return typeof value === "string" && E164_PATTERN.test(value);
 }
 

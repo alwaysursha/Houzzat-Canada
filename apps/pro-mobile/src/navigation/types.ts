@@ -14,9 +14,11 @@ export type RootStackParamList = {
 };
 
 /** Phase 3 — Leads tab nested stack. List is root; profile is pushed. */
+export type LeadProfileTab = "emails" | "conversations" | "engagement" | "composeEmail";
+
 export type LeadsStackParamList = {
   LeadsList: undefined;
-  LeadProfile: { leadId: string; leadIds?: string[] };
+  LeadProfile: { leadId: string; leadIds?: string[]; initialTab?: LeadProfileTab };
 };
 
 /** Phase 2 — Agent primary tabs. Tasks is a drawer route, hidden from the bar. */

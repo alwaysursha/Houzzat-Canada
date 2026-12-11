@@ -15,9 +15,34 @@ android {
         applicationId "com.houzzat.pro"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20018
+        versionCode 20015
         versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Production flavor inherits this. The dev flavor turns it off until
+        // com.houzzat.pro.dev is registered in Firebase project houzzat-aa1b0.
+        buildConfigField "boolean", "PUSH_ENABLED", "true"
+        buildConfigField "boolean", "DEV_FLAVOR", "false"
+        buildConfigField "boolean", "PERF_LOGS", "false"
+        buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+    }
+
+    flavorDimensions "environment"
+    productFlavors {
+        production {
+            dimension "environment"
+            versionCode 20019
+            versionName "2.0.3"
+        }
+        dev {
+            dimension "environment"
+            applicationId "com.houzzat.pro.dev"
+            versionCode 30048
+            versionName "3.0.0-dev"
+            buildConfigField "boolean", "PUSH_ENABLED", "false"
+            buildConfigField "boolean", "DEV_FLAVOR", "true"
+            buildConfigField "boolean", "PERF_LOGS", "true"
+            buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+        }
     }
 
     buildFeatures {
@@ -70,6 +95,7 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation project(':react-native-webview')
     implementation project(':react-native-community_datetimepicker')
     implementation project(':react-native-screens')
@@ -77,3 +103,22 @@ dependencies {
 }
 
 apply plugin: "com.google.gms.google-services"
+
+// Dev has no Firebase Android client yet. Skip its Google Services task so the
+// production client in google-services.json is left unchanged and login can
+// still be tested. Production variants still process that file.
+tasks.configureEach { task ->
+    def name = task.name.toLowerCase()
+    if (name.contains("dev") && name.contains("googleservices")) {
+        task.onlyIf { false }
+    }
+}
+
+def mobileRoot = rootProject.projectDir.parentFile
+tasks.register("assertRedesignBaseline", Exec) {
+    workingDir mobileRoot
+    commandLine "node", "scripts/assert-redesign-baseline.mjs"
+}
+tasks.named("preBuild").configure {
+    dependsOn("assertRedesignBaseline")
+}

@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Clipboard,
   Image,
   Linking,
   Modal,
@@ -583,6 +584,7 @@ export function ViewingsPlannerScreen({
               minBaths: "",
               openHouseOnly: false,
               propertyTypes: [],
+              listingStatus: "ACTIVE",
             } });
       const res = await mobileApiClient.get<unknown>(endpoint);
       if (!acceptSearchResponse(gen, searchGenRef.current)) return;
@@ -1156,8 +1158,9 @@ export function ViewingsPlannerScreen({
         </View>
       )}
 
+      {shareMenuOpen ? (
       <Modal
-        visible={shareMenuOpen}
+        visible
         animationType="fade"
         transparent
         onRequestClose={() => setShareMenuOpen(false)}
@@ -1196,9 +1199,11 @@ export function ViewingsPlannerScreen({
           </View>
         </View>
       </Modal>
+      ) : null}
 
+      {shortlistPickerOpen ? (
       <Modal
-        visible={shortlistPickerOpen}
+        visible
         animationType="slide"
         transparent
         onRequestClose={() => setShortlistPickerOpen(false)}
@@ -1281,6 +1286,7 @@ export function ViewingsPlannerScreen({
           </View>
         </View>
       </Modal>
+      ) : null}
 
       <PropertyDetailModal
         visible={detailOpen}

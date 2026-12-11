@@ -25,6 +25,8 @@ export interface MobileListingCard {
   daysOnMarket: number;
   listedAt: string;
   soldAt: string | null;
+  lat?: number | null;
+  lng?: number | null;
   updatedAtMls?: string | null;
   timingLabel?: string;
 }
@@ -53,6 +55,7 @@ export type PropertySearchFilters = {
   minBaths: string;
   openHouseOnly: boolean;
   propertyTypes: string[];
+  listingStatus: "ACTIVE" | "SOLD" | "LEASED" | "SOLD_CONDITIONAL";
 };
 
 export const DEFAULT_PROPERTY_FILTERS: PropertySearchFilters = {
@@ -64,6 +67,7 @@ export const DEFAULT_PROPERTY_FILTERS: PropertySearchFilters = {
   minBaths: "",
   openHouseOnly: false,
   propertyTypes: [],
+  listingStatus: "ACTIVE",
 };
 
 export const PROPERTY_TYPE_OPTIONS = [

@@ -324,8 +324,9 @@ async function main() {
     assert.ok(agent.includes("lazy: true"));
     assert.ok(agent.includes("freezeOnBlur: true"));
     const launch = readApp("src/screens/LaunchpadScreen.tsx");
-    assert.ok(launch.includes("FRESH_MS"));
-    assert.ok(launch.includes("Skip immediate refetch"));
+    assert.ok(launch.includes("launchpadCache.get"));
+    assert.ok(launch.includes("subscribeAppResume"));
+    assert.equal(launch.includes("Skip immediate refetch"), false);
     const chats = readApp("src/screens/ChatsScreen.tsx");
     assert.ok(chats.includes("getChatsInboxCache"));
     assert.ok(chats.includes("setChatsInboxCache"));
@@ -354,13 +355,14 @@ async function main() {
   {
     const detail = readApp("src/screens/LeadDetailScreen.tsx");
     const leadChat = readApp("src/components/LeadConversationTab.tsx");
-    assert.ok(detail.includes("LeadConversationTab"));
-    const idx = detail.indexOf('{tab === "conversations"');
-    assert.ok(idx > 0);
-    const end = detail.indexOf('{tab === "emails"', idx);
-    const block = detail.slice(idx, end > idx ? end : idx + 300);
-    assert.ok(block.includes("LeadConversationTab"));
-    assert.equal(block.includes("ConversationsTab"), false);
+    assert.ok(detail.includes("<ChatThread"));
+    assert.ok(detail.includes('accessibilityLabel="Close chat"'));
+    assert.equal(detail.includes('{ id: "conversations", label: "Conversations" }'), false);
+    const emailIdx = detail.indexOf('{tab === "emails"');
+    assert.ok(emailIdx > 0);
+    const emailEnd = detail.indexOf('{tab === "engagement"', emailIdx);
+    const emailBlock = detail.slice(emailIdx, emailEnd > emailIdx ? emailEnd : emailIdx + 400);
+    assert.equal(emailBlock.includes("LeadConversationTab"), false);
     assert.ok(leadChat.includes("`/leads/${encodeURIComponent(leadId)}/conversation"));
     assert.ok(leadChat.includes("/conversation/messages"));
     assert.ok(leadChat.includes("/conversation/read"));

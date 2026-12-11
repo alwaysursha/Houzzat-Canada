@@ -56,6 +56,9 @@ export type MobileChatMessage = {
   editedAt: string | null;
   deletedAt: string | null;
   replyToMessageId: string | null;
+  replyTo?: unknown;
+  reactions?: unknown;
+  attachments?: unknown;
   createdAt: string;
   deliveredAt: string | null;
   smsSource: string | null;
@@ -71,6 +74,7 @@ export type MobileChatPanel = {
     createdAt: string;
     lastMessageAt: string | null;
     created: boolean;
+    customerLastReadAt?: string | null;
   };
   assignedAgentId: string | null;
   viewer: {
@@ -85,6 +89,8 @@ export type MobileChatPanel = {
     agentCursorValid: boolean;
   };
   messages: MobileChatMessage[];
+  /** Server already applied the typing TTL. True only means it was active at this response. */
+  peerTyping?: boolean;
   smsSend?: {
     enabled: boolean;
     reason: string | null;

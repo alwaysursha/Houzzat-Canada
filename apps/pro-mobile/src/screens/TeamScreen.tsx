@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import {
   clearTeamCache,
   teamCache,
@@ -27,6 +28,7 @@ type Props = {
   /** When omitted (primary bottom-nav People tab), hide the back control. */
   onBack?: () => void;
   onOpenStatistics?: () => void;
+  onOpenWebLaunchpads?: () => void;
 };
 
 type TeamMember = {
@@ -56,7 +58,7 @@ type PendingInvite = {
   expiresAt: string;
 };
 
-type TeamPayload = MobileTeamCachePayload & {
+type TeamPayload = Omit<MobileTeamCachePayload, "members" | "pendingInvites"> & {
   members: TeamMember[];
   pendingInvites: PendingInvite[];
 };
@@ -78,7 +80,7 @@ function unwrapTeam(payload: unknown): TeamPayload | null {
   return data as TeamPayload;
 }
 
-export function TeamScreen({ onBack, onOpenStatistics }: Props) {
+export function TeamScreen({ onBack, onOpenStatistics, onOpenWebLaunchpads }: Props) {
   const { activeWorkspace } = useAuth();
   const workspaceId = activeWorkspace?.id ?? "";
   const cacheKey = workspaceId ? teamCacheKey(workspaceId) : "";
@@ -325,7 +327,9 @@ export function TeamScreen({ onBack, onOpenStatistics }: Props) {
             {selected.isPrimaryAgent ? " · Primary Agent" : ""}
           </Text>
           <Text style={styles.meta}>{selected.email}</Text>
-          {selected.phone ? <Text style={styles.meta}>{selected.phone}</Text> : null}
+          {selected.phone ? (
+            <Text style={styles.meta}>{formatPhoneDisplay(selected.phone)}</Text>
+          ) : null}
           <Text style={styles.meta}>Status: {selected.status}</Text>
 
           <Text style={styles.section}>Management</Text>
@@ -487,6 +491,11 @@ export function TeamScreen({ onBack, onOpenStatistics }: Props) {
             />
           }
         >
+          {onOpenWebLaunchpads ? (
+            <TouchableOpacity onPress={onOpenWebLaunchpads} style={styles.webLaunchpads}>
+              <Text style={styles.webLaunchpadsText}>Open team launchpads on Mobile Web</Text>
+            </TouchableOpacity>
+          ) : null}
           <Text style={styles.headerCount}>
             {team?.memberCount ?? 0} members
             {team?.workspace.name ? ` · ${team.workspace.name}` : ""}
@@ -670,6 +679,8 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   headerCount: { fontSize: 14, color: "#64748B", marginBottom: 12 },
+  webLaunchpads: { marginBottom: 10 },
+  webLaunchpadsText: { color: "#0F6B4C", fontSize: 14, fontWeight: "700" },
   section: {
     marginTop: 18,
     marginBottom: 8,

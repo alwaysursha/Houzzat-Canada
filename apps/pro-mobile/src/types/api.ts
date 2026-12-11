@@ -89,4 +89,8 @@ export interface RequestOptions extends RequestInit {
   skipAuth?: boolean;
   /** Internal: set after one silent 401→refresh→retry cycle. */
   _authRetried?: boolean;
+  /** `reload` skips a fresh in-memory GET hit. Failed responses are never stored. */
+  cache?: "default" | "reload";
+  /** Return the body bytes instead of JSON. Do not cache. */
+  binary?: boolean;
 }

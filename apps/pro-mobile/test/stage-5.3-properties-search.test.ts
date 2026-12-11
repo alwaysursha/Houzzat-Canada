@@ -143,6 +143,7 @@ async function runStage53Tests() {
         minBaths: "2",
         openHouseOnly: true,
         propertyTypes: ["DETACHED", "TOWNHOUSE"],
+        listingStatus: "ACTIVE",
       },
     });
     assert.ok(qs.includes("q=Toronto"));

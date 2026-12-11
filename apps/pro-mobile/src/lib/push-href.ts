@@ -41,6 +41,9 @@ export function sanitizePushHref(raw: unknown): string | null {
 
 export type PushNavTarget =
   | { kind: "lead"; leadId: string }
+  | { kind: "chat"; leadId: string }
+  | { kind: "chats" }
+  | { kind: "chat-unavailable" }
   | { kind: "tasks" }
   | { kind: "home" };
 
@@ -69,5 +72,76 @@ export function resolvePushNavTarget(rawHref: unknown): PushNavTarget {
     return { kind: "tasks" };
   }
 
+  if (pathOnly === "/agent/chats" || pathOnly.startsWith("/agent/chats/")) {
+    const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+    const lead = new URLSearchParams(query.split("#")[0]).get("lead");
+    if (lead && lead.trim()) return { kind: "chat", leadId: lead.trim() };
+    return { kind: "chats" };
+  }
+
   return { kind: "home" };
+}
+
+export function cleanPushId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length < 1 || trimmed.length > 80) return null;
+  if (/[\s/?#\\]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Chat taps route by the lead id in the href, or by the leadId data field
+ * when the query string did not survive the Android intent. A chat
+ * notification with neither does not open another lead.
+ */
+export function resolveStaffPushTarget(input: {
+  href?: unknown;
+  type?: unknown;
+  leadId?: unknown;
+}): PushNavTarget {
+  const fromHref = resolvePushNavTarget(input.href);
+  if (fromHref.kind === "chat" || fromHref.kind === "lead" || fromHref.kind === "tasks") {
+    return fromHref;
+  }
+  const leadId = cleanPushId(input.leadId);
+  const type = typeof input.type === "string" ? input.type.trim() : "";
+  if (leadId && (type === "chat_message" || fromHref.kind === "chats")) {
+    return { kind: "chat", leadId };
+  }
+  if (type === "chat_message") return { kind: "chat-unavailable" };
+  return fromHref;
+}
+
+export type NotificationPresence = "foreground" | "background" | "cold-start";
+
+export type NotificationIntentPlan = {
+  presence: NotificationPresence;
+  target: PushNavTarget;
+  /** A tapped notification opens the agent desk, including for owners. */
+  leaveCommandCentre: true;
+  retainCurrentScreen: false;
+};
+
+/** A notification tap uses the same destination in every process state. */
+export function planNotificationIntent(input: {
+  presence: NotificationPresence;
+  href: unknown;
+}): NotificationIntentPlan {
+  return {
+    presence: input.presence,
+    target: resolvePushNavTarget(input.href),
+    leaveCommandCentre: true,
+    retainCurrentScreen: false,
+  };
+}
+
+/** Resume without a notification keeps the screen that was already open. */
+export function planBackgroundResume(
+  notificationHref: unknown | null,
+): NotificationIntentPlan | { retainCurrentScreen: true } {
+  if (typeof notificationHref !== "string" || notificationHref.trim().length === 0) {
+    return { retainCurrentScreen: true };
+  }
+  return planNotificationIntent({ presence: "background", href: notificationHref });
 }

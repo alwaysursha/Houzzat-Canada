@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import { useAuth } from "../state/AuthContext";
 import { pushAndroidBackHandler } from "../lib/android-back-stack";
 import {
@@ -130,9 +131,11 @@ export function CallOutcomeSheet({
     }
   }
 
+  if (!visible) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="slide"
       onRequestClose={dismiss}
@@ -155,7 +158,7 @@ export function CallOutcomeSheet({
               <Text style={styles.title}>How did the call go?</Text>
               <Text style={styles.subtitle} numberOfLines={1}>
                 {customerName}
-                {phoneLabel ? ` · ${phoneLabel}` : ""}
+                {phoneLabel ? ` · ${formatPhoneDisplay(phoneLabel) || phoneLabel}` : ""}
               </Text>
             </View>
             <TouchableOpacity onPress={dismiss} disabled={saving} hitSlop={8}>

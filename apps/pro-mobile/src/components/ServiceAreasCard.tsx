@@ -54,10 +54,20 @@ export function ServiceAreasCard() {
       return;
     }
     const payload = unwrapServiceAreas(res.data);
-    const next = payload.serviceAreas ?? [];
+    const next = Array.isArray(payload.serviceAreas)
+      ? payload.serviceAreas.filter((area) => typeof area === "string")
+      : [];
+    const nextCatalog = Array.isArray(payload.catalog)
+      ? payload.catalog.filter(
+          (item) =>
+            !!item &&
+            typeof item.label === "string" &&
+            (item.kind === "city" || item.kind === "region"),
+        )
+      : [];
     setAreas(next);
     setSavedAreas(next);
-    setCatalog(payload.catalog ?? []);
+    setCatalog(nextCatalog);
     setLoading(false);
   }, []);
 
@@ -65,17 +75,20 @@ export function ServiceAreasCard() {
     void load();
   }, [load]);
 
-  const dirty = areas.join("|") !== savedAreas.join("|");
+  const areaList = areas.filter((area) => typeof area === "string");
+  const savedList = savedAreas.filter((area) => typeof area === "string");
+  const dirty = areaList.join("|") !== savedList.join("|");
 
   const choices = useMemo(() => {
-    const selected = new Set(areas);
+    const selected = new Set(areaList);
     const q = pickerQuery.trim().toLowerCase();
     return catalog.filter((item) => {
+      if (!item || typeof item.label !== "string") return false;
       if (selected.has(item.label)) return false;
       if (!q) return true;
       return item.label.toLowerCase().includes(q);
     });
-  }, [areas, catalog, pickerQuery]);
+  }, [areaList, catalog, pickerQuery]);
 
   const save = async (next: string[]) => {
     setSaving(true);
@@ -104,10 +117,10 @@ export function ServiceAreasCard() {
         <ActivityIndicator color="#0F766E" />
       ) : (
         <View style={styles.chips}>
-          {areas.length === 0 ? (
+          {areaList.length === 0 ? (
             <Text style={styles.empty}>None saved. Properties uses the GTA until you add an area.</Text>
           ) : (
-            areas.map((area) => (
+            areaList.map((area) => (
               <TouchableOpacity
                 key={area}
                 style={styles.chip}
@@ -141,7 +154,8 @@ export function ServiceAreasCard() {
         </TouchableOpacity>
       </View>
 
-      <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
+      {pickerOpen ? (
+      <Modal visible animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
             <Text style={styles.title}>Add a city or region</Text>
@@ -176,6 +190,7 @@ export function ServiceAreasCard() {
           </ScrollView>
         </View>
       </Modal>
+      ) : null}
     </View>
   );
 }
@@ -183,9 +198,9 @@ export function ServiceAreasCard() {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: "#FFFFFF",
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#D8DEE6",
     padding: 16,
     gap: 10,
   },
