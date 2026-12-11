@@ -63,8 +63,8 @@ import {
 import { AddLeadSheet } from "../components/AddLeadSheet";
 import { CallOutcomeSheet } from "../components/CallOutcomeSheet";
 import { readDuplicateLead, welcomeEmailNotice } from "../lib/add-lead-submit";
-import { listEngagementCounts, type VerificationAction, type VerificationChannel } from "../lib/crm-native";
-import { VerificationActionSheet, VerificationMark } from "../components/VerificationTag";
+import { listEngagementCounts, queueContactEditor, type VerificationAction, type VerificationChannel } from "../lib/crm-native";
+import { VerificationActionSheet, VerificationTag } from "../components/VerificationTag";
 import { setPlayUpdateBusy } from "../lib/play-app-update";
 import { dialerBlocksPlayUpdate } from "../lib/play-app-update-policy";
 import { ContactChatIcon, ContactMailIcon, ContactPhoneIcon } from "../components/ContactActionIcons";
@@ -1173,10 +1173,20 @@ export function LeadsScreen({
           {contactEmail ? (
             <View style={styles.contactItem}>
               <ContactMailIcon color="#475569" size={12} />
-              <Text style={styles.contactText} numberOfLines={1}>
-                {contactEmail}
-              </Text>
-              <VerificationMark
+              <Pressable
+                style={styles.contactValuePress}
+                onPress={() => {
+                  queueContactEditor(item.id, "email");
+                  openLeadSurface(item.id);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${contactEmail}`}
+              >
+                <Text style={styles.contactText} numberOfLines={1}>
+                  {contactEmail}
+                </Text>
+              </Pressable>
+              <VerificationTag
                 label={item.customer?.emailVerification}
                 onPress={() =>
                   setVerifyTarget({ leadId: item.id, channel: "email" })
@@ -1187,10 +1197,20 @@ export function LeadsScreen({
           {contactPhone ? (
             <View style={styles.contactItem}>
               <ContactPhoneIcon color="#475569" size={12} />
-              <Text style={styles.contactText} numberOfLines={1}>
-                {contactPhone}
-              </Text>
-              <VerificationMark
+              <Pressable
+                style={styles.contactValuePress}
+                onPress={() => {
+                  queueContactEditor(item.id, "phone");
+                  openLeadSurface(item.id);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${contactPhone}`}
+              >
+                <Text style={styles.contactText} numberOfLines={1}>
+                  {contactPhone}
+                </Text>
+              </Pressable>
+              <VerificationTag
                 label={item.customer?.phoneVerification}
                 onPress={() =>
                   setVerifyTarget({ leadId: item.id, channel: "phone" })
@@ -2387,11 +2407,14 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     flexShrink: 1,
   },
+  contactValuePress: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
   contactText: {
     fontSize: 12,
     color: "#334155",
     fontWeight: "500",
-    flexShrink: 1,
   },
   cardFooterRow: {
     flexDirection: "row",

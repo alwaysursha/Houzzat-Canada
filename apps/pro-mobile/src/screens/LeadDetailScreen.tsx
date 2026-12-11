@@ -20,6 +20,7 @@ import {
   Linking,
   Modal,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -67,12 +68,16 @@ import {
 } from "../lib/lead-list-cache";
 import {
   activityChipLabel,
+  activityListingMls,
   contactUpdatePendingCopy,
   localCalendarDayKey,
+  takeQueuedContactEditor,
   type VerificationAction,
   type VerificationChannel,
 } from "../lib/crm-native";
 import { VerificationActionSheet, VerificationTag } from "../components/VerificationTag";
+import { PropertyDetailModal } from "../components/PropertyDetailModal";
+import { usePropertySavedListings } from "../hooks/usePropertySavedListings";
 import { unwrapEngagement } from "../lib/engagement-response";
 import { presentMobileLeadActivity } from "../lib/lead-activity-presentation";
 import { fetchLeadTimeline, type LeadTimelineScope } from "../lib/lead-timeline";
@@ -644,6 +649,32 @@ function dayHeading(iso: string): string {
   }
 }
 
+function activityPreviewCard(
+  mlsNumber: string,
+  address: string | null,
+  imageUrl: string | null,
+): MobileListingCard {
+  return {
+    mlsNumber,
+    status: "ACTIVE",
+    transactionType: "SALE",
+    propertyType: "",
+    listPrice: 0,
+    soldPrice: null,
+    beds: 0,
+    baths: 0,
+    sqft: null,
+    addressLine: address ?? "",
+    unitNumber: null,
+    city: "",
+    community: null,
+    primaryImageUrl: imageUrl,
+    daysOnMarket: 0,
+    listedAt: new Date(0).toISOString(),
+    soldAt: null,
+  };
+}
+
 function ContactActionRow({
   icon,
   value,
@@ -677,7 +708,6 @@ function ContactActionRow({
         styles.contactValue,
         muted && styles.contactMuted,
         multiline && styles.contactMultiline,
-        showEdit && styles.contactValueEditable,
       ]}
       numberOfLines={multiline ? 2 : 1}
     >
@@ -688,21 +718,24 @@ function ContactActionRow({
     <View style={styles.contactRow}>
       <View style={styles.contactIconSlot}>{icon}</View>
       <View style={styles.contactValueCol}>
-        {showEdit ? (
-          <TouchableOpacity
-            onPress={onEdit}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`Edit ${value || "contact"}`}
-          >
-            {valueText}
-          </TouchableOpacity>
-        ) : (
-          valueText
-        )}
-        {verification && onVerify ? (
-          <VerificationTag label={verification} onPress={onVerify} />
-        ) : null}
+        <View style={styles.contactInline}>
+          {showEdit ? (
+            <TouchableOpacity
+              style={styles.contactValuePress}
+              onPress={onEdit}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${value || "contact"}`}
+            >
+              {valueText}
+            </TouchableOpacity>
+          ) : (
+            valueText
+          )}
+          {verification && onVerify ? (
+            <VerificationTag label={verification} onPress={onVerify} />
+          ) : null}
+        </View>
         {updateRequested && pendingCopy ? (
           <Text style={styles.updateRequestedBadge}>{pendingCopy}</Text>
         ) : null}
@@ -779,6 +812,9 @@ export function LeadDetailScreen({
   const { activeWorkspace } = useAuth();
   const [leadPageOpen, setLeadPageOpen] = useState(false);
   const workspaceId = activeWorkspace?.id;
+  const { isSaved, toggleSaved, pendingMls, setSavedLocal } =
+    usePropertySavedListings(workspaceId);
+  const [activityListing, setActivityListing] = useState<MobileListingCard | null>(null);
 
   const cacheKey = workspaceId ? `${workspaceId}:${leadId}` : "";
   const cachedEntry = cacheKey ? detailCache.get(cacheKey) : undefined;
@@ -1038,6 +1074,20 @@ export function LeadDetailScreen({
       : null;
   const showLeadNav =
     Boolean(onNavigateLead) && navIndex >= 0 && (leadIds?.length ?? 0) > 1;
+
+  useEffect(() => {
+    if (!lead?.customer) return;
+    const field = takeQueuedContactEditor(leadId);
+    if (!field) return;
+    const current =
+      field === "phone"
+        ? lead.customer.phone ?? ""
+        : field === "email"
+          ? lead.customer.email ?? ""
+          : lead.customer.homeAddress ?? "";
+    setContactEditValue(current);
+    setContactEditField(field);
+  }, [leadId, lead?.customer]);
 
   const openContactEditor = (field: "phone" | "email" | "address") => {
     if (!lead?.customer) return;
@@ -2818,7 +2868,26 @@ export function LeadDetailScreen({
                                   )}
                                   {act.listing &&
                                   (act.listing.address || act.listing.mlsNumber || act.listing.imageUrl) ? (
-                                    <View style={styles.listingCard}>
+                                    <Pressable
+                                      style={styles.listingCard}
+                                      disabled={!activityListingMls(act.type, act.listing.mlsNumber ?? act.mlsNumber)}
+                                      onPress={() => {
+                                        const mls = activityListingMls(
+                                          act.type,
+                                          act.listing?.mlsNumber ?? act.mlsNumber,
+                                        );
+                                        if (!mls) return;
+                                        setActivityListing(
+                                          activityPreviewCard(
+                                            mls,
+                                            act.listing?.address ?? null,
+                                            act.listing?.imageUrl ?? null,
+                                          ),
+                                        );
+                                      }}
+                                      accessibilityRole="button"
+                                      accessibilityLabel="Open agent listing"
+                                    >
                                       {act.listing.imageUrl ? (
                                         <Image
                                           source={{ uri: act.listing.imageUrl }}
@@ -2837,7 +2906,10 @@ export function LeadDetailScreen({
                                           </Text>
                                         ) : null}
                                       </View>
-                                    </View>
+                                      {activityListingMls(act.type, act.listing.mlsNumber ?? act.mlsNumber) ? (
+                                        <Text style={styles.listingChevron}>›</Text>
+                                      ) : null}
+                                    </Pressable>
                                   ) : null}
                                 </View>
                               </View>
@@ -3413,6 +3485,29 @@ export function LeadDetailScreen({
         </View>
       ) : null}
 
+      {activityListing && workspaceId ? (
+        <PropertyDetailModal
+          visible
+          preview={activityListing}
+          workspaceId={workspaceId}
+          saved={isSaved(activityListing.mlsNumber)}
+          savedPending={pendingMls === activityListing.mlsNumber}
+          onClose={() => setActivityListing(null)}
+          onToggleShortlist={(mls) => {
+            void toggleSaved(mls);
+          }}
+          onSavedChange={setSavedLocal}
+          onAddToViewing={
+            onPlanViewings
+              ? (mls) => {
+                  setActivityListing(null);
+                  onPlanViewings(leadId, lead?.customer?.name, [mls]);
+                }
+              : undefined
+          }
+        />
+      ) : null}
+
       <CallOutcomeSheet
         key={callOutcomeRequestId(callFlow) ?? "closed"}
         visible={callFlow.status === "open"}
@@ -3822,9 +3917,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#2B6CB0",
     fontWeight: "500",
+    flexShrink: 1,
   },
-  contactValueEditable: {
-    textDecorationLine: "underline",
+  contactInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    minWidth: 0,
+  },
+  contactValuePress: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  listingChevron: {
+    color: "#94A3B8",
+    fontSize: 22,
+    fontWeight: "500",
+    marginLeft: 8,
   },
   listingCard: {
     flexDirection: "row",

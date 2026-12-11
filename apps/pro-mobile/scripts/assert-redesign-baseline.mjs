@@ -43,12 +43,16 @@ read("src/components/LaunchpadDeskSections.tsx");
 
 const leads = read("src/screens/LeadsScreen.tsx");
 requireText(leads, "AddLeadSheet", "Leads");
-requireText(leads, "VerificationMark", "Leads");
+requireText(leads, "VerificationTag", "Leads");
+forbidText(leads, "VerificationMark", "Leads");
 requireText(leads, "UNSUBSCRIBED", "Leads");
 requireText(leads, '"/leads"', "Add Lead API");
 
 const detail = read("src/screens/LeadDetailScreen.tsx");
 requireText(detail, "VerificationTag", "Lead profile");
+requireText(detail, "contactInline", "Lead profile");
+requireText(detail, "PropertyDetailModal", "Listing detail");
+forbidText(detail, "contactValueEditable", "Contact editor");
 requireText(detail, "localCalendarDayKey", "Activity");
 requireText(detail, "Original Source", "Acquisition");
 requireText(detail, "UNSUBSCRIBED", "Pipeline");
@@ -56,7 +60,7 @@ forbidText(detail, "ContactPencilIcon", "Contact editor");
 
 const gradle = read("android/app/build.gradle");
 requireText(gradle, 'applicationId "com.houzzat.pro.dev"', "dev flavor");
-requireText(gradle, "versionCode 30044", "dev version");
+requireText(gradle, "versionCode 30045", "dev version");
 requireText(gradle, 'versionName "3.0.0-dev"', "dev version");
 requireText(gradle, "versionCode 20018", "production flavor");
 requireText(gradle, 'versionName "2.0.2"', "production flavor");

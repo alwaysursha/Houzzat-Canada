@@ -27,6 +27,14 @@ export function localCalendarDayKey(iso: string): string {
 export function activityChipLabel(type: string, body: string | null): string | null {
   if (body?.startsWith("First property viewed")) return "First property viewed";
   if (body?.startsWith("First website visit")) return "First website visit";
+  if (body?.includes("Reconciled into Unsubscribed")) {
+    return "Historical unsubscribe reconciliation";
+  }
+  if (body?.includes("re-enabled email")) return "Authorized resubscription";
+  if (type.toLowerCase() === "unsubscribe") {
+    if (body?.toLowerCase().includes("agent")) return "Agent-initiated unsubscribe";
+    return "Customer-initiated unsubscribe";
+  }
   const normalized = type.toUpperCase();
   switch (normalized) {
     case "PHONE_OTP_VERIFIED":
@@ -106,6 +114,55 @@ export function listEngagementCounts(lead: {
 
 function countOrZero(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+const PROPERTY_ACTIVITY =
+  /LISTING|PROPERTY|FAVOR|FAVOUR|HEART|INQUIRY|SHOWING|VIEWING|REGISTRATION_PROPERTY/;
+
+/** Agent listing detail opens only for a real MLS reference, never from address text. */
+export function activityListingMls(
+  type: string,
+  mlsNumber: string | null | undefined,
+): string | null {
+  const mls = mlsNumber?.trim();
+  if (!mls) return null;
+  const normalized = type.toUpperCase();
+  if (
+    normalized === "PAGE_VIEW" ||
+    normalized === "WEBSITE_VISIT" ||
+    normalized.includes("SEARCH")
+  ) {
+    return null;
+  }
+  if (
+    PROPERTY_ACTIVITY.test(normalized) ||
+    normalized.includes("SAVE") ||
+    normalized.includes("VIEW")
+  ) {
+    return mls;
+  }
+  return null;
+}
+
+let queuedContactEdit: {
+  leadId: string;
+  field: "phone" | "email" | "address";
+} | null = null;
+
+export function queueContactEditor(
+  leadId: string,
+  field: "phone" | "email" | "address",
+): void {
+  queuedContactEdit = { leadId, field };
+}
+
+export function takeQueuedContactEditor(
+  leadId: string,
+): "phone" | "email" | "address" | null {
+  if (queuedContactEdit?.leadId !== leadId) return null;
+  const field = queuedContactEdit.field;
+  queuedContactEdit = null;
+  return field;
 }
 
 export function verificationIndicator(

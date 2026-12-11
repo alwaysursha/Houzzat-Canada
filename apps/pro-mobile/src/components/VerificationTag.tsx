@@ -126,11 +126,11 @@ export function VerificationActionSheet({
 
 const styles = StyleSheet.create({
   tag: {
-    alignSelf: "flex-start",
+    flexShrink: 0,
     borderRadius: 999,
     paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginTop: 4,
+    paddingVertical: 4,
+    marginLeft: 8,
   },
   tagText: { fontSize: 11, fontWeight: "700" },
   mark: { fontSize: 16, fontWeight: "800", marginLeft: 6 },

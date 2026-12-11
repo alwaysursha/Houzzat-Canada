@@ -305,12 +305,14 @@ export function PropertyDetailModal({
 
           <View style={styles.summaryCard}>
             <View style={styles.priceRow}>
-              <Text style={styles.price}>
-                {formatListingPrice(
-                  display?.listPrice ?? card.listPrice,
-                  display?.transactionType ?? card.transactionType,
-                )}
-              </Text>
+              {(display?.listPrice ?? card.listPrice) > 0 ? (
+                <Text style={styles.price}>
+                  {formatListingPrice(
+                    display?.listPrice ?? card.listPrice,
+                    display?.transactionType ?? card.transactionType,
+                  )}
+                </Text>
+              ) : null}
               {(display?.timingLabel || card.timingLabel) ? (
                 <Text style={styles.timing}>
                   {display?.timingLabel || card.timingLabel}

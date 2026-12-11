@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   activityChipLabel,
   activityKindLabel,
+  activityListingMls,
   contactUpdatePendingCopy,
   listEngagementCounts,
   localCalendarDayKey,
@@ -29,6 +30,31 @@ assert.equal(
   activityChipLabel("QUALIFICATION_COMPLETED", "Owns a home\nQualification email was not sent."),
   "Qualification Questions Completed",
 );
+assert.equal(
+  activityChipLabel(
+    "unsubscribe",
+    "Lead unsubscribed from optional email. Previous pipeline: NEW_LEAD.",
+  ),
+  "Customer-initiated unsubscribe",
+);
+assert.equal(
+  activityChipLabel("unsubscribe", "Agent unsubscribed the lead from optional email."),
+  "Agent-initiated unsubscribe",
+);
+assert.equal(
+  activityChipLabel(
+    "unsubscribe",
+    "Reconciled into Unsubscribed from an existing global unsubscribe.",
+  ),
+  "Historical unsubscribe reconciliation",
+);
+assert.equal(
+  activityChipLabel("contact_updated_by_customer", "Customer re-enabled email alerts"),
+  "Authorized resubscription",
+);
+assert.equal(activityListingMls("PAGE_VIEW", "W123"), null);
+assert.equal(activityListingMls("LISTING_VIEW", "W123"), "W123");
+assert.equal(activityListingMls("LISTING_VIEW", "  "), null);
 assert.equal(activityChipLabel("PHONE_OTP_VERIFIED", null), "Cell Number OTP Verified");
 assert.equal(activityChipLabel("EMAIL_SYSTEM_VERIFIED", null), "Email System Verified");
 assert.equal(
@@ -63,7 +89,15 @@ const lockMenu = fs.readFileSync(
 );
 assert.match(lockMenu, /verified_unlocked/);
 assert.match(lockMenu, /unverified_locked/);
-assert.match(lockMenu, /ShieldFrame/);
+assert.match(lockMenu, /VerifiedBadge/);
+assert.match(lockMenu, /#6B9FD4/);
+assert.match(lockMenu, /UnlockIcon/);
+assert.match(lockMenu, /LockIcon/);
+assert.equal(lockMenu.includes("ShieldFrame"), false);
+assert.equal(detail.includes("contactValueEditable"), false);
+assert.match(detail, /contactInline/);
+assert.match(detail, /PropertyDetailModal/);
+assert.match(detail, /activityListingMls/);
 
 const access = fs.readFileSync(path.join(root, "src/lib/account-access.ts"), "utf8");
 assert.match(access, /Verified Unlocked/);
