@@ -3501,7 +3501,7 @@ export function LeadDetailScreen({
             onPlanViewings
               ? (mls) => {
                   setActivityListing(null);
-                  onPlanViewings(leadId, lead?.customer?.name, [mls]);
+                  onPlanViewings(leadId, lead?.customer?.name ?? undefined, [mls]);
                 }
               : undefined
           }
