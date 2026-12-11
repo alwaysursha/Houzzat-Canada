@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Platform,
   ScrollView,
@@ -28,7 +29,10 @@ import {
   listingShareInputFromDetail,
 } from "../lib/listing-share";
 import type { MobileListingCard, MobilePropertyDetail } from "../types/property";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import { ListingActionsSheet } from "./ListingActionsSheet";
+import { ListingMessageSheet } from "./ListingMessageSheet";
+import { ShortlistEmailSheet } from "./ShortlistEmailSheet";
 import { ShortlistButton } from "./ShortlistButton";
 import { useAuth } from "../state/AuthContext";
 
@@ -107,6 +111,8 @@ export function PropertyDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [galleryWidth, setGalleryWidth] = useState(DEFAULT_GALLERY_WIDTH);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [messageOpen, setMessageOpen] = useState(false);
   const fetchGen = useRef(0);
 
   const onGalleryLayout = useCallback(
@@ -232,12 +238,20 @@ export function PropertyDetailModal({
   }, [mlsNumber, onAddToViewing]);
 
   const handleRequestClose = useCallback(() => {
+    if (messageOpen) {
+      setMessageOpen(false);
+      return;
+    }
+    if (emailOpen) {
+      setEmailOpen(false);
+      return;
+    }
     if (actionsOpen) {
       setActionsOpen(false);
       return;
     }
     onClose();
-  }, [actionsOpen, onClose]);
+  }, [messageOpen, emailOpen, actionsOpen, onClose]);
 
   useEffect(() => {
     if (!visible || Platform.OS !== "android") return;
@@ -502,7 +516,7 @@ export function PropertyDetailModal({
                 {detail.brokeragePhone ? (
                   <FactRow
                     label="Brokerage number"
-                    value={detail.brokeragePhone}
+                    value={formatPhoneDisplay(detail.brokeragePhone)}
                   />
                 ) : null}
                 {detail.agentName ? (
@@ -511,7 +525,7 @@ export function PropertyDetailModal({
                 {detail.agentCellPhone ? (
                   <FactRow
                     label="Agent cell number"
-                    value={detail.agentCellPhone}
+                    value={formatPhoneDisplay(detail.agentCellPhone)}
                   />
                 ) : null}
               </View>
@@ -556,6 +570,30 @@ export function PropertyDetailModal({
           showAddToViewing={Boolean(onAddToViewing)}
           onClose={() => setActionsOpen(false)}
           onAddToViewing={onAddToViewing ? handleAddToViewing : undefined}
+          onEmailListing={() => {
+            setActionsOpen(false);
+            setEmailOpen(true);
+          }}
+          onMessageListing={() => {
+            setActionsOpen(false);
+            setMessageOpen(true);
+          }}
+        />
+        <ListingMessageSheet
+          visible={messageOpen}
+          mlsNumber={mlsNumber}
+          onClose={() => setMessageOpen(false)}
+        />
+        <ShortlistEmailSheet
+          visible={emailOpen}
+          mlsNumbers={mlsNumber ? [mlsNumber] : []}
+          eyebrow="Email listing"
+          title="Send this listing to an existing lead"
+          onClose={() => setEmailOpen(false)}
+          onSuccess={() => {
+            setEmailOpen(false);
+            Alert.alert("Listing emailed", "The listing was emailed to the lead from HouzzatPRO.");
+          }}
         />
       </View>
       )}

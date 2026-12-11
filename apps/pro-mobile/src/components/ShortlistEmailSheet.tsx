@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import { unwrapShortlistEmail } from "../lib/property-response";
 import { withQuery } from "../lib/query-string";
 import { isLeadEmailEligible } from "../lib/lead-email-eligibility";
@@ -28,13 +29,15 @@ type ShortlistEmailSheetProps = {
   mlsNumbers: string[];
   onClose: () => void;
   onSuccess: (result: { shareUrl: string; count: number; leadId: string }) => void;
+  eyebrow?: string;
+  title?: string;
 };
 
 function leadDisplayName(lead: MobileLeadSummary): string {
   return (
     lead.customer?.name?.trim() ||
     lead.customer?.email?.trim() ||
-    lead.customer?.phone?.trim() ||
+    formatPhoneDisplay(lead.customer?.phone) ||
     "Lead"
   );
 }
@@ -44,6 +47,8 @@ export function ShortlistEmailSheet({
   mlsNumbers,
   onClose,
   onSuccess,
+  eyebrow = "Email shortlist",
+  title,
 }: ShortlistEmailSheetProps) {
   const { activeWorkspace } = useAuth();
   const workspaceId = activeWorkspace?.id;
@@ -198,9 +203,10 @@ export function ShortlistEmailSheet({
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>Email shortlist</Text>
+              <Text style={styles.eyebrow}>{eyebrow}</Text>
               <Text style={styles.title}>
-                {mlsNumbers.length} home{mlsNumbers.length === 1 ? "" : "s"} selected
+                {title ??
+                  `${mlsNumbers.length} home${mlsNumbers.length === 1 ? "" : "s"} selected`}
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -244,7 +250,9 @@ export function ShortlistEmailSheet({
                       <Text style={styles.leadName}>{leadDisplayName(lead)}</Text>
                       <Text style={styles.leadMeta}>
                         {lead.customer?.email?.trim() || "No email"}
-                        {lead.customer?.phone ? ` · ${lead.customer.phone}` : ""}
+                        {lead.customer?.phone
+                          ? ` · ${formatPhoneDisplay(lead.customer.phone)}`
+                          : ""}
                       </Text>
                     </TouchableOpacity>
                   );

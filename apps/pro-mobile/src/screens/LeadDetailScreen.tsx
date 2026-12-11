@@ -32,6 +32,11 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import {
+  formatPhoneAsYouType,
+  formatPhoneDisplay,
+  phoneDigitsMatch,
+} from "../lib/phone-display";
 import { setPlayUpdateBusy } from "../lib/play-app-update";
 import {
   dialerBlocksPlayUpdate,
@@ -64,6 +69,7 @@ import {
   leadCacheStore,
   updateCustomerFlagsInListCache,
   updateLeadStatusInListCache,
+  updateContactVerificationInListCache,
   updateCustomerEmailVerifiedInListCache,
 } from "../lib/lead-list-cache";
 import {
@@ -71,6 +77,7 @@ import {
   activityListingMls,
   contactUpdatePendingCopy,
   localCalendarDayKey,
+  readVerificationLabels,
   takeQueuedContactEditor,
   type VerificationAction,
   type VerificationChannel,
@@ -1081,7 +1088,7 @@ export function LeadDetailScreen({
     if (!field) return;
     const current =
       field === "phone"
-        ? lead.customer.phone ?? ""
+        ? formatPhoneAsYouType(lead.customer.phone)
         : field === "email"
           ? lead.customer.email ?? ""
           : lead.customer.homeAddress ?? "";
@@ -1093,7 +1100,7 @@ export function LeadDetailScreen({
     if (!lead?.customer) return;
     const current =
       field === "phone"
-        ? lead.customer.phone ?? ""
+        ? formatPhoneAsYouType(lead.customer.phone)
         : field === "email"
           ? lead.customer.email ?? ""
           : lead.customer.homeAddress ?? "";
@@ -1131,7 +1138,9 @@ export function LeadDetailScreen({
     const changed =
       contactEditField === "email"
         ? current.trim().toLowerCase() !== nextValue
-        : current.trim() !== trimmed;
+        : contactEditField === "phone"
+          ? !phoneDigitsMatch(current, trimmed)
+          : current.trim() !== trimmed;
     if (!changed) {
       setContactEditField(null);
       return;
@@ -1153,7 +1162,7 @@ export function LeadDetailScreen({
     try {
       const body =
         contactEditField === "phone"
-          ? { phone: trimmed || null }
+          ? { phone: trimmed ? formatPhoneDisplay(trimmed) : null }
           : contactEditField === "email"
             ? { email: trimmed.toLowerCase() }
             : { address: trimmed || null };
@@ -1243,6 +1252,17 @@ export function LeadDetailScreen({
       if (!res.ok) {
         Alert.alert("Verification failed", res.message || "Could not update verification.");
         return;
+      }
+      const labels = readVerificationLabels(res.data);
+      if (labels) {
+        updateContactVerificationInListCache(workspaceId, leadId, labels);
+        setLead((prev) => {
+          if (!prev?.customer) return prev;
+          return {
+            ...prev,
+            customer: { ...prev.customer, ...labels },
+          };
+        });
       }
       setVerifyChannel(null);
       setVerifyReason("");
@@ -2012,7 +2032,7 @@ export function LeadDetailScreen({
     (lead?.source ? formatSource(lead.source) : null) ||
     "Lead";
   const initials = initialsFromName(name);
-  const phone = lead?.customer?.phone?.trim() || null;
+  const phone = formatPhoneDisplay(lead?.customer?.phone) || null;
   const email = lead?.customer?.email?.trim() || null;
   const address = lead?.customer?.homeAddress?.trim() || null;
   const isBuyer =
@@ -3289,7 +3309,13 @@ export function LeadDetailScreen({
                     contactEditField === "address" && styles.premiumInputTall,
                   ]}
                   value={contactEditValue}
-                  onChangeText={setContactEditValue}
+                  onChangeText={(next) =>
+                    setContactEditValue(
+                      contactEditField === "phone"
+                        ? formatPhoneAsYouType(next)
+                        : next,
+                    )
+                  }
                   autoCapitalize={
                     contactEditField === "email" ? "none" : "sentences"
                   }
@@ -3303,7 +3329,7 @@ export function LeadDetailScreen({
                   }
                   placeholder={
                     contactEditField === "phone"
-                      ? "Phone number"
+                      ? "(123) 456 - 7890"
                       : contactEditField === "email"
                         ? "Email address"
                         : "Home address"
@@ -3513,7 +3539,7 @@ export function LeadDetailScreen({
         visible={callFlow.status === "open"}
         leadId={leadId}
         customerName={lead?.customer?.name?.trim() || "Lead"}
-        phoneLabel={lead?.customer?.phone?.trim() || ""}
+        phoneLabel={formatPhoneDisplay(lead?.customer?.phone)}
         requestId={callOutcomeRequestId(callFlow) ?? ""}
         onDismiss={() => commitCallFlow(cancelCallOutcomeFlow())}
         onSaved={() => {

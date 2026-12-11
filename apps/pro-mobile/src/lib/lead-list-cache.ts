@@ -87,6 +87,36 @@ export function updateCustomerFlagsInListCache(
   };
 }
 
+/** Patch the contact tags returned by the shared verification resolver. */
+export function updateContactVerificationInListCache(
+  workspaceId: string | undefined,
+  leadId: string,
+  patch: { phoneVerification?: string; emailVerification?: string },
+) {
+  if (!workspaceId || !leadCacheStore || leadCacheStore.workspaceId !== workspaceId) {
+    return;
+  }
+  leadCacheStore = {
+    ...leadCacheStore,
+    leads: leadCacheStore.leads.map((lead) => {
+      if (lead.id !== leadId || !lead.customer) return lead;
+      return {
+        ...lead,
+        customer: {
+          ...lead.customer,
+          ...(patch.phoneVerification
+            ? { phoneVerification: patch.phoneVerification }
+            : {}),
+          ...(patch.emailVerification
+            ? { emailVerification: patch.emailVerification }
+            : {}),
+        },
+      };
+    }),
+    timestamp: Date.now(),
+  };
+}
+
 /** Patch email verification for every list row sharing this customer. */
 export function updateCustomerEmailVerifiedInListCache(
   workspaceId: string | undefined,

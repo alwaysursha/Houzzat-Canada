@@ -63,15 +63,17 @@ import {
 import { AddLeadSheet } from "../components/AddLeadSheet";
 import { CallOutcomeSheet } from "../components/CallOutcomeSheet";
 import { readDuplicateLead, welcomeEmailNotice } from "../lib/add-lead-submit";
-import { listEngagementCounts, queueContactEditor, type VerificationAction, type VerificationChannel } from "../lib/crm-native";
+import { listEngagementCounts, queueContactEditor, readVerificationLabels, type VerificationAction, type VerificationChannel } from "../lib/crm-native";
 import { VerificationActionSheet, VerificationTag } from "../components/VerificationTag";
 import { setPlayUpdateBusy } from "../lib/play-app-update";
 import { dialerBlocksPlayUpdate } from "../lib/play-app-update-policy";
 import { ContactChatIcon, ContactMailIcon, ContactPhoneIcon } from "../components/ContactActionIcons";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import { LeadAccountVerifyMenu } from "../components/LeadAccountVerifyMenu";
 import {
   leadCacheStore,
   setLeadCacheStore,
+  updateContactVerificationInListCache,
   updateCustomerEmailVerifiedInListCache,
 } from "../lib/lead-list-cache";
 import { useAuth } from "../state/AuthContext";
@@ -976,17 +978,19 @@ export function LeadsScreen({
         Alert.alert("Verification failed", res.message || "Could not update verification.");
         return;
       }
-      const label =
-        action === "verified"
-          ? "Agent Verified"
-          : action === "unverified"
-            ? "Agent Unverified"
-            : "Invalid";
-      const field = verifyTarget.channel === "phone" ? "phoneVerification" : "emailVerification";
+      const labels = readVerificationLabels(res.data);
+      if (!labels) {
+        void fetchLeads("pull");
+        setVerifyTarget(null);
+        setVerifyReason("");
+        return;
+      }
+      const leadId = verifyTarget.leadId;
+      updateContactVerificationInListCache(workspaceId, leadId, labels);
       setLeads((current) =>
         current.map((lead) =>
-          lead.id === verifyTarget.leadId && lead.customer
-            ? { ...lead, customer: { ...lead.customer, [field]: label } }
+          lead.id === leadId && lead.customer
+            ? { ...lead, customer: { ...lead.customer, ...labels } }
             : lead,
         ),
       );
@@ -1168,8 +1172,32 @@ export function LeadsScreen({
           </View>
         </View>
 
-        {/* Contact info row */}
+        {/* Contact info row — phone first, matching the lead profile */}
         <View style={styles.contactRow}>
+          {contactPhone ? (
+            <View style={styles.contactItem}>
+              <ContactPhoneIcon color="#475569" size={12} />
+              <Pressable
+                style={styles.contactValuePress}
+                onPress={() => {
+                  queueContactEditor(item.id, "phone");
+                  openLeadSurface(item.id);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit ${contactPhone}`}
+              >
+                <Text style={styles.contactText} numberOfLines={1}>
+                  {formatPhoneDisplay(contactPhone)}
+                </Text>
+              </Pressable>
+              <VerificationTag
+                label={item.customer?.phoneVerification}
+                onPress={() =>
+                  setVerifyTarget({ leadId: item.id, channel: "phone" })
+                }
+              />
+            </View>
+          ) : null}
           {contactEmail ? (
             <View style={styles.contactItem}>
               <ContactMailIcon color="#475569" size={12} />
@@ -1190,30 +1218,6 @@ export function LeadsScreen({
                 label={item.customer?.emailVerification}
                 onPress={() =>
                   setVerifyTarget({ leadId: item.id, channel: "email" })
-                }
-              />
-            </View>
-          ) : null}
-          {contactPhone ? (
-            <View style={styles.contactItem}>
-              <ContactPhoneIcon color="#475569" size={12} />
-              <Pressable
-                style={styles.contactValuePress}
-                onPress={() => {
-                  queueContactEditor(item.id, "phone");
-                  openLeadSurface(item.id);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Edit ${contactPhone}`}
-              >
-                <Text style={styles.contactText} numberOfLines={1}>
-                  {contactPhone}
-                </Text>
-              </Pressable>
-              <VerificationTag
-                label={item.customer?.phoneVerification}
-                onPress={() =>
-                  setVerifyTarget({ leadId: item.id, channel: "phone" })
                 }
               />
             </View>

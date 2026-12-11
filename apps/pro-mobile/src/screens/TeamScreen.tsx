@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import {
   clearTeamCache,
   teamCache,
@@ -326,7 +327,9 @@ export function TeamScreen({ onBack, onOpenStatistics, onOpenWebLaunchpads }: Pr
             {selected.isPrimaryAgent ? " · Primary Agent" : ""}
           </Text>
           <Text style={styles.meta}>{selected.email}</Text>
-          {selected.phone ? <Text style={styles.meta}>{selected.phone}</Text> : null}
+          {selected.phone ? (
+            <Text style={styles.meta}>{formatPhoneDisplay(selected.phone)}</Text>
+          ) : null}
           <Text style={styles.meta}>Status: {selected.status}</Text>
 
           <Text style={styles.section}>Management</Text>

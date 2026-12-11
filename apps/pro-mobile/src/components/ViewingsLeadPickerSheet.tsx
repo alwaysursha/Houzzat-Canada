@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { formatPhoneDisplay } from "../lib/phone-display";
 import { withQuery } from "../lib/query-string";
 import type { LeadsResponseData, MobileLeadSummary } from "../types/lead";
 
@@ -27,7 +28,7 @@ function leadDisplayName(lead: MobileLeadSummary): string {
   return (
     lead.customer?.name?.trim() ||
     lead.customer?.email?.trim() ||
-    lead.customer?.phone?.trim() ||
+    formatPhoneDisplay(lead.customer?.phone) ||
     "Lead"
   );
 }
@@ -140,7 +141,9 @@ export function ViewingsLeadPickerSheet({
                     <Text style={styles.leadName}>{leadDisplayName(lead)}</Text>
                     <Text style={styles.leadMeta}>
                       {lead.customer?.email?.trim() || "No email"}
-                      {lead.customer?.phone ? ` · ${lead.customer.phone}` : ""}
+                      {lead.customer?.phone
+                        ? ` · ${formatPhoneDisplay(lead.customer.phone)}`
+                        : ""}
                     </Text>
                   </TouchableOpacity>
                 ))}

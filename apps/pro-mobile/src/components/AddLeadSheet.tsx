@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { sendWelcomeEmailField } from "../lib/add-lead-submit";
+import { formatPhoneAsYouType } from "../lib/phone-display";
 import {
   Modal,
   Pressable,
@@ -144,7 +145,14 @@ export function AddLeadSheet({
             <Text style={styles.title}>Add Lead</Text>
             <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Name" placeholderTextColor="#94A3B8" />
             <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor="#94A3B8" autoCapitalize="none" keyboardType="email-address" />
-            <TextInput style={styles.input} value={phone} onChangeText={setPhone} placeholder="Phone (optional)" placeholderTextColor="#94A3B8" keyboardType="phone-pad" />
+            <TextInput
+              style={styles.input}
+              value={phone}
+              onChangeText={(next) => setPhone(formatPhoneAsYouType(next))}
+              placeholder="(123) 456 - 7890"
+              placeholderTextColor="#94A3B8"
+              keyboardType="phone-pad"
+            />
             <Pressable style={styles.checkRow} onPress={() => setAttested((value) => !value)}>
               <View style={[styles.box, attested && styles.boxOn]}>
                 {attested ? <Text style={styles.mark}>✓</Text> : null}

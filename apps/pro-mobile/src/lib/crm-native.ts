@@ -181,3 +181,40 @@ export function verificationIndicator(
   }
   return null;
 }
+
+const VERIFICATION_LABELS = new Set([
+  "OTP Verified",
+  "System Verified",
+  "Agent Verified",
+  "Verified",
+  "Unverified",
+  "Agent Unverified",
+  "Invalid",
+]);
+
+/** Labels returned by the shared resolver. Unknown text is ignored. */
+export function readVerificationLabels(data: unknown): {
+  phoneVerification?: string;
+  emailVerification?: string;
+} | null {
+  if (!data || typeof data !== "object") return null;
+  const body = data as {
+    phoneVerification?: unknown;
+    emailVerification?: unknown;
+  };
+  const phone =
+    typeof body.phoneVerification === "string" &&
+    VERIFICATION_LABELS.has(body.phoneVerification)
+      ? body.phoneVerification
+      : undefined;
+  const email =
+    typeof body.emailVerification === "string" &&
+    VERIFICATION_LABELS.has(body.emailVerification)
+      ? body.emailVerification
+      : undefined;
+  if (!phone && !email) return null;
+  return {
+    ...(phone ? { phoneVerification: phone } : {}),
+    ...(email ? { emailVerification: email } : {}),
+  };
+}

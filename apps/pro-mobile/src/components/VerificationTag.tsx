@@ -1,5 +1,13 @@
 import React from "react";
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useColorScheme,
+  View,
+} from "react-native";
 import {
   verificationIndicator,
   type VerificationAction,
@@ -9,11 +17,21 @@ import {
 const TAG_COLORS: Record<string, { foreground: string; background: string }> = {
   "OTP Verified": { foreground: "#28754D", background: "#E4F2E9" },
   "System Verified": { foreground: "#345F9C", background: "#E5EDF9" },
-  "Agent Verified": { foreground: "#916B25", background: "#F5ECD9" },
-  Verified: { foreground: "#536473", background: "#E9EDF1" },
+  "Agent Verified": { foreground: "#28754D", background: "#E4F2E9" },
+  Verified: { foreground: "#28754D", background: "#E4F2E9" },
   Unverified: { foreground: "#777D84", background: "#EDEEF0" },
   "Agent Unverified": { foreground: "#777D84", background: "#EDEEF0" },
   Invalid: { foreground: "#BC3541", background: "#FCE8E8" },
+};
+
+const TAG_COLORS_DARK: Record<string, { foreground: string; background: string }> = {
+  "OTP Verified": { foreground: "#B7E0C8", background: "#1B3D2C" },
+  "System Verified": { foreground: "#C5D7F5", background: "#1C3358" },
+  "Agent Verified": { foreground: "#B7E0C8", background: "#1B3D2C" },
+  Verified: { foreground: "#B7E0C8", background: "#1B3D2C" },
+  Unverified: { foreground: "#C8CDD2", background: "#2C3136" },
+  "Agent Unverified": { foreground: "#C8CDD2", background: "#2C3136" },
+  Invalid: { foreground: "#F5C2C6", background: "#4C2428" },
 };
 
 const INDICATOR = {
@@ -29,8 +47,10 @@ export function VerificationTag({
   label: string | null | undefined;
   onPress: () => void;
 }) {
+  const scheme = useColorScheme();
   if (!label) return null;
-  const colors = TAG_COLORS[label] ?? TAG_COLORS.Unverified;
+  const palette = scheme === "dark" ? TAG_COLORS_DARK : TAG_COLORS;
+  const colors = palette[label] ?? palette.Unverified;
   return (
     <Pressable
       onPress={onPress}
