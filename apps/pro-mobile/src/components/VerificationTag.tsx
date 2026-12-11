@@ -5,6 +5,7 @@ const COLORS = {
   "OTP Verified": { foreground: "#28754D", background: "#E5F3EA" },
   "System Verified": { foreground: "#345F9C", background: "#E5EDF9" },
   "Agent Verified": { foreground: "#916B25", background: "#F5ECD9" },
+  Verified: { foreground: "#3D4A57", background: "#E7EDF2" },
   Unverified: { foreground: "#777D84", background: "#EDEEF0" },
 } as const;
 

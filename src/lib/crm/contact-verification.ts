@@ -12,7 +12,10 @@ export type PhoneVerificationTag =
 export type EmailVerificationTag =
   | "System Verified"
   | "Agent Verified"
+  | "Verified"
   | "Unverified";
+
+export type EmailVerificationEvidence = "system" | "agent" | null;
 
 export type EmailVerificationMethod = "SYSTEM" | "AGENT";
 
@@ -23,6 +26,7 @@ export const VERIFICATION_TAG_COLORS: Record<
   "OTP Verified": { foreground: "#28754D", background: "#E5F3EA" },
   "System Verified": { foreground: "#345F9C", background: "#E5EDF9" },
   "Agent Verified": { foreground: "#916B25", background: "#F5ECD9" },
+  Verified: { foreground: "#3D4A57", background: "#E7EDF2" },
   Unverified: { foreground: "#777D84", background: "#EDEEF0" },
 };
 
@@ -42,15 +46,69 @@ export function emailVerificationTag(input: {
   emailVerifiedAt: Date | string | null | undefined;
   emailSystemVerifiedAt: Date | string | null | undefined;
   method: string | null | undefined;
+  evidence?: EmailVerificationEvidence;
 }): EmailVerificationTag {
   if (!input.email?.trim()) return "Unverified";
-  if (input.emailSystemVerifiedAt || input.method === "SYSTEM") {
+  if (
+    input.emailSystemVerifiedAt ||
+    input.method === "SYSTEM" ||
+    input.evidence === "system"
+  ) {
     return "System Verified";
   }
-  if (input.method === "AGENT" || input.emailVerifiedAt) {
+  if (input.method === "AGENT" || input.evidence === "agent") {
     return "Agent Verified";
   }
+  if (input.emailVerifiedAt) return "Verified";
   return "Unverified";
+}
+
+function activityMeta(meta: unknown): Record<string, unknown> | null {
+  if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+    return meta as Record<string, unknown>;
+  }
+  return null;
+}
+
+/**
+ * Read-time evidence only. Does not write a method onto historical rows.
+ * System evidence wins when both a system event and an agent event exist.
+ */
+export function historicalEmailEvidence(
+  rows: Array<{
+    type: string;
+    body?: string | null;
+    userId?: string | null;
+    meta?: unknown;
+  }>,
+): EmailVerificationEvidence {
+  let system = false;
+  let agent = false;
+  for (const row of rows) {
+    const meta = activityMeta(row.meta);
+    const source = typeof meta?.source === "string" ? meta.source : "";
+    const channel = typeof meta?.channel === "string" ? meta.channel : "";
+    if (
+      row.type === "email_system_verified" ||
+      source === "email_open" ||
+      row.body === "Email Verified by the System"
+    ) {
+      system = true;
+    }
+    if (row.type === "email_agent_verified") agent = true;
+    if (
+      row.type === "contact_verify" &&
+      channel === "email" &&
+      meta?.verified === true &&
+      row.userId &&
+      source !== "email_open"
+    ) {
+      agent = true;
+    }
+  }
+  if (system) return "system";
+  if (agent) return "agent";
+  return null;
 }
 
 export type AgentEmailDecision =

@@ -18,11 +18,9 @@
 
 import { NextResponse } from "next/server";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
-import {
-  emailVerificationTag,
-  phoneVerificationTag,
-} from "@/lib/crm/contact-verification";
+import { phoneVerificationTag } from "@/lib/crm/contact-verification";
 import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
+import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
 import { loadMobileJourneyActivities } from "@/lib/crm/mobile-lead-journey";
 import { prisma } from "@/lib/prisma";
 import { authenticateMobileRequest } from "@/lib/mobile/v2/auth-guard";
@@ -210,7 +208,7 @@ export async function GET(
     }
 
     const isPond = lead.assignedAgentId === null;
-    const [acquisition, journey] = await Promise.all([
+    const [acquisition, journey, emailVerification] = await Promise.all([
       loadLeadAcquisition({
         customerId: lead.customer?.id ?? null,
         createdAt: lead.createdAt,
@@ -223,6 +221,15 @@ export async function GET(
       lead.customer
         ? loadMobileJourneyActivities(lead.customer.id)
         : Promise.resolve([]),
+      lead.customer
+        ? resolveEmailVerificationLabel({
+            leadId: lead.id,
+            email: lead.customer.email,
+            emailVerifiedAt: lead.customer.emailVerified,
+            emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
+            method: lead.customer.emailVerificationMethod,
+          })
+        : Promise.resolve("Unverified" as const),
     ]);
 
     const formattedLead = {
@@ -265,12 +272,7 @@ export async function GET(
               phoneOtpVerifiedAt: lead.customer.phoneOtpVerifiedAt,
               phoneVerifiedAt: lead.customer.phoneVerifiedAt,
             }),
-            emailVerification: emailVerificationTag({
-              email: lead.customer.email,
-              emailVerifiedAt: lead.customer.emailVerified,
-              emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
-              method: lead.customer.emailVerificationMethod,
-            }),
+            emailVerification,
             emailUpdateRequestedAt: lead.customer.emailUpdateRequestedAt
               ? lead.customer.emailUpdateRequestedAt.toISOString()
               : null,
