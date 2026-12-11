@@ -245,7 +245,7 @@ async function testEditPhoneCredentialConsistency() {
   assert.equal(editRoute.includes("prisma.user.create"), false);
   assert.equal(editRoute.includes("captureWebsiteLead"), false);
   assert.equal(editRoute.includes("reportGa4SignUp"), false);
-  assert.equal(editRoute.includes("phoneVerifiedAt"), false);
+  assert.ok(editRoute.includes("phoneVerifiedAt: null"));
   // Same User updated in place — no Lead create.
   assert.ok(editRoute.includes("prisma.user.update"));
   assert.equal(editRoute.includes("prisma.lead.create"), false);
@@ -351,7 +351,7 @@ function testOtpSecuritySurface() {
   const edit = read("src/app/api/auth/phone-otp/edit/route.ts");
   assert.ok(edit.includes("rehashPhoneCredentialForEdit"));
   assert.ok(edit.includes("phoneOtpVerifiedAt: null"));
-  assert.equal(edit.includes("phoneVerifiedAt"), false);
+  assert.ok(edit.includes("phoneVerifiedAt: null"));
 
   const verify = read("src/app/api/auth/phone-otp/verify/route.ts");
   assert.equal(verify.includes("phoneVerifiedAt"), false);

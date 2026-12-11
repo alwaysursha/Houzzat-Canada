@@ -1143,6 +1143,19 @@ model User {
    */
   phoneOtpVerifiedAt       DateTime?
   /**
+   * Email-link or email-open proof. Independent of the account lock
+   * (emailVerified). Not cleared when an agent locks the account.
+   */
+  emailSystemVerifiedAt    DateTime?
+  /**
+   * SYSTEM or AGENT. Null on older rows — do not infer SYSTEM from a stamp.
+   */
+  emailVerificationMethod  String?
+  /** Agent who manually confirmed the email, when method is AGENT. */
+  emailVerifiedByUserId    String?
+  /** Agent who manually confirmed the phone. Does not replace SMS OTP. */
+  phoneVerifiedByUserId    String?
+  /**
    * Agent requested customer to update email on next visit.
    */
   emailUpdateRequestedAt   DateTime?

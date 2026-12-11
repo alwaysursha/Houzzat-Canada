@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, BellRing, MapPin, Pencil, Phone, X, type LucideIcon } from "lucide-react";
 import { ContactValidityIcon } from "@/components/agent/ContactValidityIcon";
+import { VERIFICATION_TAG_COLORS } from "@/lib/crm/contact-verification";
 import {
   formatPhoneAsYouType,
   formatPhoneDisplay,
@@ -22,6 +23,7 @@ export function ContactDisplayRow({
   multiline = false,
   validityVerified,
   otpVerified,
+  verificationTag,
   onTelClick,
 }: {
   icon: LucideIcon;
@@ -38,6 +40,8 @@ export function ContactDisplayRow({
   multiline?: boolean;
   /** When set, show the Leads-desk validity icon (independent of REQUESTED). */
   validityVerified?: boolean;
+  /** OTP Verified, System Verified, Agent Verified, or Unverified. */
+  verificationTag?: string;
   /** Consumer SMS OTP ownership — independent of agent validityVerified. */
   otpVerified?: boolean;
   /** CRM customer Call only — starts the shared Call Outcome session. */
@@ -50,6 +54,24 @@ export function ContactDisplayRow({
   const valueClass = multiline
     ? "min-w-0 break-words leading-snug"
     : "min-w-0 truncate";
+  const tagColors =
+    verificationTag && verificationTag in VERIFICATION_TAG_COLORS
+      ? VERIFICATION_TAG_COLORS[
+          verificationTag as keyof typeof VERIFICATION_TAG_COLORS
+        ]
+      : null;
+  const verificationChip =
+    tagColors && value?.trim() ? (
+      <span
+        className="inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+        style={{
+          color: tagColors.foreground,
+          backgroundColor: tagColors.background,
+        }}
+      >
+        {verificationTag}
+      </span>
+    ) : null;
 
   return (
     <div className="w-full min-w-0">
@@ -72,6 +94,7 @@ export function ContactDisplayRow({
           >
             <Icon className="size-3.5 shrink-0" />
             <span className={valueClass}>{shown}</span>
+            {verificationChip}
             {validityVerified !== undefined ? (
               <span
                 className="shrink-0"
@@ -84,7 +107,7 @@ export function ContactDisplayRow({
                 <ContactValidityIcon verified={validityVerified} />
               </span>
             ) : null}
-            {otpVerified !== undefined ? (
+            {otpVerified !== undefined && !verificationChip ? (
               <span
                 className={cn(
                   "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
@@ -119,6 +142,7 @@ export function ContactDisplayRow({
           >
             <Icon className="size-3.5 shrink-0" />
             <span className={valueClass}>{shown || "N/A"}</span>
+            {verificationChip}
             {validityVerified !== undefined ? (
               <span
                 className="shrink-0"
@@ -131,7 +155,7 @@ export function ContactDisplayRow({
                 <ContactValidityIcon verified={validityVerified} />
               </span>
             ) : null}
-            {otpVerified !== undefined ? (
+            {otpVerified !== undefined && !verificationChip ? (
               <span
                 className={cn(
                   "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide",

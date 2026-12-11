@@ -374,6 +374,8 @@ export type LeadProfileV2Customer = {
   ownsHome: boolean | null;
   mortgageFinancing: string | null;
   emailVerified: string | null;
+  emailSystemVerifiedAt: string | null;
+  emailVerificationMethod: string | null;
   phoneVerified: boolean;
   /** Consumer SMS OTP ownership — independent of agent phoneVerified. */
   phoneOtpVerified: boolean;

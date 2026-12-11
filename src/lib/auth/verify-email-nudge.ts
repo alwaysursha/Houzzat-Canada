@@ -42,6 +42,9 @@ export function isFreshNudgeClaim(
 export function emailAddressChangeVerificationPatch(at: Date) {
   return {
     emailVerified: null as Date | null,
+    emailSystemVerifiedAt: null as Date | null,
+    emailVerificationMethod: null as string | null,
+    emailVerifiedByUserId: null as string | null,
     emailVerifyNudgeDueAt: nextEmailVerifyNudgeDueAt(at),
     emailVerifyNudgeSentAt: null as Date | null,
   };

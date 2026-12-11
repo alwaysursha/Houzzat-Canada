@@ -21,6 +21,8 @@ import { prisma, scheduleWorkerSideEffect } from "@/lib/prisma";
 import { TERMS_VERSION } from "@/lib/consent";
 import { parsePhoneColumnsForWrite } from "@/lib/sms/e164";
 import { VOW_VERSION } from "@/lib/vow";
+import { claimAnonymousVisitorActivity } from "@/lib/analytics/claim-visitor-activity";
+import { recordLeadActivityOnce } from "@/lib/crm/record-lead-activity";
 import { recordRegistrationCompletedEventSafe } from "@/lib/funnel";
 import { resolveRequestTenancy } from "@/lib/tenancy/resolve-request-tenancy";
 
@@ -178,6 +180,8 @@ function sanitizeCaptureContext(
       click.gbraid ?? (typeof raw?.gbraid === "string" ? raw.gbraid : null),
     wbraid:
       click.wbraid ?? (typeof raw?.wbraid === "string" ? raw.wbraid : null),
+    msclkid:
+      click.msclkid ?? (typeof raw?.msclkid === "string" ? raw.msclkid : null),
   });
   return base;
 }
@@ -324,6 +328,27 @@ export async function POST(request: Request) {
           ...(captureContext.mlsNumber
             ? { listingMls: captureContext.mlsNumber }
             : {}),
+        },
+      });
+      if (captureContext.visitorKey) {
+        await claimAnonymousVisitorActivity({
+          userId: user.id,
+          visitorKey: captureContext.visitorKey,
+        });
+      }
+      const registrationProperty = captureContext.mlsNumber?.trim() || null;
+      await recordLeadActivityOnce({
+        leadId: captured.lead.id,
+        userId: user.id,
+        type: "lead_registered",
+        body: registrationProperty
+          ? `New lead registration\nRegistration property ${registrationProperty}`
+          : "New lead registration",
+        dedupeKey: `lead-registered:${captured.lead.id}`,
+        meta: {
+          registrationPage: captureContext.pathname ?? null,
+          registrationProperty,
+          workspaceId,
         },
       });
     } catch (err) {

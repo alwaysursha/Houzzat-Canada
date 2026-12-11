@@ -9,6 +9,7 @@ export type CaptureClickIds = {
   gclid?: string;
   gbraid?: string;
   wbraid?: string;
+  msclkid?: string;
 };
 
 export type CaptureContext = {
@@ -32,6 +33,7 @@ export type CaptureContext = {
   gclid?: string | null;
   gbraid?: string | null;
   wbraid?: string | null;
+  msclkid?: string | null;
   capturedAt?: string;
 };
 
@@ -45,26 +47,32 @@ export function pickClickIds(
     const v = input[key];
     return typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined;
   };
-  return {
+  const ids: CaptureClickIds = {
     gclid: str("gclid"),
     gbraid: str("gbraid"),
     wbraid: str("wbraid"),
   };
+  const msclkid = str("msclkid");
+  if (msclkid) ids.msclkid = msclkid;
+  return ids;
 }
 
 export function readClickIdsFromSearchParams(
   params: URLSearchParams,
 ): CaptureClickIds {
-  return {
+  const ids: CaptureClickIds = {
     gclid: params.get("gclid") ?? undefined,
     gbraid: params.get("gbraid") ?? undefined,
     wbraid: params.get("wbraid") ?? undefined,
   };
+  const msclkid = params.get("msclkid") ?? undefined;
+  if (msclkid) ids.msclkid = msclkid;
+  return ids;
 }
 
 export function persistClickIds(ids: CaptureClickIds): void {
   if (typeof window === "undefined") return;
-  if (!ids.gclid && !ids.gbraid && !ids.wbraid) return;
+  if (!ids.gclid && !ids.gbraid && !ids.wbraid && !ids.msclkid) return;
   try {
     const prev = loadPersistedClickIds();
     sessionStorage.setItem(
@@ -123,6 +131,9 @@ export function buildCaptureContext(
     gclid: clean(input.gclid, 200),
     gbraid: clean(input.gbraid, 200),
     wbraid: clean(input.wbraid, 200),
+    ...(clean(input.msclkid, 200)
+      ? { msclkid: clean(input.msclkid, 200) }
+      : {}),
     capturedAt: now.toISOString(),
   };
 }

@@ -45,6 +45,8 @@ export interface MobileLeadCustomer {
   emailAlertsEnabled?: boolean;
   /** Email verification stamp — drives Verified / Unverified lock menu. */
   emailVerified?: boolean;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
   /** Agent requested customer to correct email (web ContactDisplayRow parity). */
   emailUpdateRequestedAt?: string | null;
   /** Agent requested customer to correct phone (web ContactDisplayRow parity). */
@@ -82,6 +84,7 @@ export interface MobileLeadActivity {
   pinned?: boolean;
   /** Canonical LeadNote id when this activity is a note (from activity.meta.noteId). */
   noteId?: string;
+  mlsNumber?: string;
 }
 
 export type AgentTaskType = "CALL" | "EMAIL" | "TODO";
@@ -258,6 +261,17 @@ export interface MobileLeadDetail {
   winReason: string | null;
   utmSource: string | null;
   utmCampaign: string | null;
+  acquisition?: {
+    originalSource: string;
+    channel: string;
+    campaign: string | null;
+    firstVisit: string | null;
+    registeredAt: string | null;
+    registrationPage: string | null;
+    registrationProperty: string | null;
+    latestSource: string | null;
+    recorded: boolean;
+  } | null;
   createdAt: string;
   updatedAt: string;
   customer: MobileLeadCustomer | null;

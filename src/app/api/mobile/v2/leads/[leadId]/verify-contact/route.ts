@@ -8,6 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { applyAgentContactVerification } from "@/lib/crm/agent-contact-verification";
 import { authorizeMobileLeadAccess } from "@/lib/mobile/v2/lead-access";
 import { prisma } from "@/lib/prisma";
 
@@ -68,37 +69,26 @@ export async function POST(
       );
     }
 
-    const stamp = parsed.data.verified ? new Date() : null;
+    const accountBody =
+      parsed.data.channel === "email"
+        ? parsed.data.verified
+          ? "Account set to Verified Unlocked by agent"
+          : "Account set to Unverified by agent"
+        : `phone ${parsed.data.verified ? "verified" : "unverified"} by agent`;
 
-    if (parsed.data.channel === "email") {
-      await prisma.user.update({
-        where: { id: lead.customerId },
-        data: { emailVerified: stamp },
-      });
-    } else {
-      await prisma.user.update({
-        where: { id: lead.customerId },
-        data: { phoneVerifiedAt: stamp },
-      });
-    }
+    const agent = await prisma.user.findUnique({
+      where: { id: access.userId },
+      select: { name: true },
+    });
 
-    await prisma.leadActivity.create({
-      data: {
-        leadId: lead.id,
-        userId: access.userId,
-        type: "contact_verify",
-        body:
-          parsed.data.channel === "email"
-            ? parsed.data.verified
-              ? "Account set to Verified Unlocked by agent"
-              : "Account set to Unverified by agent"
-            : `phone ${parsed.data.verified ? "verified" : "unverified"} by agent`,
-        meta: {
-          channel: parsed.data.channel,
-          verified: parsed.data.verified,
-          accountLock: parsed.data.channel === "email",
-        },
-      },
+    await applyAgentContactVerification({
+      leadId: lead.id,
+      customerId: lead.customerId,
+      agentId: access.userId,
+      agentName: agent?.name ?? null,
+      channel: parsed.data.channel,
+      verified: parsed.data.verified,
+      accountBody,
     });
 
     return NextResponse.json({

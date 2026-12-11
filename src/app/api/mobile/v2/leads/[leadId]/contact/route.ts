@@ -13,6 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { isInvalidContactPhoneError, parsePhoneColumnsForWrite } from "@/lib/sms/e164";
 import { scheduleCustomerIntroductionIfFirstValidE164 } from "@/lib/sms/automations";
 import { emailAddressChangeVerificationPatch } from "@/lib/auth/verify-email-nudge";
+import { recordContactVerificationReset } from "@/lib/crm/verification-activity";
 
 export const runtime = "nodejs";
 
@@ -150,7 +151,11 @@ export async function PATCH(
               ...parsedPhone.columns,
               phoneUpdateRequestedAt: null,
               ...(nextPhone !== lead.customer.phone
-                ? { phoneVerifiedAt: null }
+                ? {
+                    phoneVerifiedAt: null,
+                    phoneOtpVerifiedAt: null,
+                    phoneVerifiedByUserId: null,
+                  }
                 : {}),
             }
           : {}),
@@ -191,6 +196,22 @@ export async function PATCH(
           },
         },
       });
+      if (nextEmail !== undefined && nextEmail !== lead.customer.email) {
+        await recordContactVerificationReset({
+          leadId: lead.id,
+          actorUserId: access.userId,
+          channel: "email",
+          valueKey: updated.email,
+        });
+      }
+      if (nextPhone !== undefined && nextPhone !== lead.customer.phone) {
+        await recordContactVerificationReset({
+          leadId: lead.id,
+          actorUserId: access.userId,
+          channel: "phone",
+          valueKey: updated.phoneE164 ?? updated.phone ?? "cleared",
+        });
+      }
     }
 
     if (parsedPhone && lead.customer) {

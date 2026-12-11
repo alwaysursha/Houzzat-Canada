@@ -40,6 +40,9 @@ import {
   ContactPhoneIcon,
   ContactPinIcon,
 } from "../components/ContactActionIcons";
+import { LeadAcquisitionSection } from "../components/LeadAcquisitionSection";
+import { PropertyDetailModal } from "../components/PropertyDetailModal";
+import { VerificationTag } from "../components/VerificationTag";
 import { LeadAccountVerifyMenu } from "../components/LeadAccountVerifyMenu";
 import { CallOutcomeSheet } from "../components/CallOutcomeSheet";
 import { AppointmentsTab } from "../components/AppointmentsTab";
@@ -558,6 +561,59 @@ function activityCategoryMeta(type: string): {
       label: t.includes("ASSIGN") ? "Assignment" : "Pipeline update",
     };
   }
+  if (t === "PHONE_OTP_VERIFIED") {
+    return {
+      icon: "✓",
+      chipBg: "#E5F3EA",
+      chipText: "#28754D",
+      chipRing: "#B7DFC6",
+      dot: "#28754D",
+      label: "Cell Number OTP Verified",
+    };
+  }
+  if (t === "EMAIL_SYSTEM_VERIFIED") {
+    return {
+      icon: "✓",
+      chipBg: "#E5EDF9",
+      chipText: "#345F9C",
+      chipRing: "#C5D4EE",
+      dot: "#345F9C",
+      label: "Email System Verified",
+    };
+  }
+  if (t === "PHONE_AGENT_VERIFIED" || t === "EMAIL_AGENT_VERIFIED") {
+    return {
+      icon: "✓",
+      chipBg: "#F5ECD9",
+      chipText: "#916B25",
+      chipRing: "#E4D3A8",
+      dot: "#916B25",
+      label: t === "PHONE_AGENT_VERIFIED" ? "Cell Number Agent Verified" : "Email Agent Verified",
+    };
+  }
+  if (t === "QUALIFICATION_COMPLETED" || t === "QUALIFICATION_ANSWERS_UPDATED") {
+    return {
+      icon: "☰",
+      chipBg: "#E5EDF9",
+      chipText: "#345F9C",
+      chipRing: "#C5D4EE",
+      dot: "#345F9C",
+      label:
+        t === "QUALIFICATION_COMPLETED"
+          ? "Qualification Questions Completed"
+          : "Qualification Answers Updated",
+    };
+  }
+  if (t === "LEAD_REGISTERED" || t === "CONTACT_VERIFICATION_RESET") {
+    return {
+      icon: t === "LEAD_REGISTERED" ? "👤" : "↺",
+      chipBg: "#EDEEF0",
+      chipText: "#3F4650",
+      chipRing: "#D5D8DC",
+      dot: "#777D84",
+      label: t === "LEAD_REGISTERED" ? "New lead registration" : "Contact Verification Reset",
+    };
+  }
   if (t === "SIGN_IN" || t === "SIGN_UP" || t === "CREATED" || t.includes("INQUIRY")) {
     return {
       icon: "👤",
@@ -615,6 +671,7 @@ function ContactActionRow({
   showEdit,
   showBell,
   updateRequested,
+  verificationLabel,
   onEdit,
   onRequestUpdate,
 }: {
@@ -622,6 +679,7 @@ function ContactActionRow({
   value: string | null;
   muted?: boolean;
   multiline?: boolean;
+  verificationLabel?: string | null;
   showEdit?: boolean;
   showBell?: boolean;
   updateRequested?: boolean;
@@ -632,16 +690,22 @@ function ContactActionRow({
     <View style={styles.contactRow}>
       <View style={styles.contactIconSlot}>{icon}</View>
       <View style={styles.contactValueCol}>
-        <Text
-          style={[
-            styles.contactValue,
-            muted && styles.contactMuted,
-            multiline && styles.contactMultiline,
-          ]}
-          numberOfLines={multiline ? 2 : 1}
-        >
-          {value || "N/A"}
-        </Text>
+        <View style={styles.contactValueLine}>
+          <Text
+            style={[
+              styles.contactValue,
+              muted && styles.contactMuted,
+              multiline && styles.contactMultiline,
+              styles.contactValueText,
+            ]}
+            numberOfLines={multiline ? 2 : 1}
+          >
+            {value || "N/A"}
+          </Text>
+          {value && verificationLabel ? (
+            <VerificationTag label={verificationLabel} />
+          ) : null}
+        </View>
         {updateRequested ? (
           <Text style={styles.updateRequestedBadge} numberOfLines={1}>
             Update requested
@@ -713,6 +777,8 @@ export function LeadDetailScreen({
     : undefined;
 
   const [lead, setLead] = useState<MobileLeadDetail | null>(cachedEntry?.data || null);
+  const [activityListingMls, setActivityListingMls] = useState<string | null>(null);
+  const [expandedActivityId, setExpandedActivityId] = useState<string | null>(null);
   const [engagementProfile, setEngagementProfile] =
     useState<EngagementProfileSummary | null>(() => {
       const e = cachedEngagement?.engagement;
@@ -1791,6 +1857,7 @@ export function LeadDetailScreen({
                 showEdit={Boolean(lead.customer)}
                 showBell={Boolean(lead.customer)}
                 updateRequested={Boolean(lead.customer?.phoneUpdateRequestedAt)}
+                verificationLabel={phone ? lead.customer?.phoneVerification : null}
                 onEdit={() => openContactEditor("phone")}
                 onRequestUpdate={() => {
                   void requestContactUpdate("phone");
@@ -1803,6 +1870,7 @@ export function LeadDetailScreen({
                 showEdit={Boolean(lead.customer)}
                 showBell={Boolean(lead.customer)}
                 updateRequested={Boolean(lead.customer?.emailUpdateRequestedAt)}
+                verificationLabel={email ? lead.customer?.emailVerification : null}
                 onEdit={() => openContactEditor("email")}
                 onRequestUpdate={() => {
                   void requestContactUpdate("email");
@@ -1817,6 +1885,8 @@ export function LeadDetailScreen({
                 onEdit={() => openContactEditor("address")}
               />
             </View>
+
+            <LeadAcquisitionSection acquisition={lead.acquisition} />
 
             {/* Buyer / Seller — both may be selected (web parity) */}
             <View style={styles.buyerSellerRow}>
@@ -2331,7 +2401,19 @@ export function LeadDetailScreen({
                                         <Text
                                           key={line}
                                           style={styles.timelineBody}
-                                          numberOfLines={3}
+                                          numberOfLines={
+                                            expandedActivityId === act.id ? undefined : 4
+                                          }
+                                          onPress={
+                                            line.length > 80
+                                              ? () =>
+                                                  setExpandedActivityId((current) =>
+                                                    current === act.id ? null : act.id,
+                                                  )
+                                              : act.mlsNumber
+                                                ? () => setActivityListingMls(act.mlsNumber ?? null)
+                                                : undefined
+                                          }
                                         >
                                           {line}
                                         </Text>
@@ -2686,6 +2768,38 @@ export function LeadDetailScreen({
         </TouchableWithoutFeedback>
       </Modal>
 
+      <PropertyDetailModal
+        visible={Boolean(activityListingMls)}
+        workspaceId={workspaceId}
+        saved={false}
+        savedPending={false}
+        onClose={() => setActivityListingMls(null)}
+        onToggleShortlist={() => undefined}
+        preview={
+          activityListingMls
+            ? {
+                mlsNumber: activityListingMls,
+                status: "",
+                transactionType: "SALE",
+                propertyType: "",
+                listPrice: 0,
+                soldPrice: null,
+                beds: 0,
+                baths: 0,
+                sqft: null,
+                addressLine: activityListingMls,
+                unitNumber: null,
+                city: "",
+                community: null,
+                primaryImageUrl: null,
+                daysOnMarket: 0,
+                listedAt: "",
+                soldAt: null,
+              }
+            : null
+        }
+      />
+
       <CallOutcomeSheet
         key={callOutcomeRequestId(callFlow) ?? "closed"}
         visible={callFlow.status === "open"}
@@ -2959,6 +3073,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#2B6CB0",
     fontWeight: "500",
+  },
+  contactValueLine: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+  },
+  contactValueText: {
+    flexShrink: 1,
   },
   contactValueCol: {
     flex: 1,

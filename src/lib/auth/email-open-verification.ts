@@ -119,7 +119,11 @@ export const prismaEmailOpenVerifyStore: EmailOpenVerifyStore = {
         emailVerified: null,
         disabledAt: null,
       },
-      data: { emailVerified: input.at },
+      data: {
+        emailVerified: input.at,
+        emailSystemVerifiedAt: input.at,
+        emailVerificationMethod: "SYSTEM",
+      },
     });
     return result.count === 1;
   },
