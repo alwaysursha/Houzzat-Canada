@@ -48,6 +48,7 @@ export type NotifyAssignedAgentOfCustomerChatMessageInput = {
   leadId: string;
   trustedWorkspaceId: string;
   created: boolean;
+  conversationId?: string | null;
   message: CustomerChatAgentPushMessage;
 };
 
@@ -172,12 +173,18 @@ export function buildCustomerChatAgentPushPayload(input: {
   leadId: string;
   senderName: string;
   body: string | null;
+  messageId: string;
+  conversationId?: string | null;
 }): PushPayload {
+  const conversationId = input.conversationId?.trim() ?? "";
   return {
     type: CUSTOMER_CHAT_PUSH_TYPE,
     title: customerChatPushTitle(input.senderName),
     body: customerChatPushPreview(input.body),
     href: chatsPageHref(input.leadId),
+    leadId: input.leadId,
+    messageId: input.messageId,
+    ...(conversationId ? { conversationId } : {}),
   };
 }
 
@@ -261,6 +268,8 @@ export async function notifyAssignedAgentOfCustomerChatMessage(
       leadId: lead.id,
       senderName: input.message.senderName,
       body: input.message.body,
+      messageId: input.message.id,
+      conversationId: input.conversationId,
     });
     console.info(
       formatChatMessageEnqueueLog({

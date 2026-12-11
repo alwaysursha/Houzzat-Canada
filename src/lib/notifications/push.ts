@@ -16,6 +16,10 @@ export type PushPayload = {
   title: string;
   body: string;
   href?: string;
+  /** Staff chat routing. Not authorization. */
+  leadId?: string;
+  messageId?: string;
+  conversationId?: string;
 };
 
 type FirebaseBindings = {
@@ -410,6 +414,11 @@ async function deliverFcm(
             data: {
               type: payload.type,
               href: payload.href ?? "",
+              ...(payload.leadId ? { leadId: payload.leadId } : {}),
+              ...(payload.messageId ? { messageId: payload.messageId } : {}),
+              ...(payload.conversationId
+                ? { conversationId: payload.conversationId }
+                : {}),
             },
             android: androidConfig,
           },
