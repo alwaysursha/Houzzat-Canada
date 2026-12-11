@@ -58,12 +58,51 @@ requireText(detail, "Original Source", "Acquisition");
 requireText(detail, "UNSUBSCRIBED", "Pipeline");
 forbidText(detail, "ContactPencilIcon", "Contact editor");
 
+read("src/lib/conversation-session.ts");
+read("src/components/ConversationKeyboardFrame.tsx");
+read("src/components/AddLeadSheet.tsx");
+read("src/components/ListingMessageSheet.tsx");
+read("src/components/ShortlistEmailSheet.tsx");
+read("src/lib/push-href.ts");
+read("android/app/src/main/java/com/houzzat/pro/FcmModule.kt");
+read("android/app/src/main/java/com/houzzat/pro/MainActivity.kt");
+read("android/app/src/main/java/com/houzzat/pro/HouzzatProFirebaseMessagingService.kt");
+
+const session = read("src/lib/conversation-session.ts");
+requireText(session, "peekConversationSession", "conversation cache");
+requireText(session, "clearConversationSessions", "conversation cache");
+requireText(session, "beginConversationRequest", "conversation dedupe");
+
+const frame = read("src/components/ConversationKeyboardFrame.tsx");
+requireText(frame, "keyboardOverlapLift", "keyboard frame");
+requireText(frame, "measureInWindow", "keyboard frame");
+
+const chats = read("src/screens/ChatsScreen.tsx");
+requireText(chats, "ConversationKeyboardFrame", "main chats");
+requireText(chats, "peekConversationSession", "main chats");
+requireText(detail, "ConversationKeyboardFrame", "lead conversations");
+requireText(detail, "readContactUpdateRequestState", "contact update resolution");
+
+const routing = read("src/lib/push-href.ts");
+requireText(routing, "resolveStaffPushTarget", "chat notification routing");
+requireText(routing, "chat-unavailable", "chat notification routing");
+const fcm = read("android/app/src/main/java/com/houzzat/pro/FcmModule.kt");
+requireText(fcm, "fun captureIntent", "notification intent");
+const activity = read("android/app/src/main/java/com/houzzat/pro/MainActivity.kt");
+requireText(activity, "FcmModule.captureIntent(intent)", "cold start");
+const messaging = read("android/app/src/main/java/com/houzzat/pro/HouzzatProFirebaseMessagingService.kt");
+requireText(messaging, "putExtra(\"leadId\", leadId)", "notification payload");
+
 const gradle = read("android/app/build.gradle");
+requireText(gradle, 'applicationId "com.houzzat.pro"', "production flavor");
 requireText(gradle, 'applicationId "com.houzzat.pro.dev"', "dev flavor");
 requireText(gradle, "versionCode 30048", "dev version");
 requireText(gradle, 'versionName "3.0.0-dev"', "dev version");
-requireText(gradle, "versionCode 20018", "production flavor");
-requireText(gradle, 'versionName "2.0.2"', "production flavor");
+requireText(gradle, "versionCode 20019", "production flavor");
+requireText(gradle, 'versionName "2.0.3"', "production flavor");
+requireText(gradle, 'PUSH_ENABLED", "true"', "production push");
+requireText(gradle, 'PUSH_ENABLED", "false"', "dev push");
+forbidText(gradle, "versionCode 20018", "production flavor");
 
 const bundlePath = path.join(root, "android/app/src/main/assets/index.android.bundle");
 if (!fs.existsSync(bundlePath)) {

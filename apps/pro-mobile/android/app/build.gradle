@@ -30,8 +30,8 @@ android {
     productFlavors {
         production {
             dimension "environment"
-            versionCode 20018
-            versionName "2.0.2"
+            versionCode 20019
+            versionName "2.0.3"
         }
         dev {
             dimension "environment"

@@ -30,8 +30,9 @@ assert.equal(services.includes('"project_id": "houzzat-aa1b0"'), true);
 
 assert.equal(gradle.includes('applicationId "com.houzzat.pro"'), true);
 assert.equal(gradle.includes('applicationId "com.houzzat.pro.dev"'), true);
-assert.equal(gradle.includes('versionCode 20018'), true);
-assert.equal(gradle.includes('versionName "2.0.2"'), true);
+assert.equal(gradle.includes('versionCode 20019'), true);
+assert.equal(gradle.includes('versionName "2.0.3"'), true);
+assert.equal(gradle.includes('versionCode 20018'), false);
 assert.equal(gradle.includes('versionCode 20015'), true);
 assert.equal(gradle.includes('versionCode 30048'), true);
 assert.equal(gradle.includes('versionCode 30047'), false);
