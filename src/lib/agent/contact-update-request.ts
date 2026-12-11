@@ -1,4 +1,10 @@
 import { scheduleCustomerContactRequestNotice } from "@/lib/account/contact-update-notify";
+import {
+  decideEmailUpdateResolution,
+  decidePhoneUpdateResolution,
+  type ContactUpdateResolution,
+} from "@/lib/agent/contact-update-resolution";
+import type { EmailVerificationEvidence } from "@/lib/crm/contact-verification";
 import { prisma } from "@/lib/prisma";
 
 export type ContactUpdateChannel = "email" | "phone";
@@ -98,4 +104,98 @@ export async function requestCustomerContactUpdate(input: {
     channel: input.channel,
     requestedAt: requestedAt.toISOString(),
   };
+}
+
+const resolutionSelect = {
+  email: true,
+  phone: true,
+  emailVerified: true,
+  emailSystemVerifiedAt: true,
+  emailVerificationMethod: true,
+  emailVerificationOverride: true,
+  emailVerificationOverrideAt: true,
+  emailVerificationOverrideValue: true,
+  phoneOtpVerifiedAt: true,
+  phoneVerifiedAt: true,
+  phoneVerificationOverride: true,
+  phoneVerificationOverrideAt: true,
+  phoneVerificationOverrideValue: true,
+  phoneUpdateRequestedAt: true,
+  emailUpdateRequestedAt: true,
+} as const;
+
+export type StoredContactUpdateResolution = {
+  changed: boolean;
+  decision: ContactUpdateResolution;
+};
+
+/**
+ * Clear one channel's pending contact-update timestamp when that current
+ * value was successfully verified after the request. Does not write activity,
+ * send email, or change verification evidence.
+ */
+export async function resolveStoredContactUpdateRequest(input: {
+  customerId: string;
+  channel: ContactUpdateChannel;
+  otpPhone?: string | null;
+  verifiedEmail?: string | null;
+  evidence?: EmailVerificationEvidence;
+  evidenceAt?: Date | null;
+  evidenceMatchesCurrent?: boolean;
+}): Promise<StoredContactUpdateResolution> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.customerId },
+    select: resolutionSelect,
+  });
+  if (!user) {
+    return { changed: false, decision: { resolve: false, reason: "not_pending" } };
+  }
+
+  const decision =
+    input.channel === "phone"
+      ? decidePhoneUpdateResolution({
+          requestedAt: user.phoneUpdateRequestedAt,
+          phone: user.phone,
+          phoneOtpVerifiedAt: user.phoneOtpVerifiedAt,
+          phoneVerifiedAt: user.phoneVerifiedAt,
+          override: user.phoneVerificationOverride,
+          overrideAt: user.phoneVerificationOverrideAt,
+          overrideValue: user.phoneVerificationOverrideValue,
+          otpPhone: input.otpPhone,
+        })
+      : decideEmailUpdateResolution({
+          requestedAt: user.emailUpdateRequestedAt,
+          email: user.email,
+          emailVerifiedAt: user.emailVerified,
+          emailSystemVerifiedAt: user.emailSystemVerifiedAt,
+          method: user.emailVerificationMethod,
+          override: user.emailVerificationOverride,
+          overrideAt: user.emailVerificationOverrideAt,
+          overrideValue: user.emailVerificationOverrideValue,
+          evidence: input.evidence,
+          evidenceAt: input.evidenceAt,
+          evidenceMatchesCurrent: input.evidenceMatchesCurrent,
+          verifiedEmail: input.verifiedEmail,
+        });
+
+  if (!decision.resolve) return { changed: false, decision };
+
+  const written =
+    input.channel === "phone"
+      ? await prisma.user.updateMany({
+          where: {
+            id: input.customerId,
+            phoneUpdateRequestedAt: { lt: decision.verifiedAt },
+          },
+          data: { phoneUpdateRequestedAt: null },
+        })
+      : await prisma.user.updateMany({
+          where: {
+            id: input.customerId,
+            emailUpdateRequestedAt: { lt: decision.verifiedAt },
+          },
+          data: { emailUpdateRequestedAt: null },
+        });
+
+  return { changed: written.count > 0, decision };
 }

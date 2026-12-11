@@ -137,7 +137,10 @@ export async function verifyPhoneOtp(input: {
   userId: string;
   code: string;
   now?: Date;
-}): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+}): Promise<
+  | { ok: true; phoneE164: string }
+  | { ok: false; error: string; status: number }
+> {
   const now = input.now ?? new Date();
   const code = input.code.trim().replace(/\s+/g, "");
   if (!/^\d{6}$/.test(code)) {
@@ -189,5 +192,5 @@ export async function verifyPhoneOtp(input: {
     data: { phoneOtpVerifiedAt: now },
   });
 
-  return { ok: true };
+  return { ok: true, phoneE164: challenge.phoneE164 };
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCustomerUser } from "@/lib/account";
+import { resolveStoredContactUpdateRequest } from "@/lib/agent/contact-update-request";
 import { verifyPhoneOtp } from "@/lib/auth/phone-otp";
 import { recordPhoneOtpVerifiedActivity } from "@/lib/crm/verification-activity";
 import { prisma } from "@/lib/prisma";
@@ -45,6 +46,11 @@ export async function POST(request: Request) {
       { status: result.status },
     );
   }
+  await resolveStoredContactUpdateRequest({
+    customerId: user.id,
+    channel: "phone",
+    otpPhone: result.phoneE164,
+  });
   await recordPhoneOtpVerifiedActivity(user.id);
   return NextResponse.json({ ok: true });
 }

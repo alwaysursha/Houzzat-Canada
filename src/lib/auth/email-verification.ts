@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth/workspace-identity";
 import { resolveTrustedRequestOrigin } from "@/lib/tenancy/resolve-trusted-request-origin";
 import { resolveRequestTenancy } from "@/lib/tenancy/resolve-request-tenancy";
+import { resolveStoredContactUpdateRequest } from "@/lib/agent/contact-update-request";
 import { recordEmailSystemVerifiedActivity } from "@/lib/crm/verification-activity";
 
 export const VERIFY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -397,6 +398,11 @@ export async function consumeEmailVerificationToken(
   await recordEmailSystemVerifiedActivity({
     userId: user.id,
     email: parsed.email,
+  });
+  await resolveStoredContactUpdateRequest({
+    customerId: user.id,
+    channel: "email",
+    verifiedEmail: parsed.email,
   });
 
   return {
