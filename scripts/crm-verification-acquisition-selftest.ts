@@ -10,8 +10,13 @@ import {
   decideAgentEmailVerification,
   decideAgentPhoneVerification,
   emailVerificationTag,
+  historicalEmailEvidence,
   phoneVerificationTag,
 } from "../src/lib/crm/contact-verification";
+import {
+  qualificationBodyWithEmailStatus,
+  qualificationEmailStatusLine,
+} from "../src/lib/crm/qualification-notify-status";
 import {
   classifyAcquisition,
   formatQualificationSummary,
@@ -107,6 +112,80 @@ function testVerificationTags() {
     }),
     "Unverified",
   );
+  assert.equal(
+    emailVerificationTag({
+      email: "a@example.com",
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: null,
+      method: null,
+    }),
+    "Verified",
+  );
+  assert.equal(
+    emailVerificationTag({
+      email: "a@example.com",
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: null,
+      method: null,
+      evidence: historicalEmailEvidence([
+        {
+          type: "contact_verify",
+          body: "Email Verified by the System",
+          userId: null,
+          meta: { source: "email_open", channel: "email", verified: true },
+        },
+      ]),
+    }),
+    "System Verified",
+  );
+  assert.equal(
+    emailVerificationTag({
+      email: "a@example.com",
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: null,
+      method: null,
+      evidence: historicalEmailEvidence([
+        {
+          type: "contact_verify",
+          body: "Account set to Verified Unlocked by agent",
+          userId: "agent-1",
+          meta: { channel: "email", verified: true },
+        },
+      ]),
+    }),
+    "Agent Verified",
+  );
+  assert.equal(
+    historicalEmailEvidence([
+      {
+        type: "email_agent_verified",
+        userId: "agent-1",
+        meta: { channel: "email" },
+      },
+      {
+        type: "email_system_verified",
+        userId: null,
+        meta: { method: "SYSTEM" },
+      },
+    ]),
+    "system",
+  );
+}
+
+function testQualificationEmailStatusDoesNotClaimDelivery() {
+  const line = qualificationEmailStatusLine("submitted_to_provider");
+  assert.equal(line.includes("Delivery is not confirmed."), true);
+  assert.equal(/delivered/i.test(line), false);
+  const once = qualificationBodyWithEmailStatus(
+    "Qualification Questions Completed\nOwns a home",
+    "submitted_to_provider",
+  );
+  const twice = qualificationBodyWithEmailStatus(once, "submitted_to_provider");
+  assert.equal(once, twice);
+  assert.equal(once.includes("Owns a home"), true);
+  const failed = qualificationBodyWithEmailStatus(once, "failed");
+  assert.equal(failed.includes("Owns a home"), true);
+  assert.equal(failed.includes("submitted to the email provider"), false);
 }
 
 function testAgentDoesNotDowngradeSystemOrOtp() {
@@ -274,6 +353,7 @@ function testClaimIsolation() {
 }
 
 testVerificationTags();
+testQualificationEmailStatusDoesNotClaimDelivery();
 testAgentDoesNotDowngradeSystemOrOtp();
 testContactChangeClearsOnlyThatChannel();
 testAcquisition();

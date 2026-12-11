@@ -7,6 +7,7 @@ import type {
   LeadStatus,
   ViewingTourStatus,
 } from "@prisma/client";
+import type { LeadAcquisitionView } from "@/lib/crm/lead-acquisition";
 
 export type LeadProfileV2ResourceKey =
   | "shell"
@@ -387,6 +388,8 @@ export type LeadProfileV2Customer = {
   homeUnit: string | null;
   emailUpdateRequestedAt: string | null;
   phoneUpdateRequestedAt: string | null;
+  /** Authoritative contact tag. Account lock still uses emailVerified. */
+  emailVerificationLabel?: string;
 };
 
 export type LeadProfileV2Lead = {
@@ -409,6 +412,8 @@ export type LeadProfileV2Lead = {
   utmContent: string | null;
   /** First-party signup capture snapshot — never invent Ads campaign names. */
   captureContext: unknown | null;
+  /** Shared with Android and the future iOS client. */
+  acquisition?: LeadAcquisitionView;
   customer: LeadProfileV2Customer | null;
   assignedAgent: { id: string; name: string | null; email: string } | null;
   adCampaign: { id: string; name: string } | null;

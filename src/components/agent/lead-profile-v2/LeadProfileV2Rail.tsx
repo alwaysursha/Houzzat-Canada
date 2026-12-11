@@ -319,12 +319,15 @@ export function LeadProfileV2Rail({
               requestLabel="Email and notify the client to confirm email"
               requestPending={reminderPending === "email"}
               validityVerified={Boolean(data.lead.customer?.emailVerified)}
-              verificationTag={emailVerificationTag({
-                email,
-                emailVerifiedAt: data.lead.customer?.emailVerified,
-                emailSystemVerifiedAt: data.lead.customer?.emailSystemVerifiedAt,
-                method: data.lead.customer?.emailVerificationMethod,
-              })}
+              verificationTag={
+                data.lead.customer?.emailVerificationLabel ??
+                emailVerificationTag({
+                  email,
+                  emailVerifiedAt: data.lead.customer?.emailVerified,
+                  emailSystemVerifiedAt: data.lead.customer?.emailSystemVerifiedAt,
+                  method: data.lead.customer?.emailVerificationMethod,
+                })
+              }
             />
           )}
           {editingContact === "address" ? (

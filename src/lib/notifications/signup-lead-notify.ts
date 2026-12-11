@@ -23,6 +23,10 @@ import {
 import { resolveCanonicalPublicOrigin } from "@/lib/tenancy/canonical-public-origin";
 import type { RenderedEmail } from "@/lib/email/templates";
 import { formatConfirmSearchSummary } from "@/lib/auth/buyer-confirmed-preference";
+import {
+  attachQualificationEmailStatus,
+  type QualificationEmailNotice,
+} from "@/lib/crm/qualification-notify-status";
 import { sendNotification } from "@/lib/notifications";
 import { isStaffEmailCategoryEnabled } from "@/lib/notifications/staff-categories";
 import { prisma, scheduleWorkerSideEffect } from "@/lib/prisma";
@@ -657,7 +661,10 @@ async function deliverStaffLeadUpdateNotify(input: {
       : claimQualificationNotifyChannel;
 
   const toEmail = user.email?.trim();
-  if (toEmail) {
+  let emailNotice: QualificationEmailNotice | null = null;
+  if (!toEmail) {
+    emailNotice = "skipped";
+  } else {
     const emailDispatchId = await claimChannel({
       workspaceId: lead.workspaceId,
       leadId: lead.id,
@@ -677,6 +684,12 @@ async function deliverStaffLeadUpdateNotify(input: {
           workspaceId: lead.workspaceId,
         });
         await finishQualificationNotifyChannel(emailDispatchId, result.email);
+        emailNotice =
+          result.email === "sent"
+            ? "submitted_to_provider"
+            : result.email === "failed"
+              ? "failed"
+              : "skipped";
         if (result.email === "failed") {
           console.error(`[staff-notify] ${input.logLabel} email failed`, {
             leadId: lead.id,
@@ -684,9 +697,26 @@ async function deliverStaffLeadUpdateNotify(input: {
         }
       } catch (error) {
         await finishQualificationNotifyChannel(emailDispatchId, "failed");
+        if (input.mode === "qualification") {
+          await attachQualificationEmailStatus({
+            leadId: lead.id,
+            status: "failed",
+          }).catch(() => undefined);
+        }
         throw error;
       }
     }
+  }
+  if (input.mode === "qualification" && emailNotice) {
+    await attachQualificationEmailStatus({
+      leadId: lead.id,
+      status: emailNotice,
+    }).catch((error) => {
+      console.error("[crm] qualification email status failed", {
+        leadId: lead.id,
+        error: error instanceof Error ? error.name : "error",
+      });
+    });
   }
 
   const toPhone = user.phone?.trim();

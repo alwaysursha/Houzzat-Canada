@@ -14,10 +14,6 @@ import {
   type PurchaseTimeframeValue,
 } from "@/lib/agent/timeframe";
 import {
-  presentLeadAcquisition,
-  signalsFromCapture,
-} from "@/lib/crm/lead-acquisition";
-import {
   formatSellerTimeframeState,
   readSellerTimeframeState,
 } from "@/lib/property-address/seller-timeframe";
@@ -46,52 +42,35 @@ export function LeadProfileV2InfoPanel({
   profileFlagPending: "buyer" | "seller" | "timeframe" | null;
   onTimeframe: (next: PurchaseTimeframeValue | null) => void;
 }) {
-  const capture =
-    data.lead.captureContext &&
-    typeof data.lead.captureContext === "object" &&
-    !Array.isArray(data.lead.captureContext)
-      ? (data.lead.captureContext as Record<string, unknown>)
-      : null;
-  const signals = signalsFromCapture(data.lead.captureContext);
-  const recorded = Boolean(
-    signals.utmSource ||
-      signals.utmMedium ||
-      signals.utmCampaign ||
-      signals.referrer ||
-      signals.gclid ||
-      signals.gbraid ||
-      signals.wbraid ||
-      signals.msclkid ||
-      data.lead.utmSource ||
-      data.lead.utmCampaign,
+  const acquisition = data.lead.acquisition;
+  const formatWhen = (iso: string | null | undefined) => {
+    if (!iso) return null;
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  };
+  const acquisitionRows: Array<[string, string | null]> = [
+    ["Original Source", acquisition?.recorded ? acquisition.originalSource : "Unknown"],
+    ["Channel", acquisition?.recorded ? acquisition.channel : "Unknown"],
+    ["Campaign", acquisition?.campaign ?? null],
+    ["First Visit", formatWhen(acquisition?.firstVisit) ?? "Not Recorded"],
+    ["Registration", formatWhen(acquisition?.registeredAt)],
+    ["Registration Page", acquisition?.registrationPage ?? null],
+    ["Registration Property", acquisition?.registrationProperty ?? null],
+    ["Latest Source", acquisition?.latestSource ?? null],
+  ].filter(
+    (row): row is [string, string | null] =>
+      row[0] === "Original Source" ||
+      row[0] === "Channel" ||
+      row[0] === "First Visit" ||
+      Boolean(row[1]),
   );
-  const acquisition = presentLeadAcquisition({
-    recorded,
-    first: recorded
-      ? {
-          ...signals,
-          utmSource: signals.utmSource ?? data.lead.utmSource,
-          utmCampaign: signals.utmCampaign ?? data.lead.utmCampaign,
-        }
-      : null,
-    latest: null,
-    campaignFallback: data.lead.utmCampaign,
-    firstVisit: null,
-    registeredAt: data.lead.createdAt,
-    registrationPage:
-      typeof capture?.pathname === "string" ? capture.pathname : null,
-    registrationProperty: data.lead.listingMls,
-  });
-  const acquisitionRows = [
-    ["Original Source", acquisition.recorded ? acquisition.originalSource : "Unknown"],
-    ["Channel", acquisition.recorded ? acquisition.channel : "Unknown"],
-    ["Campaign", acquisition.campaign],
-    ["First Visit", acquisition.firstVisit ? "Recorded" : "Not Recorded"],
-    ["Registration", acquisition.registeredAt],
-    ["Registration Page", acquisition.registrationPage],
-    ["Registration Property", acquisition.registrationProperty],
-    ["Latest Source", acquisition.latestSource],
-  ].filter((row) => row[0] === "Original Source" || row[0] === "Channel" || row[1]);
   return (
     <>
       <div className="rounded-lg border border-[#e2e8f0] bg-white px-4 py-3">

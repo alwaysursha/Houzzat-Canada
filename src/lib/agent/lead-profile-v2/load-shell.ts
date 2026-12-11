@@ -7,6 +7,8 @@ import { listAssignableCrmAgents } from "@/lib/agent/assignable-agents";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { v2CanAccessLead } from "@/lib/agent/lead-profile-v2/access";
 import type { LeadProfileV2Shell } from "@/lib/agent/lead-profile-v2/types";
+import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
+import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
 import { prisma } from "@/lib/prisma";
 
 export const LEAD_PROFILE_V2_SHELL_SELECT = {
@@ -28,6 +30,7 @@ export const LEAD_PROFILE_V2_SHELL_SELECT = {
   lostReason: true,
   winReason: true,
   utmSource: true,
+  utmMedium: true,
   utmCampaign: true,
   utmContent: true,
   captureContext: true,
@@ -88,6 +91,26 @@ export async function loadLeadProfileV2Shell(
   const consented = Boolean(
     lead.contactConsentAt || lead.customer?.caslConsentAt,
   );
+  const [acquisition, emailVerificationLabel] = await Promise.all([
+    loadLeadAcquisition({
+      customerId: lead.customer?.id ?? null,
+      createdAt: lead.createdAt,
+      utmSource: lead.utmSource,
+      utmMedium: lead.utmMedium,
+      utmCampaign: lead.utmCampaign,
+      listingMls: lead.listingMls,
+      captureContext: lead.captureContext,
+    }),
+    lead.customer
+      ? resolveEmailVerificationLabel({
+          leadId: lead.id,
+          email: lead.customer.email,
+          emailVerifiedAt: lead.customer.emailVerified,
+          emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
+          method: lead.customer.emailVerificationMethod,
+        })
+      : Promise.resolve(undefined),
+  ]);
 
   return {
     lead: {
@@ -109,6 +132,7 @@ export async function loadLeadProfileV2Shell(
       utmCampaign: lead.utmCampaign,
       utmContent: lead.utmContent,
       captureContext: lead.captureContext ?? null,
+      acquisition,
       customer: lead.customer
         ? {
             id: lead.customer.id,
@@ -133,6 +157,9 @@ export async function loadLeadProfileV2Shell(
             homeUnit: lead.customer.homeUnit,
             emailUpdateRequestedAt: iso(lead.customer.emailUpdateRequestedAt),
             phoneUpdateRequestedAt: iso(lead.customer.phoneUpdateRequestedAt),
+            ...(emailVerificationLabel
+              ? { emailVerificationLabel }
+              : {}),
           }
         : null,
       assignedAgent: lead.assignedAgent,
