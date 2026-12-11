@@ -85,6 +85,12 @@ export type PreferenceCommandContext = {
    */
   onGlobalOptionalEmailTransition?: GlobalOptionalEmailCrmHook;
   /**
+   * Pipeline sync for a committed global-off result, including a repeat
+   * unsubscribe when emailAlertsEnabled was already false. Category toggles
+   * do not call this. Must not throw into the mutation path.
+   */
+  onGlobalOptionalEmailSuppressed?: GlobalOptionalEmailCrmHook;
+  /**
    * Optional post-success assigned-agent awareness (Phase 4). Independent of
    * CRM. Invoked only after commit, only for actual transitions.
    */
@@ -330,6 +336,20 @@ export async function setGlobalOptionalEmailPreference(
     }
 
     // Post-success assigned-agent awareness (Phase 4). Independent of CRM.
+    if (!result.nextEnabled && ctx.onGlobalOptionalEmailSuppressed) {
+      try {
+        await ctx.onGlobalOptionalEmailSuppressed({
+          userId: input.userId,
+          workspaceId: input.workspaceId,
+          previousEnabled: result.previousEnabled,
+          nextEnabled: result.nextEnabled,
+          source: input.source,
+        });
+      } catch (error) {
+        console.error("[communications:global-optional-email-pipeline]", error);
+      }
+    }
+
     if (
       result.previousEnabled !== result.nextEnabled &&
       ctx.onAssignedAgentAwareness

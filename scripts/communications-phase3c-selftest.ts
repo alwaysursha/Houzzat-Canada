@@ -731,7 +731,7 @@ function testPresentationAndFilters() {
       body: "Customer re-enabled email alerts",
       meta: { action: "global_optional_email_on" },
     }),
-    "Email alerts resumed",
+    "Authorized resubscription",
   );
   assert.equal(
     leadActivityDisplayTitle({
