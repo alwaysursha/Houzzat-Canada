@@ -21,6 +21,7 @@ import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { phoneVerificationTag } from "@/lib/crm/contact-verification";
 import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
 import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
+import { loadAuthorizedListingPreviews } from "@/lib/agent/customer-timeline";
 import { loadMobileJourneyActivities } from "@/lib/crm/mobile-lead-journey";
 import { prisma } from "@/lib/prisma";
 import { authenticateMobileRequest } from "@/lib/mobile/v2/auth-guard";
@@ -143,6 +144,12 @@ export async function GET(
             emailVerificationMethod: true,
             phoneVerifiedAt: true,
             phoneOtpVerifiedAt: true,
+            phoneVerificationOverride: true,
+            phoneVerificationOverrideAt: true,
+            phoneVerificationOverrideValue: true,
+            emailVerificationOverride: true,
+            emailVerificationOverrideAt: true,
+            emailVerificationOverrideValue: true,
             emailUpdateRequestedAt: true,
             phoneUpdateRequestedAt: true,
           },
@@ -228,9 +235,20 @@ export async function GET(
             emailVerifiedAt: lead.customer.emailVerified,
             emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
             method: lead.customer.emailVerificationMethod,
+            override: lead.customer.emailVerificationOverride,
+            overrideAt: lead.customer.emailVerificationOverrideAt,
+            overrideValue: lead.customer.emailVerificationOverrideValue,
           })
         : Promise.resolve("Unverified" as const),
     ]);
+    const listingPreviews = await loadAuthorizedListingPreviews(
+      journey.flatMap((item) => (item.mlsNumber ? [item.mlsNumber] : [])),
+    );
+    const journeyWithListings = journey.map((item) => {
+      if (!item.mlsNumber) return item;
+      const listing = listingPreviews.get(item.mlsNumber);
+      return listing ? { ...item, listing } : item;
+    });
 
     const formattedLead = {
       id: lead.id,
@@ -271,6 +289,9 @@ export async function GET(
               phone: lead.customer.phone,
               phoneOtpVerifiedAt: lead.customer.phoneOtpVerifiedAt,
               phoneVerifiedAt: lead.customer.phoneVerifiedAt,
+              override: lead.customer.phoneVerificationOverride,
+              overrideAt: lead.customer.phoneVerificationOverrideAt,
+              overrideValue: lead.customer.phoneVerificationOverrideValue,
             }),
             emailVerification,
             emailUpdateRequestedAt: lead.customer.emailUpdateRequestedAt
@@ -312,7 +333,7 @@ export async function GET(
         });
         // Float pinned notes to top (web CrmTimeline / customer-timeline parity)
         const seen = new Set(mapped.map((item) => item.id));
-        const journeyItems = journey.filter((item) => !seen.has(item.id));
+        const journeyItems = journeyWithListings.filter((item) => !seen.has(item.id));
         const combined = [...mapped, ...journeyItems].sort((a, b) =>
           a.createdAt < b.createdAt ? 1 : -1,
         );

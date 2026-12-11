@@ -1,3 +1,4 @@
+import { evaluateOptionalEmailSuppression } from "@/lib/communications/send-enforcement";
 import { fromForStream, type EmailStream } from "@/lib/email/config";
 import { isValidMailbox } from "@/lib/email/custom-sending-policy";
 import { emailEnv } from "@/lib/email/env";
@@ -43,7 +44,32 @@ export async function sendNotification(payload: NotifyPayload) {
     whatsapp: "skipped" as "sent" | "skipped" | "failed",
   };
 
+  let optionalEmailBlocked = false;
   if (payload.toEmail) {
+    try {
+      const recipient = payload.workspaceId
+        ? await prisma.user.findFirst({
+            where: {
+              email: payload.toEmail.trim().toLowerCase(),
+              workspaceId: payload.workspaceId,
+            },
+            select: { id: true },
+          })
+        : null;
+      const decision = await evaluateOptionalEmailSuppression({
+        to: payload.toEmail,
+        kind: "newsletter",
+        workspaceId: payload.workspaceId ?? null,
+        userId: recipient?.id ?? null,
+      });
+      optionalEmailBlocked = decision.blocked;
+    } catch (error) {
+      console.error("[email:notification-suppression]", error);
+    }
+    if (optionalEmailBlocked) results.email = "skipped";
+  }
+
+  if (payload.toEmail && !optionalEmailBlocked) {
     let customFrom: string | null = null;
     let replyTo = payload.replyTo?.trim() || null;
     if (payload.workspaceId) {

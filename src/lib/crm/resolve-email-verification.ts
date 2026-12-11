@@ -30,9 +30,13 @@ export async function resolveEmailVerificationLabel(input: {
   emailVerifiedAt: Date | string | null | undefined;
   emailSystemVerifiedAt: Date | string | null | undefined;
   method: string | null | undefined;
+  override?: string | null;
+  overrideAt?: Date | string | null;
+  overrideValue?: string | null;
 }): Promise<EmailVerificationTag> {
   const needsHistory =
     Boolean(input.email?.trim()) &&
+    !input.override &&
     Boolean(input.emailVerifiedAt) &&
     !input.emailSystemVerifiedAt &&
     input.method !== "SYSTEM" &&

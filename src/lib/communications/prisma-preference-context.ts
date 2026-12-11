@@ -1,4 +1,5 @@
 import { logGlobalOptionalEmailCrmActivityBestEffort } from "@/lib/agent/customer-alert-crm-activity";
+import { moveLeadsToUnsubscribed } from "@/lib/crm/unsubscribe-lead";
 import { prisma } from "@/lib/prisma";
 import type {
   CanonicalGlobalStores,
@@ -33,6 +34,12 @@ export function prismaPreferenceCommandContext(): PreferenceCommandContext {
     },
     async onGlobalOptionalEmailTransition(event) {
       await logGlobalOptionalEmailCrmActivityBestEffort(event);
+      if (!event.nextEnabled) {
+        await moveLeadsToUnsubscribed({
+          userId: event.userId,
+          workspaceId: event.workspaceId,
+        });
+      }
     },
     async onAssignedAgentAwareness(event) {
       if (

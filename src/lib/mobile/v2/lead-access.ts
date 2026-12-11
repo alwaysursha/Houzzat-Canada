@@ -20,6 +20,7 @@ export type MobileLeadAccessOk = {
     organizationId: string | null;
     assignedAgentId: string | null;
     status: string;
+    customerId: string | null;
     firstRespondedAt: Date | null;
     notes: string | null;
     listingMls: string | null;
@@ -110,6 +111,7 @@ export async function authorizeMobileLeadAccess(
       organizationId: true,
       assignedAgentId: true,
       status: true,
+      customerId: true,
       firstRespondedAt: true,
       notes: true,
       listingMls: true,

@@ -23,6 +23,7 @@ import {
   onLeadAttemptedContactHttpSafe,
 } from "@/lib/mobile/v2/lead-write-effects";
 import { notifyLeadAssignedToAgent } from "@/lib/notifications/staff-events";
+import { suppressOptionalEmailForLead } from "@/lib/crm/unsubscribe-lead";
 import { prisma } from "@/lib/prisma";
 import { isInvalidContactPhoneError } from "@/lib/sms/e164";
 import { isAmbiguousLeadIdentityError } from "@/lib/agent/lead-identity";
@@ -36,6 +37,7 @@ const patchSchema = z.object({
   lostReason: z.string().max(500).optional(),
   winReason: z.string().max(500).optional(),
   assignedAgentId: z.string().nullable().optional(),
+  unsubscribeReason: z.string().max(200).optional(),
 });
 
 const createSchema = z.object({
@@ -212,6 +214,22 @@ export async function PATCH(request: Request) {
     !lead.firstRespondedAt;
   if (movedToAttempted) {
     data.firstRespondedAt = new Date();
+  }
+
+  if (
+    parsed.data.status === "UNSUBSCRIBED" &&
+    lead.status !== "UNSUBSCRIBED" &&
+    lead.customerId &&
+    lead.workspaceId
+  ) {
+    await suppressOptionalEmailForLead({
+      leadId: lead.id,
+      customerId: lead.customerId,
+      workspaceId: lead.workspaceId,
+      actorUserId: ctx.user.id,
+      previousStatus: lead.status,
+      reason: parsed.data.unsubscribeReason,
+    });
   }
 
   try {

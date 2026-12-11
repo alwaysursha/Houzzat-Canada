@@ -45,6 +45,11 @@ export function emailAddressChangeVerificationPatch(at: Date) {
     emailSystemVerifiedAt: null as Date | null,
     emailVerificationMethod: null as string | null,
     emailVerifiedByUserId: null as string | null,
+    emailVerificationOverride: null as string | null,
+    emailVerificationOverrideAt: null as Date | null,
+    emailVerificationOverrideByUserId: null as string | null,
+    emailVerificationOverrideValue: null as string | null,
+    emailInvalidReason: null as string | null,
     emailVerifyNudgeDueAt: nextEmailVerifyNudgeDueAt(at),
     emailVerifyNudgeSentAt: null as Date | null,
   };

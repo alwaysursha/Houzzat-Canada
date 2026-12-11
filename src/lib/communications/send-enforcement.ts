@@ -136,6 +136,34 @@ export async function evaluateOptionalEmailSuppression(input: {
     },
   );
 
+  if (input.userId) {
+    const marked = await defaultPrisma.user.findUnique({
+      where: { id: input.userId },
+      select: {
+        email: true,
+        emailVerificationOverride: true,
+        emailVerificationOverrideValue: true,
+      },
+    });
+    if (marked?.emailVerificationOverride === "INVALID") {
+      const destination = input.to.trim().toLowerCase();
+      const invalidAddress = (
+        marked.emailVerificationOverrideValue ||
+        marked.email ||
+        ""
+      )
+        .trim()
+        .toLowerCase();
+      if (destination && destination === invalidAddress) {
+        return {
+          blocked: true,
+          reason: "invalid_destination",
+          lookupStatus: "not_applicable",
+        };
+      }
+    }
+  }
+
   if (lookup.status === "suppressed") {
     return {
       blocked: true,

@@ -1,3 +1,4 @@
+import { evaluateOptionalEmailSuppression } from "@/lib/communications/send-enforcement";
 import { SITE_URL } from "@/lib/constants";
 import { logClientEmail } from "@/lib/email/log";
 import { sendRenderedEmail } from "@/lib/email/send";
@@ -31,7 +32,19 @@ export function scheduleCustomerContactRequestNotice(input: {
         accountUrl: accountUrl(),
       });
 
-      if (customer.email) {
+      const lead = await prisma.lead.findUnique({
+        where: { id: input.leadId },
+        select: { workspaceId: true },
+      });
+      const blocked = customer.email
+        ? await evaluateOptionalEmailSuppression({
+            to: customer.email,
+            kind: "contact_update_request",
+            workspaceId: lead?.workspaceId ?? null,
+            userId: customer.id,
+          })
+        : { blocked: true };
+      if (customer.email && !blocked.blocked) {
         const sent = await sendRenderedEmail({
           to: customer.email,
           rendered,

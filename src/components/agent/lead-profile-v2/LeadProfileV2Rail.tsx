@@ -137,6 +137,7 @@ export function LeadProfileV2Rail({
   onSaveContact,
   onCancelEdit,
   onRequestUpdate,
+  onVerified,
   onToggleBuyer,
   onToggleSeller,
   onUpdated,
@@ -165,6 +166,7 @@ export function LeadProfileV2Rail({
   onSaveContact: () => void;
   onCancelEdit: () => void;
   onRequestUpdate: (channel: "phone" | "email") => void;
+  onVerified?: () => void;
   onToggleBuyer: () => void;
   onToggleSeller: () => void;
   onUpdated: () => void;
@@ -271,6 +273,9 @@ export function LeadProfileV2Rail({
               value={phone}
               href={telHref}
               canEdit={Boolean(data.lead.customer)}
+              leadId={leadId}
+              verifyChannel="phone"
+              onVerified={onVerified}
               onEdit={() => onEditContact("phone")}
               editLabel="Edit phone"
               updateRequested={Boolean(
@@ -282,15 +287,18 @@ export function LeadProfileV2Rail({
               requestPending={reminderPending === "phone"}
               validityVerified={Boolean(data.lead.customer?.phoneVerified)}
               otpVerified={Boolean(data.lead.customer?.phoneOtpVerified)}
-              verificationTag={phoneVerificationTag({
-                phone,
-                phoneOtpVerifiedAt: data.lead.customer?.phoneOtpVerified
-                  ? data.lead.customer.createdAt
-                  : null,
-                phoneVerifiedAt: data.lead.customer?.phoneVerified
-                  ? data.lead.customer.createdAt
-                  : null,
-              })}
+              verificationTag={
+                data.lead.customer?.phoneVerificationLabel ??
+                phoneVerificationTag({
+                  phone,
+                  phoneOtpVerifiedAt: data.lead.customer?.phoneOtpVerified
+                    ? data.lead.customer.createdAt
+                    : null,
+                  phoneVerifiedAt: data.lead.customer?.phoneVerified
+                    ? data.lead.customer.createdAt
+                    : null,
+                })
+              }
               onTelClick={(event) => onCall(event.currentTarget)}
             />
           )}
@@ -309,6 +317,9 @@ export function LeadProfileV2Rail({
               value={email}
               href={email ? `mailto:${email}` : undefined}
               canEdit={Boolean(data.lead.customer)}
+              leadId={leadId}
+              verifyChannel="email"
+              onVerified={onVerified}
               onEdit={() => onEditContact("email")}
               editLabel="Edit email"
               updateRequested={Boolean(
@@ -451,18 +462,22 @@ export function LeadProfileV2Rail({
       ) : null}
 
       {rail ? (
-        <div className="mt-4 flex items-center justify-center gap-5 text-[#64748b]">
-          <span className="inline-flex items-center gap-1 text-[12px] font-semibold">
-            <Heart className="size-4 text-[#e11d48]" />
-            {rail.stats.saves}
-          </span>
-          <span className="inline-flex items-center gap-1 text-[12px] font-semibold">
-            <Eye className="size-4" />
+        <div className="mt-4 flex items-center justify-center gap-4 text-[12px] font-semibold">
+          <span className="inline-flex items-center gap-1 text-[#6a9e7d]" title="Views">
+            <Eye className="size-3.5" />
             {rail.hot.views24h}
           </span>
-          <span className="inline-flex items-center gap-1 text-[12px] font-semibold">
-            <Search className="size-4" />
+          <span className="inline-flex items-center gap-1 text-[#c4926a]" title="Saved searches">
+            <Search className="size-3.5" />
             {rail.stats.savedSearches}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#c47878]" title="Favourites">
+            <Heart className="size-3.5" />
+            {rail.stats.saves}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#5a7fa3]" title="Inquiries">
+            <MessageSquare className="size-3.5" />
+            {rail.stats.inquiries}
           </span>
         </div>
       ) : null}

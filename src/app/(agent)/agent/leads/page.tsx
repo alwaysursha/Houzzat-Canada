@@ -18,6 +18,10 @@ import { computeHotnessMap, findOnlineUserIds } from "@/lib/agent/hotness";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { loadLeadsDashboardEngagement } from "@/lib/agent/leads-dashboard";
 import { selectPrimaryLeadsByCustomer } from "@/lib/agent/select-primary-leads-by-customer";
+import {
+  emailVerificationTag,
+  phoneVerificationTag,
+} from "@/lib/crm/contact-verification";
 import { prisma } from "@/lib/prisma";
 import { PIPELINE_STATUSES, pipelineLabel } from "@/lib/agent/pipeline";
 import { cn } from "@/lib/utils";
@@ -109,6 +113,15 @@ export default async function AgentLeadsPage({
           purchaseTimeframe: true,
           emailVerified: true,
           phoneVerifiedAt: true,
+          phoneOtpVerifiedAt: true,
+          emailSystemVerifiedAt: true,
+          emailVerificationMethod: true,
+          phoneVerificationOverride: true,
+          phoneVerificationOverrideAt: true,
+          phoneVerificationOverrideValue: true,
+          emailVerificationOverride: true,
+          emailVerificationOverrideAt: true,
+          emailVerificationOverrideValue: true,
           createdAt: true,
         },
       },
@@ -169,6 +182,23 @@ export default async function AgentLeadsPage({
               purchaseTimeframe: l.customer.purchaseTimeframe,
               emailVerified: Boolean(l.customer.emailVerified),
               phoneVerified: Boolean(l.customer.phoneVerifiedAt),
+              phoneVerification: phoneVerificationTag({
+                phone: l.customer.phone,
+                phoneOtpVerifiedAt: l.customer.phoneOtpVerifiedAt,
+                phoneVerifiedAt: l.customer.phoneVerifiedAt,
+                override: l.customer.phoneVerificationOverride,
+                overrideAt: l.customer.phoneVerificationOverrideAt,
+                overrideValue: l.customer.phoneVerificationOverrideValue,
+              }),
+              emailVerification: emailVerificationTag({
+                email: l.customer.email,
+                emailVerifiedAt: l.customer.emailVerified,
+                emailSystemVerifiedAt: l.customer.emailSystemVerifiedAt,
+                method: l.customer.emailVerificationMethod,
+                override: l.customer.emailVerificationOverride,
+                overrideAt: l.customer.emailVerificationOverrideAt,
+                overrideValue: l.customer.emailVerificationOverrideValue,
+              }),
               createdAt: l.customer.createdAt.toISOString(),
             }
           : null,

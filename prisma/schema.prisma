@@ -37,6 +37,7 @@ enum LeadStatus {
   ACTIVE_CLIENT
   PENDING_CLIENT
   PAST_CLIENT
+  UNSUBSCRIBED
 }
 
 enum LeadSource {
@@ -1155,6 +1156,20 @@ model User {
   emailVerifiedByUserId    String?
   /** Agent who manually confirmed the phone. Does not replace SMS OTP. */
   phoneVerifiedByUserId    String?
+  /**
+   * Effective CRM override for the stored phone. Does not clear OTP evidence.
+   * AGENT, AGENT_UNVERIFIED, or INVALID. Null means derive from evidence.
+   */
+  phoneVerificationOverride          String?
+  phoneVerificationOverrideAt        DateTime?
+  phoneVerificationOverrideByUserId  String?
+  phoneVerificationOverrideValue     String?
+  phoneInvalidReason                 String?
+  emailVerificationOverride          String?
+  emailVerificationOverrideAt        DateTime?
+  emailVerificationOverrideByUserId  String?
+  emailVerificationOverrideValue     String?
+  emailInvalidReason                 String?
   /**
    * Agent requested customer to update email on next visit.
    */

@@ -69,6 +69,11 @@ export type CanonicalCustomerPatch = {
     emailSystemVerifiedAt?: Date | null;
     emailVerificationMethod?: string | null;
     emailVerifiedByUserId?: string | null;
+    emailVerificationOverride?: string | null;
+    emailVerificationOverrideAt?: Date | null;
+    emailVerificationOverrideByUserId?: string | null;
+    emailVerificationOverrideValue?: string | null;
+    emailInvalidReason?: string | null;
     emailUpdateRequestedAt?: Date | null;
     emailVerifyNudgeDueAt?: Date | null;
     emailVerifyNudgeSentAt?: Date | null;
@@ -77,6 +82,11 @@ export type CanonicalCustomerPatch = {
     phoneVerifiedAt?: Date | null;
     phoneOtpVerifiedAt?: Date | null;
     phoneVerifiedByUserId?: string | null;
+    phoneVerificationOverride?: string | null;
+    phoneVerificationOverrideAt?: Date | null;
+    phoneVerificationOverrideByUserId?: string | null;
+    phoneVerificationOverrideValue?: string | null;
+    phoneInvalidReason?: string | null;
     phoneUpdateRequestedAt?: Date | null;
     homeAddress?: string;
     homeLat?: number | null;
@@ -237,6 +247,11 @@ export function buildCanonicalCustomerPatch(
           data.phoneVerifiedAt = null;
           data.phoneOtpVerifiedAt = null;
           data.phoneVerifiedByUserId = null;
+          data.phoneVerificationOverride = null;
+          data.phoneVerificationOverrideAt = null;
+          data.phoneVerificationOverrideByUserId = null;
+          data.phoneVerificationOverrideValue = null;
+          data.phoneInvalidReason = null;
           changes.push({
             kind: "cellphone",
             label: current.phone?.trim()

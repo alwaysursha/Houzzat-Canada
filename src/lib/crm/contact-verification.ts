@@ -4,16 +4,20 @@
  * A populated field or a registration is not system verification.
  */
 
-export type PhoneVerificationTag =
+export type ContactVerificationStatus =
   | "OTP Verified"
-  | "Agent Verified"
-  | "Unverified";
-
-export type EmailVerificationTag =
   | "System Verified"
   | "Agent Verified"
   | "Verified"
-  | "Unverified";
+  | "Unverified"
+  | "Agent Unverified"
+  | "Invalid";
+
+export type PhoneVerificationTag = ContactVerificationStatus;
+export type EmailVerificationTag = ContactVerificationStatus;
+
+export type VerificationOverride = "AGENT" | "AGENT_UNVERIFIED" | "INVALID";
+export type VerificationIndicator = "check" | "warn" | "cross";
 
 export type EmailVerificationEvidence = "system" | "agent" | null;
 
@@ -23,19 +27,90 @@ export const VERIFICATION_TAG_COLORS: Record<
   PhoneVerificationTag | EmailVerificationTag,
   { foreground: string; background: string }
 > = {
-  "OTP Verified": { foreground: "#28754D", background: "#E5F3EA" },
+  "OTP Verified": { foreground: "#28754D", background: "#E4F2E9" },
   "System Verified": { foreground: "#345F9C", background: "#E5EDF9" },
   "Agent Verified": { foreground: "#916B25", background: "#F5ECD9" },
-  Verified: { foreground: "#3D4A57", background: "#E7EDF2" },
+  Verified: { foreground: "#536473", background: "#E9EDF1" },
   Unverified: { foreground: "#777D84", background: "#EDEEF0" },
+  "Agent Unverified": { foreground: "#777D84", background: "#EDEEF0" },
+  Invalid: { foreground: "#BC3541", background: "#FCE8E8" },
 };
+
+export function verificationIndicator(
+  status: ContactVerificationStatus,
+): VerificationIndicator {
+  switch (status) {
+    case "OTP Verified":
+    case "System Verified":
+    case "Agent Verified":
+    case "Verified":
+      return "check";
+    case "Invalid":
+      return "cross";
+    case "Unverified":
+    case "Agent Unverified":
+      return "warn";
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+export function normalizeVerificationEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function normalizeVerificationPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function stampMs(value: Date | string | null | undefined): number | null {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function knownOverride(value: string | null | undefined): VerificationOverride | null {
+  if (value === "AGENT" || value === "AGENT_UNVERIFIED" || value === "INVALID") {
+    return value;
+  }
+  return null;
+}
+
+function overrideLabel(override: VerificationOverride): ContactVerificationStatus {
+  switch (override) {
+    case "AGENT":
+      return "Agent Verified";
+    case "AGENT_UNVERIFIED":
+      return "Agent Unverified";
+    case "INVALID":
+      return "Invalid";
+    default: {
+      const _exhaustive: never = override;
+      return _exhaustive;
+    }
+  }
+}
 
 export function phoneVerificationTag(input: {
   phone: string | null | undefined;
   phoneOtpVerifiedAt: Date | string | null | undefined;
   phoneVerifiedAt: Date | string | null | undefined;
+  override?: string | null;
+  overrideAt?: Date | string | null | undefined;
+  overrideValue?: string | null;
 }): PhoneVerificationTag {
   if (!input.phone?.trim()) return "Unverified";
+  const current = normalizeVerificationPhone(input.phone);
+  const override = knownOverride(input.override);
+  const otpMs = stampMs(input.phoneOtpVerifiedAt);
+  const overrideMs = stampMs(input.overrideAt);
+  const newerOtp = otpMs != null && overrideMs != null && otpMs > overrideMs;
+  if (override && input.overrideValue === current && !newerOtp) {
+    return overrideLabel(override);
+  }
   if (input.phoneOtpVerifiedAt) return "OTP Verified";
   if (input.phoneVerifiedAt) return "Agent Verified";
   return "Unverified";
@@ -47,8 +122,20 @@ export function emailVerificationTag(input: {
   emailSystemVerifiedAt: Date | string | null | undefined;
   method: string | null | undefined;
   evidence?: EmailVerificationEvidence;
+  override?: string | null;
+  overrideAt?: Date | string | null | undefined;
+  overrideValue?: string | null;
 }): EmailVerificationTag {
   if (!input.email?.trim()) return "Unverified";
+  const current = normalizeVerificationEmail(input.email);
+  const override = knownOverride(input.override);
+  const systemMs = stampMs(input.emailSystemVerifiedAt);
+  const overrideMs = stampMs(input.overrideAt);
+  const newerSystem =
+    systemMs != null && overrideMs != null && systemMs > overrideMs;
+  if (override && input.overrideValue === current && !newerSystem) {
+    return overrideLabel(override);
+  }
   if (
     input.emailSystemVerifiedAt ||
     input.method === "SYSTEM" ||

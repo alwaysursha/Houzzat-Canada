@@ -22,6 +22,11 @@ import { LeadStatus } from "@prisma/client";
 import { sendAdvancedLeadWelcomeEmail } from "@/lib/agent/advanced-lead-welcome-send";
 import { createAdvancedManualLead } from "@/lib/agent/create-advanced-manual-lead";
 import { computeHotnessMap } from "@/lib/agent/hotness";
+import { loadLeadsDashboardEngagement } from "@/lib/agent/leads-dashboard";
+import {
+  emailVerificationTag,
+  phoneVerificationTag,
+} from "@/lib/crm/contact-verification";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { selectPrimaryLeadsByCustomer } from "@/lib/agent/select-primary-leads-by-customer";
 import { handleMobileAdvancedLeadCreate } from "@/lib/mobile/v2/create-manual-lead";
@@ -53,6 +58,7 @@ const PIPELINE_STATUS_ORDER: Record<string, number> = {
   ACTIVE_CLIENT: 5,
   PENDING_CLIENT: 6,
   PAST_CLIENT: 7,
+  UNSUBSCRIBED: 8,
 };
 
 function parseSort(raw: string | null): LeadSortKey {
@@ -250,6 +256,16 @@ export async function GET(request: Request) {
               phoneE164: true,
               createdAt: true,
               emailVerified: true,
+              emailSystemVerifiedAt: true,
+              emailVerificationMethod: true,
+              phoneVerifiedAt: true,
+              phoneOtpVerifiedAt: true,
+              phoneVerificationOverride: true,
+              phoneVerificationOverrideAt: true,
+              phoneVerificationOverrideValue: true,
+              emailVerificationOverride: true,
+              emailVerificationOverrideAt: true,
+              emailVerificationOverrideValue: true,
             },
           },
           assignedAgent: {
@@ -266,6 +282,10 @@ export async function GET(request: Request) {
     const leads = selectPrimaryLeadsByCustomer(fetchedLeads);
     const totalCount = leads.length;
 
+    const engagement = await loadLeadsDashboardEngagement(
+      leads.map((lead) => lead.customerId).filter((id): id is string => Boolean(id)),
+      leads.map((lead) => lead.id),
+    );
     const hotMap = await computeHotnessMap(
       leads.map((l) => ({
         id: l.id,
@@ -298,7 +318,15 @@ export async function GET(request: Request) {
         isSeller: boolean;
         createdAt: string;
         emailVerified: boolean;
+        phoneVerification?: string;
+        emailVerification?: string;
       } | null;
+      engagement?: {
+        views: number;
+        saved: number;
+        fav: number;
+        inq: number;
+      };
       assignedAgent: {
         id: string;
         name: string | null;
@@ -330,6 +358,23 @@ export async function GET(request: Request) {
               ...displayedCrmClassification(lead),
               createdAt: lead.customer.createdAt.toISOString(),
               emailVerified: Boolean(lead.customer.emailVerified),
+              phoneVerification: phoneVerificationTag({
+                phone: lead.customer.phone,
+                phoneOtpVerifiedAt: lead.customer.phoneOtpVerifiedAt,
+                phoneVerifiedAt: lead.customer.phoneVerifiedAt,
+                override: lead.customer.phoneVerificationOverride,
+                overrideAt: lead.customer.phoneVerificationOverrideAt,
+                overrideValue: lead.customer.phoneVerificationOverrideValue,
+              }),
+              emailVerification: emailVerificationTag({
+                email: lead.customer.email,
+                emailVerifiedAt: lead.customer.emailVerified,
+                emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
+                method: lead.customer.emailVerificationMethod,
+                override: lead.customer.emailVerificationOverride,
+                overrideAt: lead.customer.emailVerificationOverrideAt,
+                overrideValue: lead.customer.emailVerificationOverrideValue,
+              }),
             }
           : null,
         assignedAgent: lead.assignedAgent
@@ -339,6 +384,14 @@ export async function GET(request: Request) {
               email: lead.assignedAgent.email,
             }
           : null,
+        engagement: lead.customerId
+          ? {
+              views: hot?.views24h ?? 0,
+              saved: engagement.byCustomer.get(lead.customerId)?.searches ?? 0,
+              fav: engagement.byCustomer.get(lead.customerId)?.saves ?? 0,
+              inq: engagement.byCustomer.get(lead.customerId)?.inquiries ?? 0,
+            }
+          : { views: hot?.views24h ?? 0, saved: 0, fav: 0, inq: 0 },
         _sortName: (
           lead.customer?.name ||
           lead.customer?.email ||

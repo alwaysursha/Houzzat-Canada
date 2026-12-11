@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canAccessLead, requireAgentContextFromRequest } from "@/lib/agent";
 import { applyAgentContactVerification } from "@/lib/crm/agent-contact-verification";
+import { applyVerificationOverride } from "@/lib/crm/apply-verification-override";
 import { prisma } from "@/lib/prisma";
 
-const schema = z.object({
-  leadId: z.string().min(1),
-  channel: z.enum(["email", "phone"]),
-  verified: z.boolean(),
-});
+const schema = z
+  .object({
+    leadId: z.string().min(1),
+    channel: z.enum(["email", "phone"]),
+    verified: z.boolean().optional(),
+    action: z.enum(["verified", "unverified", "invalid"]).optional(),
+    reason: z.string().max(200).optional(),
+  })
+  .refine((value) => value.action != null || typeof value.verified === "boolean");
 
 export async function POST(request: Request) {
   const ctx = await requireAgentContextFromRequest(request);
@@ -37,12 +42,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  if (parsed.data.action) {
+    const result = await applyVerificationOverride({
+      leadId: lead.id,
+      customerId: lead.customerId,
+      agentId: ctx.user.id,
+      channel: parsed.data.channel,
+      action: parsed.data.action,
+      reason: parsed.data.reason,
+    });
+    return NextResponse.json({ ok: true, ...result });
+  }
+
+  if (typeof parsed.data.verified !== "boolean") {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+
+  const verified = parsed.data.verified === true;
   const accountBody =
     parsed.data.channel === "email"
-      ? parsed.data.verified
+      ? verified
         ? "Account set to Verified Unlocked by agent"
         : "Account set to Unverified by agent"
-      : `phone ${parsed.data.verified ? "verified" : "unverified"} by agent`;
+      : `phone ${verified ? "verified" : "unverified"} by agent`;
 
   await applyAgentContactVerification({
     leadId: lead.id,
@@ -50,7 +72,7 @@ export async function POST(request: Request) {
     agentId: ctx.user.id,
     agentName: ctx.user.name ?? null,
     channel: parsed.data.channel,
-    verified: parsed.data.verified,
+    verified,
     accountBody,
   });
 

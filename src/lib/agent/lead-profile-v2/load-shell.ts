@@ -8,6 +8,7 @@ import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { v2CanAccessLead } from "@/lib/agent/lead-profile-v2/access";
 import type { LeadProfileV2Shell } from "@/lib/agent/lead-profile-v2/types";
 import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
+import { phoneVerificationTag } from "@/lib/crm/contact-verification";
 import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
 import { prisma } from "@/lib/prisma";
 
@@ -52,6 +53,12 @@ export const LEAD_PROFILE_V2_SHELL_SELECT = {
       emailVerificationMethod: true,
       phoneVerifiedAt: true,
       phoneOtpVerifiedAt: true,
+      phoneVerificationOverride: true,
+      phoneVerificationOverrideAt: true,
+      phoneVerificationOverrideValue: true,
+      emailVerificationOverride: true,
+      emailVerificationOverrideAt: true,
+      emailVerificationOverrideValue: true,
       createdAt: true,
       caslConsentAt: true,
       termsAcceptedAt: true,
@@ -108,6 +115,9 @@ export async function loadLeadProfileV2Shell(
           emailVerifiedAt: lead.customer.emailVerified,
           emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
           method: lead.customer.emailVerificationMethod,
+          override: lead.customer.emailVerificationOverride,
+          overrideAt: lead.customer.emailVerificationOverrideAt,
+          overrideValue: lead.customer.emailVerificationOverrideValue,
         })
       : Promise.resolve(undefined),
   ]);
@@ -160,6 +170,14 @@ export async function loadLeadProfileV2Shell(
             ...(emailVerificationLabel
               ? { emailVerificationLabel }
               : {}),
+            phoneVerificationLabel: phoneVerificationTag({
+              phone: lead.customer.phone,
+              phoneOtpVerifiedAt: lead.customer.phoneOtpVerifiedAt,
+              phoneVerifiedAt: lead.customer.phoneVerifiedAt,
+              override: lead.customer.phoneVerificationOverride,
+              overrideAt: lead.customer.phoneVerificationOverrideAt,
+              overrideValue: lead.customer.phoneVerificationOverrideValue,
+            }),
           }
         : null,
       assignedAgent: lead.assignedAgent,

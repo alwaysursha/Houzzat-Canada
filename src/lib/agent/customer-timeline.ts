@@ -324,6 +324,49 @@ export async function enrichWithListingCovers(
   });
 }
 
+export type AuthorizedListingPreview = {
+  mlsNumber: string;
+  address: string;
+  imageUrl: string | null;
+};
+
+/** Authorized listing card data shared by desktop and native activity. */
+export async function loadAuthorizedListingPreviews(
+  mlsNumbers: string[],
+): Promise<Map<string, AuthorizedListingPreview>> {
+  const unique = [...new Set(mlsNumbers.map((mls) => mls.trim()).filter(Boolean))];
+  const previews = new Map<string, AuthorizedListingPreview>();
+  if (!unique.length) return previews;
+  const listings = await prisma.listing.findMany({
+    where: {
+      AND: [{ mlsNumber: { in: unique } }, excludeStagingSnapshotWhere()],
+    },
+    select: {
+      mlsNumber: true,
+      addressLine: true,
+      unitNumber: true,
+      city: true,
+      province: true,
+      postalCode: true,
+      listPrice: true,
+      propertyType: true,
+      media: {
+        orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }],
+        take: 1,
+        select: { url: true, isPrimary: true, sortOrder: true },
+      },
+    },
+  });
+  for (const listing of listings) {
+    previews.set(listing.mlsNumber, {
+      mlsNumber: listing.mlsNumber,
+      address: formatListingAddress(listing),
+      imageUrl: pickCoverUrl(listing.media),
+    });
+  }
+  return previews;
+}
+
 export { labelActivity, leadActivityDisplayTitle };
 
 /** Merged second-by-second customer journey for agent CRM. */

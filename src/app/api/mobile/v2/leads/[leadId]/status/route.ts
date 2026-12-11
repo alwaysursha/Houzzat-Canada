@@ -24,12 +24,14 @@ import {
   cancelOpenAgentTasksByTitleHttpSafe,
   onLeadAttemptedContactHttpSafe,
 } from "@/lib/mobile/v2/lead-write-effects";
+import { suppressOptionalEmailForLead } from "@/lib/crm/unsubscribe-lead";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
 const statusSchema = z.object({
   status: z.enum(LEAD_STATUS_ZOD),
+  unsubscribeReason: z.string().max(200).optional(),
 });
 
 export async function PATCH(
@@ -84,6 +86,21 @@ export async function PATCH(
             : null,
           unchanged: true,
         },
+      });
+    }
+
+    if (
+      nextStatus === "UNSUBSCRIBED" &&
+      lead.customerId &&
+      lead.workspaceId
+    ) {
+      await suppressOptionalEmailForLead({
+        leadId: lead.id,
+        customerId: lead.customerId,
+        workspaceId: lead.workspaceId,
+        actorUserId: userId,
+        previousStatus: prevStatus,
+        reason: parsed.data.unsubscribeReason,
       });
     }
 

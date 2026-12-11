@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Circle,
+  MailX,
   Phone,
 } from "lucide-react";
 
@@ -16,6 +17,7 @@ export const PIPELINE_STATUSES: LeadStatus[] = [
   "ACTIVE_CLIENT",
   "PENDING_CLIENT",
   "PAST_CLIENT",
+  "UNSUBSCRIBED",
 ];
 
 export const PIPELINE_STATUS_ORDER: Record<LeadStatus, number> =
@@ -101,6 +103,14 @@ const PIPELINE_META: Record<LeadStatus, PipelineMeta> = {
     pillClass: "border-[#e2e8f0] text-[#94a3b8] bg-[#f8fafc]",
     iconClass: "text-[#94a3b8]",
   },
+  UNSUBSCRIBED: {
+    label: "Unsubscribed",
+    shortLabel: "UNSUBSCRIBED",
+    icon: MailX,
+    bannerClass: "bg-[#334155] text-white",
+    pillClass: "border-[#94a3b8] text-[#1e293b] bg-[#e2e8f0]",
+    iconClass: "text-[#334155]",
+  },
 };
 
 export function isLeadStatus(value: string): value is LeadStatus {
@@ -156,4 +166,5 @@ export const LEAD_STATUS_ZOD = [
   "ACTIVE_CLIENT",
   "PENDING_CLIENT",
   "PAST_CLIENT",
+  "UNSUBSCRIBED",
 ] as const;

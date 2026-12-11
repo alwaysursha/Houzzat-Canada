@@ -891,6 +891,7 @@ function LeadProfileV2HostContent({
               onSaveContact={() => void saveContact()}
               onCancelEdit={cancelEditContact}
               onRequestUpdate={(channel) => void requestContactUpdate(channel)}
+              onVerified={onContactMutated}
               onToggleBuyer={() => void toggleProfileFlag("buyer")}
               onToggleSeller={() => void toggleProfileFlag("seller")}
               onUpdated={onUpdated}
