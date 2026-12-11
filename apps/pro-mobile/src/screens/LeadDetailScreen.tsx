@@ -15,6 +15,7 @@ import {
   Animated,
   AppState,
   Dimensions,
+  Image,
   Keyboard,
   Linking,
   Modal,
@@ -46,7 +47,6 @@ import {
   ContactBellIcon,
   ContactChatIcon,
   ContactMailIcon,
-  ContactPencilIcon,
   ContactPhoneIcon,
   ContactPinIcon,
 } from "../components/ContactActionIcons";
@@ -60,10 +60,19 @@ import { listingCardFromShare, type ChatListingShareView } from "../lib/chat-mes
 import type { MobileListingCard } from "../types/property";
 import { TasksRemindersTab } from "../components/TasksRemindersTab";
 import {
+  leadCacheStore,
   updateCustomerFlagsInListCache,
   updateLeadStatusInListCache,
   updateCustomerEmailVerifiedInListCache,
 } from "../lib/lead-list-cache";
+import {
+  activityChipLabel,
+  contactUpdatePendingCopy,
+  localCalendarDayKey,
+  type VerificationAction,
+  type VerificationChannel,
+} from "../lib/crm-native";
+import { VerificationActionSheet, VerificationTag } from "../components/VerificationTag";
 import { unwrapEngagement } from "../lib/engagement-response";
 import { presentMobileLeadActivity } from "../lib/lead-activity-presentation";
 import { fetchLeadTimeline, type LeadTimelineScope } from "../lib/lead-timeline";
@@ -139,6 +148,7 @@ const PIPELINE_STATUSES: LeadStatus[] = [
   "ACTIVE_CLIENT",
   "PENDING_CLIENT",
   "PAST_CLIENT",
+  "UNSUBSCRIBED",
 ];
 
 type TabId =
@@ -179,6 +189,8 @@ function pipelineBanner(status: LeadStatus): { bg: string; label: string } {
       return { bg: "#475569", label: "Pending Client" };
     case "PAST_CLIENT":
       return { bg: "#94A3B8", label: "Past Client" };
+    case "UNSUBSCRIBED":
+      return { bg: "#334155", label: "Unsubscribed" };
     default: {
       const _exhaustive: never = status;
       return { bg: "#64748B", label: String(_exhaustive) };
@@ -486,6 +498,17 @@ function activityCategoryMeta(type: string): {
       label: t === "CALL_NOTE" ? "Call note" : "Call",
     };
   }
+  const kindLabel = activityChipLabel(type, null);
+  if (kindLabel) {
+    return {
+      icon: kindLabel === "Website visit" ? "◎" : kindLabel === "Unsubscribed" ? "⊘" : "✓",
+      chipBg: "#E2E8F0",
+      chipText: "#1E293B",
+      chipRing: "#94A3B8",
+      dot: "#475569",
+      label: kindLabel,
+    };
+  }
   if (t === "CONTACT_UPDATE_REQUEST") {
     return {
       icon: "📱",
@@ -629,8 +652,11 @@ function ContactActionRow({
   showEdit,
   showBell,
   updateRequested,
+  pendingCopy,
+  verification,
   onEdit,
   onRequestUpdate,
+  onVerify,
 }: {
   icon: React.ReactNode;
   value: string | null;
@@ -639,59 +665,65 @@ function ContactActionRow({
   showEdit?: boolean;
   showBell?: boolean;
   updateRequested?: boolean;
+  pendingCopy?: string | null;
+  verification?: string | null;
   onEdit?: () => void;
   onRequestUpdate?: () => void;
+  onVerify?: () => void;
 }) {
+  const valueText = (
+    <Text
+      style={[
+        styles.contactValue,
+        muted && styles.contactMuted,
+        multiline && styles.contactMultiline,
+        showEdit && styles.contactValueEditable,
+      ]}
+      numberOfLines={multiline ? 2 : 1}
+    >
+      {value || "N/A"}
+    </Text>
+  );
   return (
     <View style={styles.contactRow}>
       <View style={styles.contactIconSlot}>{icon}</View>
       <View style={styles.contactValueCol}>
-        <Text
-          style={[
-            styles.contactValue,
-            muted && styles.contactMuted,
-            multiline && styles.contactMultiline,
-          ]}
-          numberOfLines={multiline ? 2 : 1}
-        >
-          {value || "N/A"}
-        </Text>
-        {updateRequested ? (
-          <Text style={styles.updateRequestedBadge} numberOfLines={1}>
-            Update requested
-          </Text>
+        {showEdit ? (
+          <TouchableOpacity
+            onPress={onEdit}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${value || "contact"}`}
+          >
+            {valueText}
+          </TouchableOpacity>
+        ) : (
+          valueText
+        )}
+        {verification && onVerify ? (
+          <VerificationTag label={verification} onPress={onVerify} />
+        ) : null}
+        {updateRequested && pendingCopy ? (
+          <Text style={styles.updateRequestedBadge}>{pendingCopy}</Text>
         ) : null}
       </View>
-      {showEdit || showBell ? (
+      {showBell ? (
         <View style={styles.contactActions}>
-          {showEdit ? (
-            <TouchableOpacity
-              style={styles.contactActionBtn}
-              onPress={onEdit}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-              accessibilityLabel="Edit info"
-            >
-              <ContactPencilIcon color="#334155" size={15} />
-            </TouchableOpacity>
-          ) : null}
-          {showBell ? (
-            <TouchableOpacity
-              style={[
-                styles.contactActionBtn,
-                updateRequested && styles.contactActionBtnMuted,
-              ]}
-              onPress={updateRequested ? undefined : onRequestUpdate}
-              disabled={updateRequested}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-              accessibilityLabel={
-                updateRequested ? "Update already requested" : "Request update"
-              }
-            >
-              <ContactBellIcon color="#334155" size={16} muted={updateRequested} />
-            </TouchableOpacity>
-          ) : null}
+          <TouchableOpacity
+            style={[
+              styles.contactActionBtn,
+              updateRequested && styles.contactActionBtnMuted,
+            ]}
+            onPress={updateRequested ? undefined : onRequestUpdate}
+            disabled={updateRequested}
+            activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            accessibilityLabel={
+              updateRequested ? "Update already requested" : "Request update"
+            }
+          >
+            <ContactBellIcon color="#334155" size={16} muted={updateRequested} />
+          </TouchableOpacity>
         </View>
       ) : null}
     </View>
@@ -842,6 +874,11 @@ export function LeadDetailScreen({
   >(null);
   const [contactEditValue, setContactEditValue] = useState("");
   const [contactPending, setContactPending] = useState(false);
+  const [verifyChannel, setVerifyChannel] = useState<VerificationChannel | null>(null);
+  const [verifyReason, setVerifyReason] = useState("");
+  const [verifySaving, setVerifySaving] = useState(false);
+  const [unsubOpen, setUnsubOpen] = useState(false);
+  const [unsubReason, setUnsubReason] = useState("");
   const [reminderPending, setReminderPending] = useState(false);
   const [reminderNotice, setReminderNotice] = useState<{
     channel: "phone" | "email";
@@ -1033,6 +1070,35 @@ export function LeadDetailScreen({
       }
     }
 
+    const current =
+      contactEditField === "phone"
+        ? (lead.customer.phone ?? "")
+        : contactEditField === "email"
+          ? (lead.customer.email ?? "")
+          : (lead.customer.homeAddress ?? "");
+    const nextValue =
+      contactEditField === "email" ? trimmed.toLowerCase() : trimmed;
+    const changed =
+      contactEditField === "email"
+        ? current.trim().toLowerCase() !== nextValue
+        : current.trim() !== trimmed;
+    if (!changed) {
+      setContactEditField(null);
+      return;
+    }
+    const message =
+      contactEditField === "address"
+        ? "Save this address?"
+        : "Saving this change clears verification for this contact only.";
+    Alert.alert("Update contact", message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Save", onPress: () => void commitContactEdit() },
+    ]);
+  };
+
+  const commitContactEdit = async () => {
+    if (!contactEditField || !lead?.customer || contactPending) return;
+    const trimmed = contactEditValue.trim();
     setContactPending(true);
     try {
       const body =
@@ -1081,19 +1147,25 @@ export function LeadDetailScreen({
               ? data.address
               : prev.customer.homeAddress,
           ...(contactEditField === "email"
-            ? { emailUpdateRequestedAt: null }
+            ? { emailUpdateRequestedAt: null, emailVerification: "Unverified" }
             : {}),
           ...(contactEditField === "phone"
-            ? { phoneUpdateRequestedAt: null }
+            ? { phoneUpdateRequestedAt: null, phoneVerification: "Unverified" }
             : {}),
         };
-        const next = { ...prev, customer: nextCustomer };
+        const next = {
+          ...prev,
+          customer: nextCustomer,
+          ...(contactEditField === "email" ? { emailVerification: "Unverified" } : {}),
+          ...(contactEditField === "phone" ? { phoneVerification: "Unverified" } : {}),
+        };
         if (cacheKey) {
           patchLeadDetailCache(cacheKey, { customer: nextCustomer });
         }
         return next;
       });
       setContactEditField(null);
+      fetchLeadDetail(true);
     } catch (err: unknown) {
       Alert.alert(
         "Update failed",
@@ -1101,6 +1173,32 @@ export function LeadDetailScreen({
       );
     } finally {
       setContactPending(false);
+    }
+  };
+
+  const applyVerification = async (action: VerificationAction) => {
+    if (!verifyChannel || verifySaving) return;
+    setVerifySaving(true);
+    try {
+      const res = await mobileApiClient.post<{ ok?: boolean; message?: string }>(
+        `/leads/${encodeURIComponent(leadId)}/verify-contact`,
+        {
+          channel: verifyChannel,
+          action,
+          ...(action === "invalid" && verifyReason.trim()
+            ? { reason: verifyReason.trim() }
+            : {}),
+        },
+      );
+      if (!res.ok) {
+        Alert.alert("Verification failed", res.message || "Could not update verification.");
+        return;
+      }
+      setVerifyChannel(null);
+      setVerifyReason("");
+      fetchLeadDetail(true);
+    } finally {
+      setVerifySaving(false);
     }
   };
 
@@ -1461,7 +1559,7 @@ export function LeadDetailScreen({
     }
   };
 
-  const handleSelectStatus = async (next: LeadStatus) => {
+  const handleSelectStatus = async (next: LeadStatus, unsubscribeReason?: string) => {
     if (!lead || statusPending || next === lead.status) {
       setStatusMenuOpen(false);
       return;
@@ -1490,7 +1588,10 @@ export function LeadDetailScreen({
           firstRespondedAt: string | null;
         };
         message?: string;
-      }>(`/leads/${encodeURIComponent(leadId)}/status`, { status: next });
+      }>(`/leads/${encodeURIComponent(leadId)}/status`, {
+        status: next,
+        ...(unsubscribeReason?.trim() ? { unsubscribeReason: unsubscribeReason.trim() } : {}),
+      });
 
       if (!res.ok) {
         setLead((prev) => {
@@ -1801,7 +1902,18 @@ export function LeadDetailScreen({
     void loadTimeline({ scope: "recent", append: false });
   };
 
-  const activities = timelineReady && timeline ? timeline.items : (lead?.recentActivities ?? []);
+  const activities = useMemo(() => {
+    const seeded = lead?.recentActivities ?? [];
+    const source = timelineReady && timeline ? timeline.items : seeded;
+    const listings = new Map(
+      seeded.filter((item) => item.listing).map((item) => [item.id, item.listing]),
+    );
+    return source.map((item) =>
+      item.listing || !listings.has(item.id)
+        ? item
+        : { ...item, listing: listings.get(item.id) },
+    );
+  }, [lead, timeline, timelineReady]);
   const activityCounts = useMemo(() => {
     const counts: Record<ActivityQuickCategory, number> = {
       all: activities.length,
@@ -1832,7 +1944,7 @@ export function LeadDetailScreen({
   const activityGroups = useMemo(() => {
     const map = new Map<string, { label: string; items: MobileLeadActivity[] }>();
     for (const item of visibleActivities) {
-      const key = item.createdAt.slice(0, 10);
+      const key = localCalendarDayKey(item.createdAt);
       const existing = map.get(key);
       if (existing) existing.items.push(item);
       else
@@ -1858,6 +1970,22 @@ export function LeadDetailScreen({
   const isSeller =
     lead?.customer?.isSeller ?? (lead?.intent === "SELLER");
   const banner = lead ? pipelineBanner(lead.status) : null;
+  const listedEngagement = leadCacheStore?.leads.find((row) => row.id === leadId)?.engagement;
+  const profileCounts = listedEngagement
+    ? {
+        Views: listedEngagement.views,
+        Saved: listedEngagement.saved,
+        Fav: listedEngagement.fav,
+        Inq: listedEngagement.inq,
+      }
+    : engagementProfile
+      ? {
+          Views: engagementProfile.views24h,
+          Saved: engagementProfile.savedSearchCount,
+          Fav: engagementProfile.saves,
+          Inq: null as number | null,
+        }
+      : null;
   const tagStyle = lead?.inquiryTag ? inquiryTagStyle(lead.inquiryTag) : null;
 
   const firstName = lead?.customer?.name?.split(/\s+/)[0] || null;
@@ -2155,7 +2283,15 @@ export function LeadDetailScreen({
                   showEdit={Boolean(lead.customer)}
                   showBell={Boolean(lead.customer)}
                   updateRequested={Boolean(lead.customer?.phoneUpdateRequestedAt)}
+                  pendingCopy={contactUpdatePendingCopy(
+                    "phone",
+                    lead.customer?.phoneUpdateRequestedAt,
+                  )}
+                  verification={
+                    lead.phoneVerification ?? lead.customer?.phoneVerification
+                  }
                   onEdit={() => openContactEditor("phone")}
+                  onVerify={() => setVerifyChannel("phone")}
                   onRequestUpdate={() => {
                     void requestContactUpdate("phone");
                   }}
@@ -2167,7 +2303,15 @@ export function LeadDetailScreen({
                   showEdit={Boolean(lead.customer)}
                   showBell={Boolean(lead.customer)}
                   updateRequested={Boolean(lead.customer?.emailUpdateRequestedAt)}
+                  pendingCopy={contactUpdatePendingCopy(
+                    "email",
+                    lead.customer?.emailUpdateRequestedAt,
+                  )}
+                  verification={
+                    lead.emailVerification ?? lead.customer?.emailVerification
+                  }
                   onEdit={() => openContactEditor("email")}
+                  onVerify={() => setVerifyChannel("email")}
                   onRequestUpdate={() => {
                     void requestContactUpdate("email");
                   }}
@@ -2185,14 +2329,10 @@ export function LeadDetailScreen({
               <View style={styles.counterStrip}>
                 {(
                   [
-                    ["Favorites", "♥", "#E11D48", engagementProfile ? engagementProfile.saves : null],
-                    ["Views", "👁", "#0F766E", engagementProfile ? engagementProfile.views24h : null],
-                    [
-                      "Searches",
-                      "🔍",
-                      "#B45309",
-                      engagementProfile ? engagementProfile.savedSearchCount : null,
-                    ],
+                    ["Views", "👁", "#0F766E", profileCounts ? profileCounts.Views : null],
+                    ["Saved", "⌕", "#B45309", profileCounts ? profileCounts.Saved : null],
+                    ["Fav", "♥", "#E11D48", profileCounts ? profileCounts.Fav : null],
+                    ["Inq", "?", "#334155", profileCounts ? profileCounts.Inq : null],
                   ] as const
                 ).map(([label, glyph, tint, value]) => (
                   <View key={label} style={styles.counterCell} accessibilityLabel={label}>
@@ -2540,6 +2680,8 @@ export function LeadDetailScreen({
                         <View style={styles.timelineRail}>
                           {group.items.map((act) => {
                             const meta = activityCategoryMeta(act.type);
+                            const chipLabel =
+                              activityChipLabel(act.type, act.body) ?? meta.label;
                             const presented = presentMobileLeadActivity(act);
                             const isEmailFamily =
                               /EMAIL|SHORTLIST_EMAILED|AGENT_MESSAGE|DIGEST/i.test(
@@ -2606,7 +2748,7 @@ export function LeadDetailScreen({
                                           { color: meta.chipText },
                                         ]}
                                       >
-                                        {meta.label}
+                                        {chipLabel}
                                       </Text>
                                     </View>
                                     <Text style={styles.timelineTime}>
@@ -2632,7 +2774,7 @@ export function LeadDetailScreen({
                                         </Text>
                                       ) : (
                                         <Text style={styles.emailDetailBodyMuted}>
-                                          {meta.label} ·{" "}
+                                          {chipLabel} ·{" "}
                                           {relativeAgo(act.createdAt)}
                                         </Text>
                                       )}
@@ -2653,7 +2795,7 @@ export function LeadDetailScreen({
                                     ]
                                       .filter(
                                         (line): line is string =>
-                                          Boolean(line && line !== meta.label),
+                                          Boolean(line && line !== chipLabel),
                                       )
                                       .filter(
                                         (line, index, all) =>
@@ -2663,12 +2805,40 @@ export function LeadDetailScreen({
                                         <Text
                                           key={line}
                                           style={styles.timelineBody}
-                                          numberOfLines={3}
+                                          numberOfLines={
+                                            /QUALIFICATION/i.test(act.type) ||
+                                            (act.body ?? "").includes("Qualification email")
+                                              ? 8
+                                              : 3
+                                          }
                                         >
                                           {line}
                                         </Text>
                                       ))
                                   )}
+                                  {act.listing &&
+                                  (act.listing.address || act.listing.mlsNumber || act.listing.imageUrl) ? (
+                                    <View style={styles.listingCard}>
+                                      {act.listing.imageUrl ? (
+                                        <Image
+                                          source={{ uri: act.listing.imageUrl }}
+                                          style={styles.listingImage}
+                                        />
+                                      ) : null}
+                                      <View style={{ flex: 1 }}>
+                                        {act.listing.address ? (
+                                          <Text style={styles.listingAddress} numberOfLines={2}>
+                                            {act.listing.address}
+                                          </Text>
+                                        ) : null}
+                                        {act.listing.mlsNumber ? (
+                                          <Text style={styles.listingMls}>
+                                            MLS {act.listing.mlsNumber}
+                                          </Text>
+                                        ) : null}
+                                      </View>
+                                    </View>
+                                  ) : null}
                                 </View>
                               </View>
                             );
@@ -2746,6 +2916,31 @@ export function LeadDetailScreen({
                       }
                     />
                     <InfoRow label="Source" value={formatSource(lead.source)} />
+                    <InfoRow
+                      label="Original Source"
+                      value={lead.acquisition?.originalSource || "Unknown"}
+                    />
+                    <InfoRow label="Channel" value={lead.acquisition?.channel || "Unknown"} />
+                    <InfoRow label="Campaign" value={lead.acquisition?.campaign ?? lead.utmCampaign} />
+                    <InfoRow
+                      label="First Visit"
+                      value={
+                        lead.acquisition?.firstVisit
+                          ? new Date(lead.acquisition.firstVisit).toLocaleString()
+                          : "Not Recorded"
+                      }
+                    />
+                    <InfoRow
+                      label="Registration Date and Time"
+                      value={
+                        lead.acquisition?.registeredAt
+                          ? new Date(lead.acquisition.registeredAt).toLocaleString()
+                          : null
+                      }
+                    />
+                    <InfoRow label="Registration Page" value={lead.acquisition?.registrationPage} />
+                    <InfoRow label="Registration Property" value={lead.acquisition?.registrationProperty} />
+                    <InfoRow label="Latest Source" value={lead.acquisition?.latestSource} />
                     <InfoRow label="Score" value={String(lead.score)} />
                     <InfoRow
                       label="Hotness"
@@ -2903,7 +3098,14 @@ export function LeadDetailScreen({
                           current && styles.statusMenuItemCurrent,
                         ]}
                         disabled={statusPending}
-                        onPress={() => void handleSelectStatus(s)}
+                        onPress={() => {
+                          if (s === "UNSUBSCRIBED") {
+                            setStatusMenuOpen(false);
+                            setUnsubOpen(true);
+                            return;
+                          }
+                          void handleSelectStatus(s);
+                        }}
                         activeOpacity={0.75}
                       >
                         <View
@@ -2928,6 +3130,52 @@ export function LeadDetailScreen({
         </TouchableWithoutFeedback>
       </Modal>
       ) : null}
+
+      {unsubOpen ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setUnsubOpen(false)}>
+          <View style={styles.statusMenuOverlay}>
+            <View style={styles.statusMenuCard}>
+              <Text style={styles.statusMenuTitle}>Move to Unsubscribed</Text>
+              <Text style={styles.premiumSubtitle}>
+                Optional emails stop for this lead. Moving the lead out of Unsubscribed later does not resume them.
+              </Text>
+              <TextInput
+                value={unsubReason}
+                onChangeText={setUnsubReason}
+                placeholder="Reason or notes (optional)"
+                placeholderTextColor="#94A3B8"
+                style={styles.premiumInput}
+              />
+              <TouchableOpacity
+                style={styles.premiumPrimaryBtn}
+                onPress={() => {
+                  const reason = unsubReason.trim();
+                  setUnsubOpen(false);
+                  setUnsubReason("");
+                  void handleSelectStatus("UNSUBSCRIBED", reason || undefined);
+                }}
+              >
+                <Text style={styles.premiumPrimaryBtnText}>Confirm</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.premiumSecondaryBtn} onPress={() => setUnsubOpen(false)}>
+                <Text style={styles.premiumSecondaryBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      <VerificationActionSheet
+        visible={verifyChannel != null}
+        channel={verifyChannel}
+        reason={verifyReason}
+        saving={verifySaving}
+        onChangeReason={setVerifyReason}
+        onClose={() => {
+          if (!verifySaving) setVerifyChannel(null);
+        }}
+        onChoose={(action) => void applyVerification(action)}
+      />
 
       {contactEditField != null ? (
       <Modal
@@ -3575,6 +3823,35 @@ const styles = StyleSheet.create({
     color: "#2B6CB0",
     fontWeight: "500",
   },
+  contactValueEditable: {
+    textDecorationLine: "underline",
+  },
+  listingCard: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  listingImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    backgroundColor: "#E2E8F0",
+  },
+  listingAddress: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0F172A",
+  },
+  listingMls: {
+    fontSize: 12,
+    color: "#475569",
+    marginTop: 2,
+  },
   contactValueCol: {
     flex: 1,
     minWidth: 0,
@@ -3588,11 +3865,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   updateRequestedBadge: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
+    fontSize: 12,
+    fontWeight: "600",
+    lineHeight: 16,
     color: "#92400E",
+    marginTop: 4,
   },
   contactActions: {
     flexDirection: "row",

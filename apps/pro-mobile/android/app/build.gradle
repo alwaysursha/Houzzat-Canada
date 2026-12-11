@@ -36,7 +36,7 @@ android {
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30043
+            versionCode 30044
             versionName "3.0.0-dev"
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"
@@ -112,4 +112,13 @@ tasks.configureEach { task ->
     if (name.contains("dev") && name.contains("googleservices")) {
         task.onlyIf { false }
     }
+}
+
+def mobileRoot = rootProject.projectDir.parentFile
+tasks.register("assertRedesignBaseline", Exec) {
+    workingDir mobileRoot
+    commandLine "node", "scripts/assert-redesign-baseline.mjs"
+}
+tasks.named("preBuild").configure {
+    dependsOn("assertRedesignBaseline")
 }

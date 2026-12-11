@@ -21,6 +21,7 @@ export const PIPELINE_STAGES = [
   { status: "ACTIVE_CLIENT", label: "Active" },
   { status: "PENDING_CLIENT", label: "Pending" },
   { status: "PAST_CLIENT", label: "Past" },
+  { status: "UNSUBSCRIBED", label: "Unsubscribed" },
 ] as const;
 
 export function groupLeadsByStatus<T extends { status: string }>(

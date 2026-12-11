@@ -63,6 +63,8 @@ import {
 import { AddLeadSheet } from "../components/AddLeadSheet";
 import { CallOutcomeSheet } from "../components/CallOutcomeSheet";
 import { readDuplicateLead, welcomeEmailNotice } from "../lib/add-lead-submit";
+import { listEngagementCounts, type VerificationAction, type VerificationChannel } from "../lib/crm-native";
+import { VerificationActionSheet, VerificationMark } from "../components/VerificationTag";
 import { setPlayUpdateBusy } from "../lib/play-app-update";
 import { dialerBlocksPlayUpdate } from "../lib/play-app-update-policy";
 import { ContactChatIcon, ContactMailIcon, ContactPhoneIcon } from "../components/ContactActionIcons";
@@ -118,6 +120,7 @@ const STATUS_FILTERS: { key: LeadStatus | "ALL"; label: string }[] = [
   { key: "ACTIVE_CLIENT", label: "Active" },
   { key: "PENDING_CLIENT", label: "Pending" },
   { key: "PAST_CLIENT", label: "Past" },
+  { key: "UNSUBSCRIBED", label: "Unsubscribed" },
 ];
 
 function getStatusStyle(status: LeadStatus) {
@@ -138,6 +141,8 @@ function getStatusStyle(status: LeadStatus) {
       return { bg: "#F1F5F9", text: "#334155", border: "#CBD5E1", label: "PENDING" };
     case "PAST_CLIENT":
       return { bg: "#F8FAFC", text: "#94A3B8", border: "#E2E8F0", label: "PAST" };
+    case "UNSUBSCRIBED":
+      return { bg: "#F1F5F9", text: "#334155", border: "#94A3B8", label: "UNSUBSCRIBED" };
     default:
       return { bg: "#F8FAFC", text: "#475569", border: "#CBD5E1", label: status };
   }
@@ -190,10 +195,11 @@ function formatDate(iso: string | null | undefined): string {
 
 function engagementValue(
   lead: MobileLeadSummary,
-  key: "views24h" | "searches" | "saves",
+  key: "views" | "saved" | "fav" | "inq",
 ): string {
-  const value = (lead as MobileLeadSummary & Partial<Record<typeof key, number>>)[key];
-  return typeof value === "number" ? String(value) : "—";
+  const counts = listEngagementCounts(lead);
+  if (!counts) return "0";
+  return String(counts[key]);
 }
 
 function EngagementMark({
@@ -572,6 +578,12 @@ export function LeadsScreen({
   const [sellerOnly, setSellerOnly] = useState(false);
   const [inlineTab, setInlineTab] = useState<LeadProfileTab | undefined>(undefined);
   const [addOpen, setAddOpen] = useState(false);
+  const [verifyTarget, setVerifyTarget] = useState<{
+    leadId: string;
+    channel: VerificationChannel;
+  } | null>(null);
+  const [verifyReason, setVerifyReason] = useState("");
+  const [verifySaving, setVerifySaving] = useState(false);
   const [addSaving, setAddSaving] = useState(false);
   const callFlowRef = useRef<CallOutcomeFlow>({ status: "idle" });
   const [callFlow, setCallFlow] = useState<CallOutcomeFlow>({ status: "idle" });
@@ -946,6 +958,45 @@ export function LeadsScreen({
     })();
   };
 
+  const applyListVerification = async (action: VerificationAction) => {
+    if (!verifyTarget || verifySaving) return;
+    setVerifySaving(true);
+    try {
+      const res = await mobileApiClient.post(
+        `/leads/${encodeURIComponent(verifyTarget.leadId)}/verify-contact`,
+        {
+          channel: verifyTarget.channel,
+          action,
+          ...(action === "invalid" && verifyReason.trim()
+            ? { reason: verifyReason.trim() }
+            : {}),
+        },
+      );
+      if (!res.ok) {
+        Alert.alert("Verification failed", res.message || "Could not update verification.");
+        return;
+      }
+      const label =
+        action === "verified"
+          ? "Agent Verified"
+          : action === "unverified"
+            ? "Agent Unverified"
+            : "Invalid";
+      const field = verifyTarget.channel === "phone" ? "phoneVerification" : "emailVerification";
+      setLeads((current) =>
+        current.map((lead) =>
+          lead.id === verifyTarget.leadId && lead.customer
+            ? { ...lead, customer: { ...lead.customer, [field]: label } }
+            : lead,
+        ),
+      );
+      setVerifyTarget(null);
+      setVerifyReason("");
+    } finally {
+      setVerifySaving(false);
+    }
+  };
+
   const submitLead = async (body: Record<string, unknown>) => {
     setAddSaving(true);
     try {
@@ -1125,6 +1176,12 @@ export function LeadsScreen({
               <Text style={styles.contactText} numberOfLines={1}>
                 {contactEmail}
               </Text>
+              <VerificationMark
+                label={item.customer?.emailVerification}
+                onPress={() =>
+                  setVerifyTarget({ leadId: item.id, channel: "email" })
+                }
+              />
             </View>
           ) : null}
           {contactPhone ? (
@@ -1133,6 +1190,12 @@ export function LeadsScreen({
               <Text style={styles.contactText} numberOfLines={1}>
                 {contactPhone}
               </Text>
+              <VerificationMark
+                label={item.customer?.phoneVerification}
+                onPress={() =>
+                  setVerifyTarget({ leadId: item.id, channel: "phone" })
+                }
+              />
             </View>
           ) : null}
         </View>
@@ -1142,22 +1205,29 @@ export function LeadsScreen({
           <EngagementMark
             glyph="👁"
             label="Views"
-            value={engagementValue(item, "views24h")}
+            value={engagementValue(item, "views")}
             tint="#059669"
             onPress={() => openLeadSurface(item.id, "engagement")}
           />
           <EngagementMark
             glyph="⌕"
-            label="Searches"
-            value={engagementValue(item, "searches")}
+            label="Saved"
+            value={engagementValue(item, "saved")}
             tint="#D97706"
             onPress={() => openLeadSurface(item.id, "engagement")}
           />
           <EngagementMark
             glyph="♡"
-            label="Favorites"
-            value={engagementValue(item, "saves")}
+            label="Fav"
+            value={engagementValue(item, "fav")}
             tint="#E11D48"
+            onPress={() => openLeadSurface(item.id, "engagement")}
+          />
+          <EngagementMark
+            glyph="?"
+            label="Inq"
+            value={engagementValue(item, "inq")}
+            tint="#334155"
             onPress={() => openLeadSurface(item.id, "engagement")}
           />
         </View>
@@ -1569,6 +1639,17 @@ export function LeadsScreen({
         saving={addSaving}
         onClose={() => setAddOpen(false)}
         onSubmit={submitLead}
+      />
+      <VerificationActionSheet
+        visible={verifyTarget != null}
+        channel={verifyTarget?.channel ?? null}
+        reason={verifyReason}
+        saving={verifySaving}
+        onChangeReason={setVerifyReason}
+        onClose={() => {
+          if (!verifySaving) setVerifyTarget(null);
+        }}
+        onChoose={(action) => void applyListVerification(action)}
       />
       <CallOutcomeSheet
         key={callOutcomeRequestId(callFlow) ?? "closed"}
@@ -2155,7 +2236,7 @@ const styles = StyleSheet.create({
   engageRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
+    gap: 8,
     marginTop: 10,
   },
   engageItem: {

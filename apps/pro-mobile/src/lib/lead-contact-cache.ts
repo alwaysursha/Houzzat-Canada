@@ -205,6 +205,7 @@ function asStatus(value: unknown): LeadStatus | null {
     case "ACTIVE_CLIENT":
     case "PENDING_CLIENT":
     case "PAST_CLIENT":
+    case "UNSUBSCRIBED":
       return value;
     default:
       return null;

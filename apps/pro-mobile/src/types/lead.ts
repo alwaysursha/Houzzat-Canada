@@ -11,7 +11,8 @@ export type LeadStatus =
   | "APPT_MET"
   | "ACTIVE_CLIENT"
   | "PENDING_CLIENT"
-  | "PAST_CLIENT";
+  | "PAST_CLIENT"
+  | "UNSUBSCRIBED";
 
 export type LeadSource =
   | "PROPERTY_INQUIRY"
@@ -49,6 +50,8 @@ export interface MobileLeadCustomer {
   emailUpdateRequestedAt?: string | null;
   /** Agent requested customer to correct phone (web ContactDisplayRow parity). */
   phoneUpdateRequestedAt?: string | null;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
 }
 
 export interface MobileLeadAssignedAgent {
@@ -71,6 +74,14 @@ export interface MobileLeadSummary {
   isOnline?: boolean;
   customer: MobileLeadCustomer | null;
   assignedAgent: MobileLeadAssignedAgent | null;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
+  engagement?: {
+    views: number;
+    saved: number;
+    fav: number;
+    inq: number;
+  } | null;
 }
 
 export interface MobileLeadActivity {
@@ -85,6 +96,11 @@ export interface MobileLeadActivity {
   pinned?: boolean;
   /** Canonical LeadNote id when this activity is a note (from activity.meta.noteId). */
   noteId?: string;
+  listing?: {
+    mlsNumber: string | null;
+    address: string | null;
+    imageUrl: string | null;
+  } | null;
 }
 
 export type AgentTaskType = "CALL" | "EMAIL" | "TODO";
@@ -261,6 +277,18 @@ export interface MobileLeadDetail {
   winReason: string | null;
   utmSource: string | null;
   utmCampaign: string | null;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
+  acquisition?: {
+    originalSource?: string | null;
+    channel?: string | null;
+    campaign?: string | null;
+    firstVisit?: string | null;
+    registeredAt?: string | null;
+    registrationPage?: string | null;
+    registrationProperty?: string | null;
+    latestSource?: string | null;
+  } | null;
   createdAt: string;
   updatedAt: string;
   customer: MobileLeadCustomer | null;

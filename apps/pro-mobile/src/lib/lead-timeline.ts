@@ -22,6 +22,7 @@ function asActivity(value: unknown): MobileLeadActivity | null {
   const createdAt = typeof row.createdAt === "string" ? row.createdAt : "";
   if (!id || !type || !createdAt) return null;
   const noteId = typeof row.noteId === "string" && row.noteId.trim() ? row.noteId : undefined;
+  const listing = asRecord(row.listing);
   return {
     id,
     type,
@@ -31,6 +32,15 @@ function asActivity(value: unknown): MobileLeadActivity | null {
     createdAt,
     ...(row.pinned === true ? { pinned: true } : {}),
     ...(noteId ? { noteId } : {}),
+    ...(listing
+      ? {
+          listing: {
+            mlsNumber: typeof listing.mlsNumber === "string" ? listing.mlsNumber : null,
+            address: typeof listing.address === "string" ? listing.address : null,
+            imageUrl: typeof listing.imageUrl === "string" ? listing.imageUrl : null,
+          },
+        }
+      : {}),
   };
 }
 

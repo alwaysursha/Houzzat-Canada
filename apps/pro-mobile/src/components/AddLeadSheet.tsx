@@ -36,7 +36,14 @@ export function AddLeadSheet({
   const wasVisible = useRef(false);
 
   useEffect(() => {
-    if (visible && !wasVisible.current) setSendWelcome(false);
+    if (visible && !wasVisible.current) {
+      setSendWelcome(false);
+      setName("");
+      setEmail("");
+      setPhone("");
+      setError(null);
+      setAttested(false);
+    }
     wasVisible.current = visible;
   }, [visible]);
   const [buyer, setBuyer] = useState(true);
@@ -71,6 +78,10 @@ export function AddLeadSheet({
   const save = () => {
     if (!buyer && !seller) {
       setError("Select a buyer profile, a seller profile, or both.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Email is required. Phone-only leads are not supported by the current API.");
       return;
     }
     const scope = [
