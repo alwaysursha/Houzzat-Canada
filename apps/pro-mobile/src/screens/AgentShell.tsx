@@ -476,8 +476,6 @@ function AgentBottomTabBar({ state, navigation }: BottomTabBarProps) {
   const ctx = useAgentTabContext();
   agentTabNavigationRef.current = navigation;
   const focused = state.routes[state.index]?.name;
-  if (ctx.chatsKeyboardOpen && focused === "Chats") return null;
-
   useEffect(() => {
     if (focused === "Launchpad" || focused === "Leads" || focused === "Chats" || focused === "Calendar" || focused === "More" || focused === "Tasks") {
       ctx.setActiveRoute(focused);
@@ -1044,7 +1042,8 @@ export function AgentShell({
       <StatusBar barStyle="light-content" backgroundColor="#1E2A38" />
 
       {/* Hidden only while this lead's chat is the open Leads screen. */}
-      {leadChatCoversChrome && activeRoute === "Leads" ? null : (
+      {((leadChatCoversChrome && activeRoute === "Leads") ||
+      (chatsThreadOpen && activeRoute === "Chats")) ? null : (
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity

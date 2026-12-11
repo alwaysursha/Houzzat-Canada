@@ -91,7 +91,12 @@ export function updateCustomerFlagsInListCache(
 export function updateContactVerificationInListCache(
   workspaceId: string | undefined,
   leadId: string,
-  patch: { phoneVerification?: string; emailVerification?: string },
+  patch: {
+    phoneVerification?: string;
+    emailVerification?: string;
+    phoneUpdateRequestedAt?: string | null;
+    emailUpdateRequestedAt?: string | null;
+  },
 ) {
   if (!workspaceId || !leadCacheStore || leadCacheStore.workspaceId !== workspaceId) {
     return;
@@ -109,6 +114,12 @@ export function updateContactVerificationInListCache(
             : {}),
           ...(patch.emailVerification
             ? { emailVerification: patch.emailVerification }
+            : {}),
+          ...("phoneUpdateRequestedAt" in patch
+            ? { phoneUpdateRequestedAt: patch.phoneUpdateRequestedAt ?? null }
+            : {}),
+          ...("emailUpdateRequestedAt" in patch
+            ? { emailUpdateRequestedAt: patch.emailUpdateRequestedAt ?? null }
             : {}),
         },
       };

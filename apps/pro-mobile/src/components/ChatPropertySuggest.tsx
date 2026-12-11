@@ -173,7 +173,7 @@ function ListingRow({ listing }: { listing: MobileListingCard }) {
 
 const styles = StyleSheet.create({
   panel: {
-    maxHeight: 280,
+    maxHeight: 168,
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#D7E8DF",

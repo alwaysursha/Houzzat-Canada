@@ -545,11 +545,11 @@ export function LeadsScreen({
     return [];
   });
 
-  const [totalCount, setTotalCount] = useState<number>(() => {
+  const [totalCount, setTotalCount] = useState<number | null>(() => {
     if (leadCacheStore && leadCacheStore.workspaceId === workspaceId) {
       return leadCacheStore.totalCount;
     }
-    return 0;
+    return null;
   });
 
   const [isLoading, setIsLoading] = useState<boolean>(() => {
@@ -1312,7 +1312,9 @@ export function LeadsScreen({
                 ? `${displayedLeads.length} in this view`
                 : buyerOnly || sellerOnly
                   ? `${displayedLeads.length} shown`
-                  : `${totalCount} leads`}
+                  : totalCount == null
+                    ? "Loading leads"
+                    : `${totalCount} leads`}
             </Text>
           </View>
           <View style={styles.viewToggle}>

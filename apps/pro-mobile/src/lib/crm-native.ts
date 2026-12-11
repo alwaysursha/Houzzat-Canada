@@ -218,3 +218,28 @@ export function readVerificationLabels(data: unknown): {
     ...(email ? { emailVerification: email } : {}),
   };
 }
+
+/** Server-confirmed contact-update request stamps. Null means resolved. */
+export function readContactUpdateRequestState(data: unknown): {
+  phoneUpdateRequestedAt?: string | null;
+  emailUpdateRequestedAt?: string | null;
+} | null {
+  if (!data || typeof data !== "object") return null;
+  const body = data as Record<string, unknown>;
+  const patch: {
+    phoneUpdateRequestedAt?: string | null;
+    emailUpdateRequestedAt?: string | null;
+  } = {};
+  if ("phoneUpdateRequestedAt" in body) {
+    patch.phoneUpdateRequestedAt =
+      typeof body.phoneUpdateRequestedAt === "string" ? body.phoneUpdateRequestedAt : null;
+  }
+  if ("emailUpdateRequestedAt" in body) {
+    patch.emailUpdateRequestedAt =
+      typeof body.emailUpdateRequestedAt === "string" ? body.emailUpdateRequestedAt : null;
+  }
+  if (!("phoneUpdateRequestedAt" in patch) && !("emailUpdateRequestedAt" in patch)) {
+    return null;
+  }
+  return patch;
+}

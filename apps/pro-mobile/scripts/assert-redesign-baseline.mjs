@@ -60,7 +60,7 @@ forbidText(detail, "ContactPencilIcon", "Contact editor");
 
 const gradle = read("android/app/build.gradle");
 requireText(gradle, 'applicationId "com.houzzat.pro.dev"', "dev flavor");
-requireText(gradle, "versionCode 30047", "dev version");
+requireText(gradle, "versionCode 30048", "dev version");
 requireText(gradle, 'versionName "3.0.0-dev"', "dev version");
 requireText(gradle, "versionCode 20018", "production flavor");
 requireText(gradle, 'versionName "2.0.2"', "production flavor");

@@ -14,9 +14,7 @@ import {
   Alert,
   Animated,
   AppState,
-  Dimensions,
   Image,
-  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -32,7 +30,7 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
-import { keyboardOverlapLift } from "../lib/keyboard-overlap";
+import { ConversationKeyboardFrame } from "../components/ConversationKeyboardFrame";
 import {
   formatPhoneAsYouType,
   formatPhoneDisplay,
@@ -78,6 +76,7 @@ import {
   activityListingMls,
   contactUpdatePendingCopy,
   localCalendarDayKey,
+  readContactUpdateRequestState,
   readVerificationLabels,
   takeQueuedContactEditor,
   type VerificationAction,
@@ -881,12 +880,6 @@ export function LeadDetailScreen({
   const [plusOpen, setPlusOpen] = useState(false);
   const [listingPreview, setListingPreview] = useState<MobileListingCard | null>(null);
   const [listingOpen, setListingOpen] = useState(false);
-  const [keyboardLift, setKeyboardLift] = useState(0);
-  const chatFrameRef = useRef<{
-    measureInWindow: (
-      callback: (x: number, y: number, width: number, height: number) => void,
-    ) => void;
-  } | null>(null);
   const plusMenu = useRef(new Animated.Value(0)).current;
   const [activityCategory, setActivityCategory] =
     useState<ActivityQuickCategory>("all");
@@ -987,45 +980,10 @@ export function LeadDetailScreen({
   }, [chatOpen, emailOpen, onChatVisibilityChange]);
 
   useEffect(() => {
-    if (!chatOpen) {
-      setKeyboardLift(0);
-      return;
-    }
-    const apply = (event?: { endCoordinates?: { height?: number; screenY?: number } }) => {
-      const frame = chatFrameRef.current;
-      const keyboardHeight = event?.endCoordinates?.height ?? 0;
-      if (!frame || keyboardHeight <= 0) {
-        setKeyboardLift(0);
-        return;
-      }
-      const screenY = event?.endCoordinates?.screenY;
-      frame.measureInWindow((_x, y, _width, height) => {
-        setKeyboardLift(
-          keyboardOverlapLift({
-            frameBottom: y + height,
-            keyboardHeight,
-            keyboardTop: typeof screenY === "number" ? screenY : null,
-            windowHeight: Dimensions.get("window").height,
-            screenHeight: Dimensions.get("screen").height,
-          }),
-        );
-      });
-    };
-    const show = Keyboard.addListener("keyboardDidShow", (event) => {
-      apply(event);
+    requestAnimationFrame(() => {
+      mainScrollRef.current?.scrollTo({ y: 0, animated: false });
     });
-    const change = Keyboard.addListener("keyboardDidChangeFrame", (event) => {
-      apply(event);
-    });
-    const hide = Keyboard.addListener("keyboardDidHide", () => {
-      setKeyboardLift(0);
-    });
-    return () => {
-      show.remove();
-      change.remove();
-      hide.remove();
-    };
-  }, [chatOpen]);
+  }, [leadId]);
 
   const openSharedListing = (share: ChatListingShareView) => {
     setListingPreview(listingCardFromShare(share));
@@ -1253,22 +1211,32 @@ export function LeadDetailScreen({
         return;
       }
       const labels = readVerificationLabels(res.data);
-      if (labels) {
-        updateContactVerificationInListCache(workspaceId, leadId, labels);
+      const requestState = readContactUpdateRequestState(res.data);
+      if (labels || requestState) {
+        updateContactVerificationInListCache(workspaceId, leadId, {
+          ...(labels ?? {}),
+          ...(requestState ?? {}),
+        });
         setLead((prev) => {
           if (!prev?.customer) return prev;
-          return {
-            ...prev,
-            customer: { ...prev.customer, ...labels },
+          const nextCustomer = {
+            ...prev.customer,
+            ...(labels ?? {}),
+            ...(requestState ?? {}),
           };
+          if (cacheKey) patchLeadDetailCache(cacheKey, { customer: nextCustomer });
+          return { ...prev, customer: nextCustomer };
         });
       }
       setVerifyChannel(null);
       setVerifyReason("");
-      if (labels) {
+      if (labels || requestState) {
         void loadTimeline({ scope: "recent", append: false });
+        if (!requestState) {
+          void fetchLeadDetail(false, { includeEngagement: false });
+        }
       } else {
-        fetchLeadDetail(true);
+        void fetchLeadDetail(false, { includeEngagement: false });
       }
     } finally {
       setVerifySaving(false);
@@ -1750,8 +1718,12 @@ export function LeadDetailScreen({
   };
 
   const fetchLeadDetail = useCallback(
-    async (isPullToRefresh = false) => {
+    async (
+      isPullToRefresh = false,
+      options?: { includeEngagement?: boolean },
+    ) => {
       if (!workspaceId || !leadId) return;
+      const includeEngagement = options?.includeEngagement !== false;
 
       if (!isPullToRefresh && !detailCache.has(cacheKey)) {
         setIsLoading(true);
@@ -1792,6 +1764,7 @@ export function LeadDetailScreen({
 
         // Engagement fills Looking for / micro-stats in the background.
         if (
+          includeEngagement &&
           engagementCacheKey &&
           (isPullToRefresh || !engagementCache.has(engagementCacheKey))
         ) {
@@ -2130,7 +2103,11 @@ export function LeadDetailScreen({
       {isLoading && !lead ? (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color="#2B6CB0" />
-          <Text style={styles.loadingText}>Loading profile…</Text>
+          <Text style={styles.loadingText}>
+            {(leadCacheStore && leadCacheStore.workspaceId === workspaceId
+              ? leadCacheStore.leads.find((row) => row.id === leadId)?.customer?.name?.trim()
+              : "") || "Loading profile…"}
+          </Text>
         </View>
       ) : error && !lead ? (
         <View style={styles.centerState}>
@@ -3474,8 +3451,19 @@ export function LeadDetailScreen({
       ) : null}
 
       {chatOpen ? (
-        <View ref={chatFrameRef as never} style={styles.chatPage}>
-          <View style={{ flex: 1, paddingBottom: keyboardLift }}>
+        <ConversationKeyboardFrame
+          active
+          cover={
+            listingOpen && listingPreview ? (
+              <ChatListingDetail
+                listing={listingPreview}
+                visible
+                workspaceId={workspaceId}
+                onClose={() => setListingOpen(false)}
+              />
+            ) : null
+          }
+        >
           <StatusBar barStyle="light-content" backgroundColor="#1E2A38" />
           <View style={[styles.chatHeader, embeddedInShell && styles.chatHeaderFull]}>
             <TouchableOpacity
@@ -3502,16 +3490,7 @@ export function LeadDetailScreen({
             onBack={() => setChatOpen(false)}
             onOpenListing={openSharedListing}
           />
-          </View>
-          {listingOpen && listingPreview ? (
-            <ChatListingDetail
-              listing={listingPreview}
-              visible
-              workspaceId={workspaceId}
-              onClose={() => setListingOpen(false)}
-            />
-          ) : null}
-        </View>
+        </ConversationKeyboardFrame>
       ) : null}
 
       {activityListing && workspaceId ? (

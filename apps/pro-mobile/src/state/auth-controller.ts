@@ -19,6 +19,7 @@ import { logPerf } from "../lib/dev-perf";
 import { clearAllWorkspaceCaches } from "../lib/lead-tab-cache";
 import { clearLeadListCache } from "../lib/lead-list-cache";
 import { clearChatsInboxCache } from "../lib/chats-inbox-cache";
+import { clearConversationSessions } from "../lib/conversation-session";
 import { SecureStorage, SECURE_STORAGE_KEYS } from "../storage/secure-storage";
 // Hardware keystore engine is initialized from App entry — not here —
 // so Node selftests can load the controller without transforming react-native.
@@ -878,6 +879,7 @@ export class MobileAuthController {
     clearAllWorkspaceCaches(priorWs);
     clearLeadListCache(priorWs);
     clearChatsInboxCache(priorWs);
+    clearConversationSessions(priorWs);
     this.updateState({
       state: "WORKSPACE_SELECTION",
       activeMembership: null,
@@ -940,6 +942,7 @@ export class MobileAuthController {
       clearAllWorkspaceCaches();
       clearLeadListCache();
       clearChatsInboxCache();
+      clearConversationSessions();
       this.updateState({
         state: "SIGNED_OUT",
         user: null,

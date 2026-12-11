@@ -8,11 +8,10 @@
  * Not Communications / sent-email activity.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -22,6 +21,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -33,7 +33,13 @@ import { MobileApiClient, mobileApiClient } from "../api/client";
 import { setPlayUpdateBusy } from "../lib/play-app-update";
 import { messageComposerBlocksPlayUpdate } from "../lib/play-app-update-policy";
 import { subscribeAppResume } from "../lib/app-resume";
-import { keyboardOverlapLift } from "../lib/keyboard-overlap";
+import { ConversationKeyboardFrame } from "../components/ConversationKeyboardFrame";
+import {
+  beginConversationRequest,
+  mergeLatestConversation,
+  peekConversationSession,
+  writeConversationSession,
+} from "../lib/conversation-session";
 import { useVisibleScreen } from "../hooks/useVisibleScreen";
 import { notePerf } from "../lib/dev-perf";
 import { WebWorkflowSheet } from "../components/WebWorkflowSheet";
@@ -125,10 +131,12 @@ export function ChatsScreen({
 
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [selectedTitle, setSelectedTitle] = useState<string | null>(null);
+  const [inboxEpoch, setInboxEpoch] = useState(0);
 
   const closeThread = useCallback(() => {
     setSelectedLeadId(null);
     setSelectedTitle(null);
+    setInboxEpoch((current) => current + 1);
   }, []);
 
   useEffect(() => {
@@ -178,31 +186,58 @@ export function ChatsScreen({
     });
   }, [selectedLeadId, closeThread]);
 
-  if (selectedLeadId) {
-    return (
-      <ChatThread
-        leadId={selectedLeadId}
-        title={selectedTitle ?? "Chat"}
-        workspaceId={workspaceId}
-        onBack={closeThread}
-        onOpenLead={onOpenLead}
-        onKeyboardOpenChange={onKeyboardOpenChange}
-      />
-    );
-  }
-
   return (
-    <ChatInboxList
-      workspaceId={workspaceId}
-      onOpenWebTools={onOpenWebTools}
-      routeNotice={routeNotice}
-      onRouteNoticeClear={onRouteNoticeClear}
-      reloadToken={reloadToken}
-      onSelect={(row) => {
-        setSelectedLeadId(row.leadId);
-        setSelectedTitle(row.lead.displayName || "Chat");
-      }}
-    />
+    <View style={styles.root}>
+      <ChatInboxList
+        workspaceId={workspaceId}
+        onOpenWebTools={onOpenWebTools}
+        routeNotice={routeNotice}
+        onRouteNoticeClear={onRouteNoticeClear}
+        reloadToken={reloadToken}
+        inboxEpoch={inboxEpoch}
+        onSelect={(row) => {
+          setSelectedLeadId(row.leadId);
+          setSelectedTitle(row.lead.displayName || "Chat");
+        }}
+      />
+      {selectedLeadId ? (
+        <ConversationKeyboardFrame active>
+          <View style={styles.conversationHeader}>
+            <TouchableOpacity
+              onPress={closeThread}
+              style={styles.conversationBack}
+              accessibilityRole="button"
+              accessibilityLabel="Back to chats"
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={styles.conversationBackText}>←</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.conversationTitleWrap}
+              activeOpacity={onOpenLead ? 0.7 : 1}
+              onPress={() => onOpenLead?.(selectedLeadId)}
+              disabled={!onOpenLead}
+              accessibilityRole="button"
+              accessibilityLabel="Open lead"
+            >
+              <Text style={styles.conversationKicker}>Chat</Text>
+              <Text style={styles.conversationTitle} numberOfLines={1}>
+                {selectedTitle ?? "Chat"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <ChatThread
+            embedded
+            leadId={selectedLeadId}
+            title={selectedTitle ?? "Chat"}
+            workspaceId={workspaceId}
+            onBack={closeThread}
+            onOpenLead={onOpenLead}
+            onKeyboardOpenChange={onKeyboardOpenChange}
+          />
+        </ConversationKeyboardFrame>
+      ) : null}
+    </View>
   );
 }
 
@@ -213,6 +248,7 @@ function ChatInboxList({
   routeNotice,
   onRouteNoticeClear,
   reloadToken = 0,
+  inboxEpoch = 0,
 }: {
   workspaceId?: string;
   onSelect: (row: MobileChatsInboxRow) => void;
@@ -220,6 +256,7 @@ function ChatInboxList({
   routeNotice?: string | null;
   onRouteNoticeClear?: () => void;
   reloadToken?: number;
+  inboxEpoch?: number;
 }) {
   const visible = useVisibleScreen();
   const visibleRef = useRef(visible);
@@ -237,6 +274,8 @@ function ChatInboxList({
   const [diagHint, setDiagHint] = useState<string | null>(null);
   const [richChatOpen, setRichChatOpen] = useState(false);
   const fetchGenRef = useRef(0);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -270,12 +309,16 @@ function ChatInboxList({
       }
 
       if (isMore) setLoadingMore(true);
-      else if (!opts?.soft) {
+      else if (!opts?.soft && rowsRef.current.length === 0) {
         setLoading(true);
         setError(null);
         setDiagHint(null);
       } else {
         setRefreshing(true);
+        if (!isMore) {
+          setError(null);
+          setDiagHint(null);
+        }
       }
 
       const qs = buildChatsInboxQuery({
@@ -356,15 +399,17 @@ function ChatInboxList({
           if (isDevFlavor() && chatsDiagnosticLooksSafe(diag)) {
             console.warn("[chats-diag]", JSON.stringify(diag));
           }
-          setError(formatChatsLoadError(diag));
-          setDiagHint(
-            isDevFlavor()
-              ? `diag ${diag.diagClass} · token=${diag.accessTokenPresent ? "yes" : "no"} · type=${diag.tokenType ?? "?"} · wsClaim=${diag.workspaceIdPresent ? "yes" : "no"} · exp=${diag.tokenExpiryState}`
-              : null,
-          );
-          setRows([]);
-          setHasMore(false);
-          setNextCursor(null);
+          if (rowsRef.current.length === 0) {
+            setError(formatChatsLoadError(diag));
+            setDiagHint(
+              isDevFlavor()
+                ? `diag ${diag.diagClass} · token=${diag.accessTokenPresent ? "yes" : "no"} · type=${diag.tokenType ?? "?"} · wsClaim=${diag.workspaceIdPresent ? "yes" : "no"} · exp=${diag.tokenExpiryState}`
+                : null,
+            );
+            setRows([]);
+            setHasMore(false);
+            setNextCursor(null);
+          }
         }
         setLoading(false);
         setRefreshing(false);
@@ -387,9 +432,11 @@ function ChatInboxList({
           if (isDevFlavor() && chatsDiagnosticLooksSafe(diag)) {
             console.warn("[chats-diag]", JSON.stringify(diag));
           }
-          setError(formatChatsLoadError(diag));
-          setDiagHint(isDevFlavor() ? "diag RESPONSE_SHAPE · unwrap failed" : null);
-          setRows([]);
+          if (rowsRef.current.length === 0) {
+            setError(formatChatsLoadError(diag));
+            setDiagHint(isDevFlavor() ? "diag RESPONSE_SHAPE · unwrap failed" : null);
+            setRows([]);
+          }
         }
         setLoading(false);
         setRefreshing(false);
@@ -436,9 +483,14 @@ function ChatInboxList({
   }, [workspaceId, loadList]);
 
   useEffect(() => {
+    if (!inboxEpoch) return;
+    void loadList({ soft: true, force: true });
+  }, [inboxEpoch, loadList]);
+
+  useEffect(() => {
     return subscribeAppResume(() => {
       if (!visibleRef.current) return;
-      void loadList();
+      void loadList({ soft: true });
     });
   }, [loadList]);
 
@@ -516,11 +568,11 @@ function ChatInboxList({
         />
       </View>
 
-      {loading ? (
+      {loading && rows.length === 0 ? (
         <View style={styles.centerBox}>
           <ActivityIndicator color="#0F766E" />
         </View>
-      ) : error ? (
+      ) : error && rows.length === 0 ? (
         <View style={styles.centerBox}>
           <Text style={styles.errorText}>{error}</Text>
           {isDevFlavor() && diagHint ? (
@@ -664,7 +716,6 @@ export function ChatThread({
   onBack,
   onOpenLead,
   onOpenListing,
-  onKeyboardOpenChange,
   embedded = false,
 }: {
   leadId: string;
@@ -680,11 +731,6 @@ export function ChatThread({
   const visible = useVisibleScreen();
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  const threadFrameRef = useRef<{
-    measureInWindow: (
-      callback: (x: number, y: number, width: number, height: number) => void,
-    ) => void;
-  } | null>(null);
   const [panel, setPanel] = useState<MobileChatPanel | null>(null);
   const [typingAt, setTypingAt] = useState<number | null>(null);
   const [voiceProgress, setVoiceProgress] = useState<{
@@ -708,7 +754,6 @@ export function ChatThread({
   const [threadQuery, setThreadQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [keyboardLift, setKeyboardLift] = useState(0);
   const insets = useSafeAreaInsets();
   const [tools, setTools] = useState<"none" | "emoji" | "replies" | "property">("none");
   const [channel, setChannel] = useState<"CHAT" | "SMS">("CHAT");
@@ -731,17 +776,23 @@ export function ChatThread({
 
   const loadThread = useCallback(
     async (cursor?: string | null) => {
+      if (!workspaceId) return;
       const isOlder = Boolean(cursor);
+      const cached = peekConversationSession(workspaceId, leadId);
       if (isOlder) setLoadingOlder(true);
-      else {
+      else if (!cached) {
         setLoading(true);
         setError(null);
       }
       const qs = cursor
         ? `?cursor=${encodeURIComponent(cursor)}`
         : "";
-      const res = await mobileApiClient.get<unknown>(
-        `/leads/${encodeURIComponent(leadId)}/conversation${qs}`,
+      const requestKey = `${workspaceId}\n${leadId}\n${cursor ?? ""}`;
+      const res = await beginConversationRequest(requestKey, () =>
+        mobileApiClient.get<unknown>(
+          `/leads/${encodeURIComponent(leadId)}/conversation${qs}`,
+          isOlder ? undefined : { cache: "reload" },
+        ),
       );
       if (!res.ok) {
         if (res.message === MobileApiClient.staleSessionMessage) {
@@ -749,7 +800,7 @@ export function ChatThread({
           setLoadingOlder(false);
           return;
         }
-        if (!isOlder) {
+        if (!isOlder && !peekConversationSession(workspaceId, leadId)) {
           setError(
             res.code === "NOT_FOUND" || res.code === "WORKSPACE_FORBIDDEN"
               ? "This conversation isn't available."
@@ -762,7 +813,9 @@ export function ChatThread({
       }
       const data = unwrapChatPanel(res.data);
       if (!data) {
-        if (!isOlder) setError("Couldn’t load conversation.");
+        if (!isOlder && !peekConversationSession(workspaceId, leadId)) {
+          setError("Couldn’t load conversation.");
+        }
         setLoading(false);
         setLoadingOlder(false);
         return;
@@ -778,89 +831,41 @@ export function ChatThread({
             page: data.page,
           };
         }
+        if (prev && prev.messages.length > 0) return mergeLatestConversation(prev, data);
         return data;
       });
+      setError(null);
       setLoading(false);
       setLoadingOlder(false);
     },
-    [leadId],
+    [leadId, workspaceId],
   );
 
   useEffect(() => {
-    markedReadRef.current = null;
-    setPanel(null);
-    setTypingAt(null);
-    setDraft("");
-    setChannel("CHAT");
-    setReplyTo(null);
-    setSendError(null);
-    if (!workspaceId) {
-      setLoading(false);
-      return;
-    }
-    void loadThread();
-  }, [leadId, workspaceId, loadThread]);
+    if (!visible) setKeyboardOpen(false);
+  }, [visible]);
 
   useEffect(() => {
-    if (embedded) return;
-    if (!visible) {
-      setKeyboardOpen(false);
-      setKeyboardLift(0);
-      onKeyboardOpenChange?.(false);
-    }
-    return () => onKeyboardOpenChange?.(false);
-  }, [embedded, onKeyboardOpenChange, visible]);
-
-  useEffect(() => {
-    const measure = (event?: { endCoordinates?: { height?: number; screenY?: number } }) => {
-      if (embedded) return;
-      const frame = threadFrameRef.current;
-      const keyboardHeight = event?.endCoordinates?.height ?? 0;
-      if (!frame || keyboardHeight <= 0) {
-        setKeyboardLift(0);
-        return;
-      }
-      const keyboardTop = event?.endCoordinates?.screenY;
-      frame.measureInWindow((_x: number, y: number, _width: number, height: number) => {
-        setKeyboardLift(
-          keyboardOverlapLift({
-            frameBottom: y + height,
-            keyboardHeight,
-            keyboardTop: typeof keyboardTop === "number" ? keyboardTop : null,
-            windowHeight: Dimensions.get("window").height,
-            screenHeight: Dimensions.get("screen").height,
-          }),
-        );
-      });
-    };
-    const show = Keyboard.addListener("keyboardDidShow", (event) => {
-      if (!embedded && !visibleRef.current) return;
+    const show = Keyboard.addListener("keyboardDidShow", () => {
+      if (!visibleRef.current) return;
       setKeyboardOpen(true);
-      if (!embedded) onKeyboardOpenChange?.(true);
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => measure(event));
-      });
-    });
-    const change = Keyboard.addListener("keyboardDidChangeFrame", (event) => {
-      if (embedded || !visibleRef.current) return;
-      measure(event);
     });
     const hide = Keyboard.addListener("keyboardDidHide", () => {
       setKeyboardOpen(false);
-      setKeyboardLift(0);
-      if (!embedded) onKeyboardOpenChange?.(false);
     });
     return () => {
       show.remove();
-      change.remove();
       hide.remove();
     };
-  }, [embedded, onKeyboardOpenChange]);
+  }, []);
 
   const refreshOpenThread = useCallback(async () => {
-    const res = await mobileApiClient.get<unknown>(
-      `/leads/${encodeURIComponent(leadId)}/conversation`,
-      { cache: "reload" },
+    if (!workspaceId) return;
+    const res = await beginConversationRequest(`${workspaceId}\n${leadId}\n`, () =>
+      mobileApiClient.get<unknown>(
+        `/leads/${encodeURIComponent(leadId)}/conversation`,
+        { cache: "reload" },
+      ),
     );
     if (!res.ok) return;
     const data = unwrapChatPanel(res.data);
@@ -887,7 +892,56 @@ export function ChatThread({
         messages: incoming.length > 0 ? [...prev.messages, ...incoming] : prev.messages,
       };
     });
-  }, [leadId]);
+  }, [leadId, workspaceId]);
+
+  const openedLeadRef = useRef("");
+  useLayoutEffect(() => {
+    const token = `${workspaceId ?? ""}:${leadId}`;
+    const leadChanged = openedLeadRef.current !== token;
+    if (leadChanged) {
+      openedLeadRef.current = token;
+      markedReadRef.current = null;
+      setTypingAt(null);
+      setDraft("");
+      setChannel("CHAT");
+      setReplyTo(null);
+      setSendError(null);
+      setTools("none");
+    }
+    if (!workspaceId) {
+      setPanel(null);
+      setLoading(false);
+      return;
+    }
+    const cached = peekConversationSession(workspaceId, leadId);
+    if (!visible) {
+      if (leadChanged) {
+        setPanel(cached);
+        setLoading(cached == null);
+      }
+      return;
+    }
+    if (cached) {
+      setPanel((prev) => {
+        if (!prev || leadChanged) return cached;
+        if (prev === cached) return prev;
+        return mergeLatestConversation(prev, cached);
+      });
+      setLoading(false);
+      setError(null);
+    } else if (leadChanged) {
+      setPanel(null);
+      setLoading(true);
+    }
+    if (leadChanged || !cached) void loadThread();
+    else void refreshOpenThread();
+  }, [leadId, loadThread, refreshOpenThread, visible, workspaceId]);
+
+  useEffect(() => {
+    if (!workspaceId || !panel) return;
+    if (peekConversationSession(workspaceId, leadId) === panel) return;
+    writeConversationSession(workspaceId, leadId, panel);
+  }, [leadId, panel, workspaceId]);
 
   useEffect(() => {
     if (!visible) return;
@@ -1228,11 +1282,13 @@ export function ChatThread({
 
   async function handleSend() {
     if (!canSubmit) return;
+    pinBottom.current = true;
     await postChatBody(draft.trim(), channel);
   }
 
   async function sendProperty(listing: MobileListingCard) {
     if (!canSend || sending || channel !== "CHAT") return;
+    pinBottom.current = true;
     setSending(true);
     setSendError(null);
     const res = await mobileApiClient.post<unknown>(
@@ -1285,22 +1341,15 @@ export function ChatThread({
   } | null>(null);
   const pinBottom = useRef(true);
 
-  function scrollThreadToEnd(animated: boolean) {
-    pinBottom.current = true;
-    requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({ offset: 0, animated });
-    });
-  }
-
   const latestMessageId = threadMessages[threadMessages.length - 1]?.id ?? "";
   useEffect(() => {
-    if (!latestMessageId) return;
-    scrollThreadToEnd(true);
+    if (!latestMessageId || !pinBottom.current) return;
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [latestMessageId]);
 
   useEffect(() => {
     if (!keyboardOpen || !pinBottom.current) return;
-    scrollThreadToEnd(true);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [keyboardOpen]);
   const navInset = embedded ? Math.min(insets.bottom, 12) : 0;
   const composerBottom = keyboardOpen ? 6 : 8 + navInset;
@@ -1330,15 +1379,11 @@ export function ChatThread({
 
   return (
     <KeyboardAvoidingView
-      style={[styles.root, !embedded && keyboardLift > 0 ? { paddingBottom: keyboardLift } : null]}
+      style={styles.root}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
     >
-      <View
-        ref={embedded ? undefined : (threadFrameRef as never)}
-        style={styles.threadFrame}
-        pointerEvents="box-none"
-      >
+      <View style={styles.threadFrame}>
       {embedded ? null : (
       <View style={styles.threadTopBar}>
         <TouchableOpacity
@@ -1562,22 +1607,42 @@ export function ChatThread({
                 </View>
               ) : null}
               {tools === "replies" && channel === "CHAT" ? (
-                <ChatQuickReplyPanel
-                  endpoint="/quick-replies"
-                  onInsert={(text) => {
-                    if (draft.length + text.length + 1 > 4000) return false;
-                    setDraft((current) => current.trim() ? `${current.trimEnd()}\n${text}` : text);
-                    setTools("none");
-                    return true;
-                  }}
-                />
+                <View style={styles.auxPanel}>
+                  <TouchableOpacity
+                    onPress={() => setTools("none")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close quick replies"
+                    style={styles.auxClose}
+                  >
+                    <Text style={styles.searchClose}>Close</Text>
+                  </TouchableOpacity>
+                  <ChatQuickReplyPanel
+                    endpoint="/quick-replies"
+                    onInsert={(text) => {
+                      if (draft.length + text.length + 1 > 4000) return false;
+                      setDraft((current) => current.trim() ? `${current.trimEnd()}\n${text}` : text);
+                      setTools("none");
+                      return true;
+                    }}
+                  />
+                </View>
               ) : null}
               {tools === "property" && channel === "CHAT" ? (
-                <ChatPropertySuggest
-                  sending={sending}
-                  error={sendError}
-                  onSend={(listing) => void sendProperty(listing)}
-                />
+                <View style={styles.auxPanel}>
+                  <TouchableOpacity
+                    onPress={() => setTools("none")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close listing share"
+                    style={styles.auxClose}
+                  >
+                    <Text style={styles.searchClose}>Close</Text>
+                  </TouchableOpacity>
+                  <ChatPropertySuggest
+                    sending={sending}
+                    error={sendError}
+                    onSend={(listing) => void sendProperty(listing)}
+                  />
+                </View>
               ) : null}
               {replyTo && channel === "CHAT" ? (
                 <View style={styles.replyBar}>
@@ -1688,7 +1753,10 @@ export function ChatThread({
                   placeholderTextColor="#94A3B8"
                   value={draft}
                   onChangeText={onDraftChange}
-                  onFocus={() => scrollThreadToEnd(true)}
+                  onFocus={() => {
+                    if (!pinBottom.current) return;
+                    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
                   onBlur={() => {
                     if (channel !== "CHAT") return;
                     typingSentAt.current = Date.now();
@@ -1814,6 +1882,49 @@ const styles = StyleSheet.create({
   },
   threadFrame: {
     flex: 1,
+  },
+  conversationHeader: {
+    backgroundColor: "#1E2A38",
+    paddingTop: Platform.OS === "android" ? Math.max(StatusBar.currentHeight || 0, 42) + 4 : 8,
+    paddingBottom: 8,
+    paddingHorizontal: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  conversationBack: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  conversationBackText: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "600",
+  },
+  conversationTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  conversationKicker: {
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+  },
+  conversationTitle: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  auxPanel: {
+    maxHeight: 200,
+  },
+  auxClose: {
+    alignSelf: "flex-end",
+    paddingHorizontal: 8,
+    paddingBottom: 4,
   },
   routeNotice: {
     flexDirection: "row",
