@@ -1,4 +1,7 @@
-import type { CommunicationCategory } from "@/lib/communications/classification";
+import {
+  classifyEmailKind,
+  type CommunicationCategory,
+} from "@/lib/communications/classification";
 import {
   evaluateOptionalEmailSuppression,
   resolveEmailSendWorkspace,
@@ -58,11 +61,25 @@ export async function sendAndLogClientEmail(input: {
       category: input.communicationCategory,
       preferenceStore: prismaCommunicationPreferenceStore(),
     });
-    if (suppression.blocked) {
+    const listedAlert =
+      classifyEmailKind(input.rendered.kind).class === "alert" ||
+      classifyEmailKind(input.rendered.kind).class === "marketing";
+    if (
+      suppression.blocked ||
+      (listedAlert && suppression.reason === "lookup_failed")
+    ) {
       return { ok: true, status: "suppressed", reason: suppression.reason };
     }
   } catch (error) {
     console.error("[email:suppression-gate]", error);
+    const communicationClass = classifyEmailKind(input.rendered.kind).class;
+    if (communicationClass === "alert" || communicationClass === "marketing") {
+      return {
+        ok: true,
+        status: "suppressed",
+        reason: "suppression_gate_error",
+      };
+    }
   }
 
   let headers = input.headers;

@@ -34,12 +34,14 @@ export function prismaPreferenceCommandContext(): PreferenceCommandContext {
     },
     async onGlobalOptionalEmailTransition(event) {
       await logGlobalOptionalEmailCrmActivityBestEffort(event);
-      if (!event.nextEnabled) {
-        await moveLeadsToUnsubscribed({
-          userId: event.userId,
-          workspaceId: event.workspaceId,
-        });
-      }
+    },
+    async onGlobalOptionalEmailSuppressed(event) {
+      if (event.nextEnabled) return;
+      await moveLeadsToUnsubscribed({
+        userId: event.userId,
+        workspaceId: event.workspaceId,
+        source: event.source,
+      });
     },
     async onAssignedAgentAwareness(event) {
       if (

@@ -60,6 +60,21 @@ export function leadActivityDisplayTitle(input: {
   const action = typeof meta?.action === "string" ? meta.action : "";
 
   if (input.type === "unsubscribe") {
+    if (
+      body.includes("Reconciled into Unsubscribed") ||
+      meta?.source === "reconciliation"
+    ) {
+      return "Historical unsubscribe reconciliation";
+    }
+    if (meta?.source === "agent" || /agent unsubscribed/i.test(body)) {
+      return "Agent-initiated unsubscribe";
+    }
+    if (
+      meta?.source === "customer" ||
+      body.startsWith("Lead unsubscribed from optional email")
+    ) {
+      return "Customer-initiated unsubscribe";
+    }
     if (channel === "sms" || body.toLowerCase().includes("sms")) {
       return "SMS alerts turned off";
     }
@@ -82,7 +97,7 @@ export function leadActivityDisplayTitle(input: {
       body === "Customer re-enabled email alerts" ||
       action === "global_optional_email_on"
     ) {
-      return "Email alerts resumed";
+      return "Authorized resubscription";
     }
     return "Contact updated by customer";
   }
