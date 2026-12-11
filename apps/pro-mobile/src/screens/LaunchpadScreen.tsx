@@ -34,6 +34,7 @@ import {
 } from "../lib/lead-tab-cache";
 import { useAuth } from "../state/AuthContext";
 import { useFocusEffect } from "@react-navigation/native";
+import { useVisibleScreen } from "../hooks/useVisibleScreen";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -346,11 +347,14 @@ export function LaunchpadScreen({
     void load(false);
   }, [workspaceId, load]);
 
+  const visible = useVisibleScreen();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const resumeReady = useRef(false);
   useEffect(() => {
     resumeReady.current = true;
     return subscribeAppResume(() => {
-      if (!resumeReady.current || !workspaceId) return;
+      if (!resumeReady.current || !visibleRef.current || !workspaceId) return;
       void load(false);
     });
   }, [load, workspaceId]);

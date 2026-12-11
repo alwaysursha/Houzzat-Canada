@@ -10,6 +10,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { subscribeAppResume } from "../lib/app-resume";
+import { useVisibleScreen } from "../hooks/useVisibleScreen";
 import {
   ActivityIndicator,
   Linking,
@@ -171,8 +172,12 @@ export function GlobalCalendarScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- workspace change
   }, [workspaceId]);
 
+  const visible = useVisibleScreen();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   useEffect(() => {
     return subscribeAppResume(() => {
+      if (!visibleRef.current) return;
       void fetchAppointments({ background: true });
     });
   }, [fetchAppointments]);

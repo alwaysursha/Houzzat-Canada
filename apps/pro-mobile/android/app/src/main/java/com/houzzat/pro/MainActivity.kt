@@ -49,6 +49,7 @@ class MainActivity : ReactActivity() {
         // react-native-screens: pass null so fragment state is not restored.
         // Cold-start intent extras remain available for FCM / JS bootstrap.
         super.onCreate(null)
+        FcmModule.captureIntent(intent)
         if (applicationInfo.targetSdkVersion >= 36) {
             onBackPressedDispatcher.addCallback(this, predictiveBackCallback)
             traceBack(
@@ -84,12 +85,7 @@ class MainActivity : ReactActivity() {
         super.onNewIntent(intent)
         if (intent != null) {
             setIntent(intent)
-            val href = intent.getStringExtra("href")
-            val type = intent.getStringExtra("type")
-            if (!href.isNullOrBlank() || !type.isNullOrBlank()) {
-                FcmModule.emitNotificationOpened(href, type)
-                intent.putExtra(FcmModule.EXTRA_HANDLED, true)
-            }
+            FcmModule.captureIntent(intent)
         }
     }
 }

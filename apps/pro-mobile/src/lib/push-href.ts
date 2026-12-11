@@ -43,6 +43,7 @@ export type PushNavTarget =
   | { kind: "lead"; leadId: string }
   | { kind: "chat"; leadId: string }
   | { kind: "chats" }
+  | { kind: "chat-unavailable" }
   | { kind: "tasks" }
   | { kind: "home" };
 
@@ -79,6 +80,37 @@ export function resolvePushNavTarget(rawHref: unknown): PushNavTarget {
   }
 
   return { kind: "home" };
+}
+
+export function cleanPushId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length < 1 || trimmed.length > 80) return null;
+  if (/[\s/?#\\]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Chat taps route by the lead id in the href, or by the leadId data field
+ * when the query string did not survive the Android intent. A chat
+ * notification with neither does not open another lead.
+ */
+export function resolveStaffPushTarget(input: {
+  href?: unknown;
+  type?: unknown;
+  leadId?: unknown;
+}): PushNavTarget {
+  const fromHref = resolvePushNavTarget(input.href);
+  if (fromHref.kind === "chat" || fromHref.kind === "lead" || fromHref.kind === "tasks") {
+    return fromHref;
+  }
+  const leadId = cleanPushId(input.leadId);
+  const type = typeof input.type === "string" ? input.type.trim() : "";
+  if (leadId && (type === "chat_message" || fromHref.kind === "chats")) {
+    return { kind: "chat", leadId };
+  }
+  if (type === "chat_message") return { kind: "chat-unavailable" };
+  return fromHref;
 }
 
 export type NotificationPresence = "foreground" | "background" | "cold-start";

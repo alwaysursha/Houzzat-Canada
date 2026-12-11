@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Dimensions,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -32,6 +33,8 @@ import { MobileApiClient, mobileApiClient } from "../api/client";
 import { setPlayUpdateBusy } from "../lib/play-app-update";
 import { messageComposerBlocksPlayUpdate } from "../lib/play-app-update-policy";
 import { subscribeAppResume } from "../lib/app-resume";
+import { keyboardOverlapLift } from "../lib/keyboard-overlap";
+import { useVisibleScreen } from "../hooks/useVisibleScreen";
 import { notePerf } from "../lib/dev-perf";
 import { WebWorkflowSheet } from "../components/WebWorkflowSheet";
 import {
@@ -98,6 +101,9 @@ type ChatsScreenProps = {
   threadCloseRef?: React.MutableRefObject<(() => void) | null>;
   openConversation?: { leadId: string; title: string } | null;
   onConversationOpened?: () => void;
+  routeNotice?: string | null;
+  onRouteNoticeClear?: () => void;
+  onKeyboardOpenChange?: (open: boolean) => void;
   onOpenWebTools?: () => void;
   reloadToken?: number;
 };
@@ -108,6 +114,9 @@ export function ChatsScreen({
   threadCloseRef,
   openConversation,
   onConversationOpened,
+  routeNotice,
+  onRouteNoticeClear,
+  onKeyboardOpenChange,
   onOpenWebTools,
   reloadToken = 0,
 }: ChatsScreenProps) {
@@ -126,8 +135,9 @@ export function ChatsScreen({
     if (!openConversation?.leadId) return;
     setSelectedLeadId(openConversation.leadId);
     setSelectedTitle(openConversation.title);
+    onRouteNoticeClear?.();
     onConversationOpened?.();
-  }, [openConversation, onConversationOpened]);
+  }, [openConversation, onConversationOpened, onRouteNoticeClear]);
 
   useEffect(() => {
     if (!threadCloseRef) return;
@@ -176,6 +186,7 @@ export function ChatsScreen({
         workspaceId={workspaceId}
         onBack={closeThread}
         onOpenLead={onOpenLead}
+        onKeyboardOpenChange={onKeyboardOpenChange}
       />
     );
   }
@@ -184,6 +195,8 @@ export function ChatsScreen({
     <ChatInboxList
       workspaceId={workspaceId}
       onOpenWebTools={onOpenWebTools}
+      routeNotice={routeNotice}
+      onRouteNoticeClear={onRouteNoticeClear}
       reloadToken={reloadToken}
       onSelect={(row) => {
         setSelectedLeadId(row.leadId);
@@ -197,13 +210,20 @@ function ChatInboxList({
   workspaceId,
   onSelect,
   onOpenWebTools,
+  routeNotice,
+  onRouteNoticeClear,
   reloadToken = 0,
 }: {
   workspaceId?: string;
   onSelect: (row: MobileChatsInboxRow) => void;
   onOpenWebTools?: () => void;
+  routeNotice?: string | null;
+  onRouteNoticeClear?: () => void;
   reloadToken?: number;
 }) {
+  const visible = useVisibleScreen();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const [rows, setRows] = useState<MobileChatsInboxRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -417,12 +437,25 @@ function ChatInboxList({
 
   useEffect(() => {
     return subscribeAppResume(() => {
-      void loadList({ force: true });
+      if (!visibleRef.current) return;
+      void loadList();
     });
   }, [loadList]);
 
   return (
     <View style={styles.root}>
+      {routeNotice ? (
+        <View style={styles.routeNotice}>
+          <Text style={styles.routeNoticeText}>{routeNotice}</Text>
+          <TouchableOpacity
+            onPress={onRouteNoticeClear}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss conversation notice"
+          >
+            <Text style={styles.routeNoticeDismiss}>Dismiss</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       <WebWorkflowSheet
         visible={richChatOpen}
         title="Rich messages"
@@ -631,6 +664,7 @@ export function ChatThread({
   onBack,
   onOpenLead,
   onOpenListing,
+  onKeyboardOpenChange,
   embedded = false,
 }: {
   leadId: string;
@@ -639,9 +673,18 @@ export function ChatThread({
   onBack: () => void;
   onOpenLead?: (leadId: string) => void;
   onOpenListing?: (share: ChatListingShareView) => void;
+  onKeyboardOpenChange?: (open: boolean) => void;
   /** Parent already draws the close bar. */
   embedded?: boolean;
 }) {
+  const visible = useVisibleScreen();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const threadFrameRef = useRef<{
+    measureInWindow: (
+      callback: (x: number, y: number, width: number, height: number) => void,
+    ) => void;
+  } | null>(null);
   const [panel, setPanel] = useState<MobileChatPanel | null>(null);
   const [typingAt, setTypingAt] = useState<number | null>(null);
   const [voiceProgress, setVoiceProgress] = useState<{
@@ -665,6 +708,7 @@ export function ChatThread({
   const [threadQuery, setThreadQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [keyboardLift, setKeyboardLift] = useState(0);
   const insets = useSafeAreaInsets();
   const [tools, setTools] = useState<"none" | "emoji" | "replies" | "property">("none");
   const [channel, setChannel] = useState<"CHAT" | "SMS">("CHAT");
@@ -705,7 +749,13 @@ export function ChatThread({
           setLoadingOlder(false);
           return;
         }
-        if (!isOlder) setError(res.message || "Couldn’t load conversation.");
+        if (!isOlder) {
+          setError(
+            res.code === "NOT_FOUND" || res.code === "WORKSPACE_FORBIDDEN"
+              ? "This conversation isn't available."
+              : res.message || "Couldn’t load conversation.",
+          );
+        }
         setLoading(false);
         setLoadingOlder(false);
         return;
@@ -752,13 +802,60 @@ export function ChatThread({
   }, [leadId, workspaceId, loadThread]);
 
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardOpen(true));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    if (embedded) return;
+    if (!visible) {
+      setKeyboardOpen(false);
+      setKeyboardLift(0);
+      onKeyboardOpenChange?.(false);
+    }
+    return () => onKeyboardOpenChange?.(false);
+  }, [embedded, onKeyboardOpenChange, visible]);
+
+  useEffect(() => {
+    const measure = (event?: { endCoordinates?: { height?: number; screenY?: number } }) => {
+      if (embedded) return;
+      const frame = threadFrameRef.current;
+      const keyboardHeight = event?.endCoordinates?.height ?? 0;
+      if (!frame || keyboardHeight <= 0) {
+        setKeyboardLift(0);
+        return;
+      }
+      const keyboardTop = event?.endCoordinates?.screenY;
+      frame.measureInWindow((_x: number, y: number, _width: number, height: number) => {
+        setKeyboardLift(
+          keyboardOverlapLift({
+            frameBottom: y + height,
+            keyboardHeight,
+            keyboardTop: typeof keyboardTop === "number" ? keyboardTop : null,
+            windowHeight: Dimensions.get("window").height,
+            screenHeight: Dimensions.get("screen").height,
+          }),
+        );
+      });
+    };
+    const show = Keyboard.addListener("keyboardDidShow", (event) => {
+      if (!embedded && !visibleRef.current) return;
+      setKeyboardOpen(true);
+      if (!embedded) onKeyboardOpenChange?.(true);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => measure(event));
+      });
+    });
+    const change = Keyboard.addListener("keyboardDidChangeFrame", (event) => {
+      if (embedded || !visibleRef.current) return;
+      measure(event);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      setKeyboardOpen(false);
+      setKeyboardLift(0);
+      if (!embedded) onKeyboardOpenChange?.(false);
+    });
     return () => {
       show.remove();
+      change.remove();
       hide.remove();
     };
-  }, []);
+  }, [embedded, onKeyboardOpenChange]);
 
   const refreshOpenThread = useCallback(async () => {
     const res = await mobileApiClient.get<unknown>(
@@ -793,17 +890,20 @@ export function ChatThread({
   }, [leadId]);
 
   useEffect(() => {
+    if (!visible) return;
     const timer = setInterval(() => {
+      if (!visibleRef.current) return;
       void refreshOpenThread();
     }, 6000);
     return () => clearInterval(timer);
-  }, [refreshOpenThread]);
+  }, [refreshOpenThread, visible]);
 
   useEffect(() => {
     return subscribeAppResume(() => {
-      void loadThread();
+      if (!visibleRef.current) return;
+      void refreshOpenThread();
     });
-  }, [loadThread]);
+  }, [refreshOpenThread]);
 
   useEffect(() => {
     return () => {
@@ -1199,7 +1299,7 @@ export function ChatThread({
   }, [latestMessageId]);
 
   useEffect(() => {
-    if (!keyboardOpen) return;
+    if (!keyboardOpen || !pinBottom.current) return;
     scrollThreadToEnd(true);
   }, [keyboardOpen]);
   const navInset = embedded ? Math.min(insets.bottom, 12) : 0;
@@ -1230,10 +1330,15 @@ export function ChatThread({
 
   return (
     <KeyboardAvoidingView
-      style={styles.root}
+      style={[styles.root, !embedded && keyboardLift > 0 ? { paddingBottom: keyboardLift } : null]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
     >
+      <View
+        ref={embedded ? undefined : (threadFrameRef as never)}
+        style={styles.threadFrame}
+        pointerEvents="box-none"
+      >
       {embedded ? null : (
       <View style={styles.threadTopBar}>
         <TouchableOpacity
@@ -1632,6 +1737,7 @@ export function ChatThread({
           )}
         </>
       )}
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -1705,6 +1811,30 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: "#F5F7FA",
+  },
+  threadFrame: {
+    flex: 1,
+  },
+  routeNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: "#FEF3C7",
+  },
+  routeNoticeText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#92400E",
+  },
+  routeNoticeDismiss: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#92400E",
   },
   topBar: {
     paddingHorizontal: 16,

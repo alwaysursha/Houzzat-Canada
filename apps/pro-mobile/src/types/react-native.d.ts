@@ -72,7 +72,13 @@ declare module "react-native" {
     HouzzatProFcm?: {
       ensureProAlertsChannel(): Promise<boolean>;
       getToken(): Promise<string>;
-      getInitialNotification(): Promise<{ href?: string; type?: string } | null>;
+      getInitialNotification(): Promise<{
+        href?: string;
+        type?: string;
+        leadId?: string;
+        conversationId?: string;
+        messageId?: string;
+      } | null>;
       addListener(eventName: string): void;
       removeListeners(count: number): void;
     };

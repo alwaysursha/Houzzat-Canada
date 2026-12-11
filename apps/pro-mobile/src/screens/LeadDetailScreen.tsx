@@ -32,6 +32,7 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { keyboardOverlapLift } from "../lib/keyboard-overlap";
 import {
   formatPhoneAsYouType,
   formatPhoneDisplay,
@@ -999,17 +1000,15 @@ export function LeadDetailScreen({
       }
       const screenY = event?.endCoordinates?.screenY;
       frame.measureInWindow((_x, y, _width, height) => {
-        const bottom = y + height;
-        const windowHeight = Dimensions.get("window").height;
-        const screenHeight = Dimensions.get("screen").height;
-        const overlap = Math.max(
-          0,
-          bottom - (windowHeight - keyboardHeight),
-          bottom - (screenHeight - keyboardHeight),
-          typeof screenY === "number" ? bottom - screenY : 0,
+        setKeyboardLift(
+          keyboardOverlapLift({
+            frameBottom: y + height,
+            keyboardHeight,
+            keyboardTop: typeof screenY === "number" ? screenY : null,
+            windowHeight: Dimensions.get("window").height,
+            screenHeight: Dimensions.get("screen").height,
+          }),
         );
-        // Some keyboards draw a suggestion row above the reported inset.
-        setKeyboardLift(Math.round(overlap + 40));
       });
     };
     const show = Keyboard.addListener("keyboardDidShow", (event) => {
@@ -1266,7 +1265,11 @@ export function LeadDetailScreen({
       }
       setVerifyChannel(null);
       setVerifyReason("");
-      fetchLeadDetail(true);
+      if (labels) {
+        void loadTimeline({ scope: "recent", append: false });
+      } else {
+        fetchLeadDetail(true);
+      }
     } finally {
       setVerifySaving(false);
     }

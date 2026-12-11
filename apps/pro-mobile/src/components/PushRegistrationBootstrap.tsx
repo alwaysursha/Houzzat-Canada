@@ -45,13 +45,34 @@ export function PushRegistrationBootstrap() {
   }, [active, userId]);
 
   useEffect(() => {
-    const unsub = subscribeFcmOpened(({ href, type }) => {
-      publishPushNavigation(href, type);
+    const deliver = (payload: {
+      href: string;
+      type: string;
+      leadId: string;
+      conversationId: string;
+      messageId: string;
+    }) => {
+      publishPushNavigation(payload);
+    };
+    const unsub = subscribeFcmOpened((payload) => {
+      deliver(payload);
+      // The tap is also stored for cold start. Drop that copy so a later
+      // resume does not open the conversation again.
+      void getInitialPushNotification();
     });
-    void getInitialPushNotification().then((initial) => {
-      if (initial) publishPushNavigation(initial.href, initial.type);
+    const readInitial = () => {
+      void getInitialPushNotification().then((initial) => {
+        if (initial) deliver(initial);
+      });
+    };
+    readInitial();
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") readInitial();
     });
-    return unsub;
+    return () => {
+      unsub();
+      sub.remove();
+    };
   }, []);
 
   return null;

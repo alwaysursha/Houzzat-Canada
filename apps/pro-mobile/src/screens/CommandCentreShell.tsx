@@ -27,7 +27,12 @@ import { ViewingsLeadPickerSheet } from "../components/ViewingsLeadPickerSheet";
 import { useAndroidHardwareBack } from "../hooks/useAndroidHardwareBack";
 import { triggerNavHaptic } from "../lib/nav-haptics";
 import { subscribePushNavigation } from "../lib/push-navigation";
-import { stashChatInbox, stashChatPush, stashTasksPush } from "../lib/pending-chat-push";
+import {
+  stashChatInbox,
+  stashChatPush,
+  stashChatUnavailable,
+  stashTasksPush,
+} from "../lib/pending-chat-push";
 import type { WebCrmModuleId } from "../lib/web-crm-session";
 import type { LeadProfileTab } from "../navigation/types";
 import { useAuth } from "../state/AuthContext";
@@ -142,6 +147,11 @@ export function CommandCentreShell() {
       }
       if (target.kind === "chat") {
         stashChatPush(target.leadId);
+        setInAgentMode(true);
+        return;
+      }
+      if (target.kind === "chat-unavailable") {
+        stashChatUnavailable();
         setInAgentMode(true);
         return;
       }

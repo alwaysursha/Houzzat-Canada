@@ -197,8 +197,12 @@ type AgentTabContextValue = {
   leadsPresence: "online" | "hot" | null;
   leadsFocusIds: string[];
   pendingChat: { leadId: string; title: string } | null;
+  chatRouteNotice: string | null;
   clearLeadsPresence: () => void;
   clearPendingChat: () => void;
+  clearChatRouteNotice: () => void;
+  chatsKeyboardOpen: boolean;
+  setChatsKeyboardOpen: (open: boolean) => void;
   navigateToTasks: () => void;
   navigateToChats: () => void;
   openStatistics: () => void;
@@ -344,6 +348,9 @@ function ChatsTab() {
       onOpenLead={ctx.openLeadFromChat}
       openConversation={ctx.pendingChat}
       onConversationOpened={ctx.clearPendingChat}
+      routeNotice={ctx.chatRouteNotice}
+      onRouteNoticeClear={ctx.clearChatRouteNotice}
+      onKeyboardOpenChange={ctx.setChatsKeyboardOpen}
       onOpenWebTools={() => ctx.openWebModule("chats")}
       reloadToken={ctx.webEpoch}
     />
@@ -469,6 +476,7 @@ function AgentBottomTabBar({ state, navigation }: BottomTabBarProps) {
   const ctx = useAgentTabContext();
   agentTabNavigationRef.current = navigation;
   const focused = state.routes[state.index]?.name;
+  if (ctx.chatsKeyboardOpen && focused === "Chats") return null;
 
   useEffect(() => {
     if (focused === "Launchpad" || focused === "Leads" || focused === "Chats" || focused === "Calendar" || focused === "More" || focused === "Tasks") {
@@ -576,6 +584,8 @@ export function AgentShell({
   const [leadsPresence, setLeadsPresence] = useState<"online" | "hot" | null>(null);
   const [leadsFocusIds, setLeadsFocusIds] = useState<string[]>([]);
   const [pendingChat, setPendingChat] = useState<{ leadId: string; title: string } | null>(null);
+  const [chatRouteNotice, setChatRouteNotice] = useState<string | null>(null);
+  const [chatsKeyboardOpen, setChatsKeyboardOpen] = useState(false);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [leadNavIds, setLeadNavIds] = useState<string[]>([]);
   const [viewingsPlanner, setViewingsPlanner] = useState<ViewingsPlannerState>(null);
@@ -709,9 +719,26 @@ export function AgentShell({
     navigateTab("leads", "leads");
   };
 
+  const focusChatsTab = () => {
+    setActiveRoute("Chats");
+    setActiveDrawerId("chats");
+    setActiveUtility(null);
+    const attempt = (left: number) => {
+      const nav = agentTabNavigationRef.current;
+      if (nav) {
+        nav.navigate("Chats");
+        return;
+      }
+      if (left <= 0) return;
+      requestAnimationFrame(() => attempt(left - 1));
+    };
+    attempt(30);
+  };
+
   const handleOpenChat = (leadId: string, title: string) => {
+    setChatRouteNotice(null);
     setPendingChat({ leadId, title });
-    navigateTab("chats", "chats");
+    focusChatsTab();
   };
 
   const handleNavigateToTasks = () => {
@@ -731,12 +758,19 @@ export function AgentShell({
     const pending = takeStaffPush();
     if (!pending) return;
     if (pending.kind === "thread") {
+      setChatRouteNotice(null);
       setPendingChat({ leadId: pending.leadId, title: "Conversation" });
-      navigateTab("chats", "chats");
+      focusChatsTab();
       return;
     }
     if (pending.kind === "inbox") {
-      navigateTab("chats", "chats");
+      focusChatsTab();
+      return;
+    }
+    if (pending.kind === "unavailable") {
+      setPendingChat(null);
+      setChatRouteNotice("This conversation isn't available.");
+      focusChatsTab();
       return;
     }
     if (pending.kind === "tasks") {
@@ -769,8 +803,18 @@ export function AgentShell({
         leadsStackNavRef.current?.popToTop();
         setSelectedLeadId(null);
         setLeadNavIds([]);
+        setChatRouteNotice(null);
         setPendingChat({ leadId: target.leadId, title: "Conversation" });
-        navigateTab("chats", "chats");
+        focusChatsTab();
+        return;
+      }
+      if (target.kind === "chat-unavailable") {
+        leadsStackNavRef.current?.popToTop();
+        setSelectedLeadId(null);
+        setLeadNavIds([]);
+        setPendingChat(null);
+        setChatRouteNotice("This conversation isn't available.");
+        focusChatsTab();
         return;
       }
       if (target.kind === "chats") {
@@ -778,7 +822,7 @@ export function AgentShell({
         setSelectedLeadId(null);
         setLeadNavIds([]);
         setPendingChat(null);
-        navigateTab("chats", "chats");
+        focusChatsTab();
         return;
       }
       leadsStackNavRef.current?.popToTop();
@@ -916,11 +960,15 @@ export function AgentShell({
     leadsPresence,
     leadsFocusIds,
     pendingChat,
+    chatRouteNotice,
+    chatsKeyboardOpen,
     clearLeadsPresence: () => {
       setLeadsPresence(null);
       setLeadsFocusIds([]);
     },
     clearPendingChat: () => setPendingChat(null),
+    clearChatRouteNotice: () => setChatRouteNotice(null),
+    setChatsKeyboardOpen,
     navigateToTasks: handleNavigateToTasks,
     navigateToChats: () => {
       navigateTab("chats", "chats");

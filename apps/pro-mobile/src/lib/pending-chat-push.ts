@@ -3,6 +3,7 @@
 type PendingStaffPush =
   | { kind: "thread"; leadId: string }
   | { kind: "inbox" }
+  | { kind: "unavailable" }
   | { kind: "tasks" };
 
 let pending: PendingStaffPush | null = null;
@@ -14,6 +15,10 @@ export function stashChatPush(leadId: string): void {
 
 export function stashChatInbox(): void {
   pending = { kind: "inbox" };
+}
+
+export function stashChatUnavailable(): void {
+  pending = { kind: "unavailable" };
 }
 
 export function stashTasksPush(): void {

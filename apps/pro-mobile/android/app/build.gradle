@@ -36,7 +36,7 @@ android {
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30046
+            versionCode 30047
             versionName "3.0.0-dev"
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"
