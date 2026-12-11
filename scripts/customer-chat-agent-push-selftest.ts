@@ -205,15 +205,28 @@ function testPayloadHref() {
     leadId: LEAD_ID,
     senderName: "Omer Ali",
     body: "Hello",
+    messageId: "msg_1",
+    conversationId: "conv_1",
   });
   assert.equal(payload.type, "chat_message");
   assert.equal(payload.title, "New message from Omer Ali");
   assert.equal(payload.body, "Hello");
   assert.equal(payload.href, chatsPageHref(LEAD_ID));
   assert.equal(payload.href, `/agent/chats?lead=${LEAD_ID}`);
+  assert.equal(payload.leadId, LEAD_ID);
+  assert.equal(payload.messageId, "msg_1");
+  assert.equal(payload.conversationId, "conv_1");
   assert.equal("workspaceId" in payload, false);
   const keys = Object.keys(payload).sort();
-  assert.deepEqual(keys, ["body", "href", "title", "type"]);
+  assert.deepEqual(keys, [
+    "body",
+    "conversationId",
+    "href",
+    "leadId",
+    "messageId",
+    "title",
+    "type",
+  ]);
 }
 
 function testEligibility() {

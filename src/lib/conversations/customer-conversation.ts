@@ -859,6 +859,7 @@ export async function handleCustomerConversationSend(
   const notice = {
     leadId: ensured.leadId,
     trustedWorkspaceId: ensured.workspaceId,
+    conversationId: created.conversation.id,
     created: created.created,
     message: {
       id: created.message.id,
