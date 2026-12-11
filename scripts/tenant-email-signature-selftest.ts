@@ -711,7 +711,7 @@ const HOUZZAT_STYLE_FOOTER = [
 const HOUZZAT_RENDERED_LEGAL = "Sales Representative";
 
 const HOUZZAT_OFFICE_PLAIN = [
-  "Office No: 905 - 793 - 5000",
+  "Office No: (905) 793 - 5000",
   "Address: 1-10045 Hurontario St.",
   `${" ".repeat(9)}Brampton, ON, L6Z 0E6`,
   HOUZZAT_RENDERED_LEGAL,
@@ -773,7 +773,7 @@ function testMultiLineLegalFooterPreserved() {
 
   const chrome = toEmailBrandChrome(brand);
   assert.equal(chrome.footerNote, HOUZZAT_RENDERED_LEGAL);
-  assert.equal(chrome.footerOfficePhone, "905 - 793 - 5000");
+  assert.equal(chrome.footerOfficePhone, "(905) 793 - 5000");
   assert.equal(chrome.footerOfficeStreet, "1-10045 Hurontario St.");
   assert.equal(chrome.footerOfficeLocality, "Brampton, ON, L6Z 0E6");
   assert.equal(chrome.footerSignatureHtml, brand.signatureHtml);
@@ -791,7 +791,7 @@ function testMultiLineLegalFooterPreserved() {
 
   const visible = visibleHtml(rendered.html);
   assert.match(visible, /Office No:/);
-  assert.match(visible, /905 - 793 - 5000/);
+  assert.match(visible, /\(905\) 793 - 5000/);
   assert.match(visible, /Address:/);
   assert.match(visible, /1-10045 Hurontario St\./);
   assert.match(rendered.html, /1\u200B-10045/);
@@ -1010,7 +1010,7 @@ function testBrandedPathsPlainTextLegalFooter() {
     assertCompleteLegalFooterOnce(mail.text, HOUZZAT_OFFICE_PLAIN);
     const visible = visibleHtml(mail.html);
     assert.match(visible, /Office No:/);
-    assert.match(visible, /905 - 793 - 5000/);
+    assert.match(visible, /\(905\) 793 - 5000/);
     assert.match(visible, /Address:/);
     assert.match(visible, /1-10045 Hurontario St\./);
     assert.match(visible, /Sales Representative/);
@@ -1099,7 +1099,7 @@ function testRenderedFooterDropsOnlyDuplicateContactLines() {
   assert.doesNotMatch(visibleFooter, /Email: ali@example.com/);
   assert.equal((visibleFooter.match(/Sales Representative/g) ?? []).length, 1);
   assert.match(visibleFooter, /Office No:/);
-  assert.match(visibleFooter, /905 - 793 - 5000/);
+  assert.match(visibleFooter, /\(905\) 793 - 5000/);
   assert.doesNotMatch(visibleFooter, /Office: 905/);
   assert.match(visibleFooter, /Address:/);
   assert.match(visibleFooter, /1-10045 Hurontario St\./);

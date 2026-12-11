@@ -1,6 +1,5 @@
 import { requestCustomerContactUpdate } from "@/lib/agent/contact-update-request";
 import {
-  emailVerificationTag,
   normalizeVerificationEmail,
   normalizeVerificationPhone,
   phoneVerificationTag,
@@ -8,6 +7,7 @@ import {
   type VerificationOverride,
 } from "@/lib/crm/contact-verification";
 import { prisma } from "@/lib/prisma";
+import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
 
 export type VerificationAction = "verified" | "unverified" | "invalid";
 
@@ -84,7 +84,7 @@ export async function applyVerificationOverride(input: {
       ? before.phoneVerificationOverrideValue
       : before.emailVerificationOverrideValue;
 
-  const previous = (
+  const previous =
     input.channel === "phone"
       ? phoneVerificationTag({
           phone: before.phone,
@@ -94,7 +94,8 @@ export async function applyVerificationOverride(input: {
           overrideAt: before.phoneVerificationOverrideAt,
           overrideValue: before.phoneVerificationOverrideValue,
         })
-      : emailVerificationTag({
+      : await resolveEmailVerificationLabel({
+          leadId: input.leadId,
           email: before.email,
           emailVerifiedAt: before.emailVerified,
           emailSystemVerifiedAt: before.emailSystemVerifiedAt,
@@ -102,15 +103,14 @@ export async function applyVerificationOverride(input: {
           override: before.emailVerificationOverride,
           overrideAt: before.emailVerificationOverrideAt,
           overrideValue: before.emailVerificationOverrideValue,
-        })
-  );
+        });
 
   if (!targetValue) {
-    return present(before, "not_applicable", true);
+    return present(before, input.leadId, "not_applicable", true);
   }
 
   if (currentOverride === next && currentValue === targetValue) {
-    return present(before, "not_applicable", true);
+    return present(before, input.leadId, "not_applicable", true);
   }
 
   const data =
@@ -155,7 +155,7 @@ export async function applyVerificationOverride(input: {
   });
 
   if (written.count === 0) {
-    return present(before, "not_applicable", true);
+    return present(before, input.leadId, "not_applicable", true);
   }
 
   const nextLabel =
@@ -168,7 +168,8 @@ export async function applyVerificationOverride(input: {
           overrideAt: now,
           overrideValue: targetValue,
         })
-      : emailVerificationTag({
+      : await resolveEmailVerificationLabel({
+          leadId: input.leadId,
           email: before.email,
           emailVerifiedAt: before.emailVerified,
           emailSystemVerifiedAt: before.emailSystemVerifiedAt,
@@ -218,10 +219,10 @@ export async function applyVerificationOverride(input: {
     where: { id: input.customerId },
     select: userSelect,
   });
-  return present(after ?? before, updateRequest, false);
+  return present(after ?? before, input.leadId, updateRequest, false);
 }
 
-function present(
+async function present(
   user: {
     email: string | null;
     phone: string | null;
@@ -239,6 +240,7 @@ function present(
     phoneUpdateRequestedAt: Date | null;
     emailUpdateRequestedAt: Date | null;
   },
+  leadId: string,
   updateRequest: "requested" | "already_pending" | "not_applicable",
   unchanged: boolean,
 ) {
@@ -252,7 +254,8 @@ function present(
       overrideAt: user.phoneVerificationOverrideAt,
       overrideValue: user.phoneVerificationOverrideValue,
     }),
-    emailVerification: emailVerificationTag({
+    emailVerification: await resolveEmailVerificationLabel({
+      leadId,
       email: user.email,
       emailVerifiedAt: user.emailVerified,
       emailSystemVerifiedAt: user.emailSystemVerifiedAt,

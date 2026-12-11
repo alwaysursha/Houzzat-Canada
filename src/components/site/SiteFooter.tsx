@@ -8,6 +8,7 @@ import {
   HOUZZATPRO_PLATFORM_URL,
   POWERED_BY_HOUZZATPRO_LABEL,
 } from "@/lib/tenancy/platform-footer";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { cn } from "@/lib/utils";
 
 const EXPLORE_LINKS = [
@@ -139,7 +140,7 @@ export function SiteFooter({
                     href="tel:+16472214949"
                     className="inline-flex min-h-11 items-center text-ink/80 underline-offset-2 hover:underline"
                   >
-                    647 - 221 - 4949
+                    (647) 221 - 4949
                   </a>
                 </p>
                 <p>
@@ -148,7 +149,7 @@ export function SiteFooter({
                     href="tel:+19057935000"
                     className="inline-flex min-h-11 items-center text-ink/80 underline-offset-2 hover:underline"
                   >
-                    905 - 793 - 5000
+                    (905) 793 - 5000
                   </a>
                 </p>
                 <p>1-10045 Hurontario St.</p>
@@ -192,7 +193,7 @@ export function SiteFooter({
                   href={`tel:${chromeBrand.contact.phone}`}
                   className="inline-flex min-h-11 items-center text-ink/80 underline-offset-2 hover:underline"
                 >
-                  {chromeBrand.contact.phone}
+                  {formatPhoneDisplay(chromeBrand.contact.phone)}
                 </a>
               </p>
             ) : null}

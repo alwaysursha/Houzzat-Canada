@@ -13,6 +13,7 @@ import {
   purchaseTimeframeLabel,
   type PurchaseTimeframeValue,
 } from "@/lib/agent/timeframe";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import {
   formatSellerTimeframeState,
   readSellerTimeframeState,
@@ -88,7 +89,10 @@ export function LeadProfileV2InfoPanel({
               value={data.lead.customer?.name?.split(/\s+/).slice(1).join(" ")}
             />
             <InfoRow label="Email" value={data.lead.customer?.email} />
-            <InfoRow label="Phone" value={data.lead.customer?.phone} />
+            <InfoRow
+              label="Phone"
+              value={formatPhoneDisplay(data.lead.customer?.phone)}
+            />
             <InfoRow
               label="Claimed property"
               value={data.lead.customer?.homeAddress}

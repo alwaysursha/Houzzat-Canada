@@ -1,3 +1,4 @@
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { RoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { RoyalCollectionReveal } from "./RoyalCollectionReveal";
 import styles from "./royal-collection.module.css";
@@ -66,7 +67,7 @@ export function RoyalCollectionAbout({ view }: { view: RoyalCollectionView }) {
           ) : null}
         </p>
         <div className={styles.aboutContact}>
-          {view.phone ? <a href={`tel:${view.phone}`}>{view.phone}</a> : null}
+          {view.phone ? <a href={`tel:${formatPhoneDisplay(view.phone)}`}>{formatPhoneDisplay(view.phone)}</a> : null}
           {view.email ? <a href={`mailto:${view.email}`}>{view.email}</a> : null}
         </div>
         <a className={`${styles.button} ${styles.buttonEmerald}`} href="#rc-contact" data-rc-allow="">

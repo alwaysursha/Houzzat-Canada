@@ -50,7 +50,7 @@ export function formatAgentCellDisplay(
   return withExtension(formatted, extension);
 }
 
-/** Office line: `905 - 793 - 5000`. */
+/** Office line: `(905) 793 - 5000`. */
 export function formatOfficePhoneDisplay(
   phone: string | null | undefined,
 ): string | null {
@@ -59,7 +59,7 @@ export function formatOfficePhoneDisplay(
   const { main, extension } = splitExtension(raw);
   const digits = nanpDigits(main);
   if (!digits) return raw;
-  const formatted = `${digits.slice(0, 3)} - ${digits.slice(3, 6)} - ${digits.slice(6)}`;
+  const formatted = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)} - ${digits.slice(6)}`;
   return withExtension(formatted, extension);
 }
 

@@ -100,7 +100,8 @@ export function PartnersAdminClient() {
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
         />
         <Input
-          placeholder="Phone"
+          type="tel"
+          placeholder="(123) 456 - 7890"
           value={form.phone}
           onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
         />

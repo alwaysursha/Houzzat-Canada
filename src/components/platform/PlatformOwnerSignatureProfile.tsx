@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatPhoneAsYouType } from "@/lib/phone/format";
 import { AgentPortraitFocusUploader } from "@/components/agent/AgentPortraitFocusUploader";
 
 type OwnerSignatureProfile = {
@@ -232,8 +233,10 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
           <label className="text-xs text-slate-400">
             Cell phone
             <input
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
+              value={formatPhoneAsYouType(phone)}
+              onChange={(event) => setPhone(formatPhoneAsYouType(event.target.value))}
+              inputMode="tel"
+              placeholder="(123) 456 - 7890"
               className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
             />
           </label>

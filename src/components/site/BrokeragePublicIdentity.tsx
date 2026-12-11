@@ -3,6 +3,7 @@
  * Directly visible — not Terms/Privacy/modal/accordion/hover-only.
  */
 
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import {
   TEMPLATE_BROKERAGE_IDENTITY_CONTRACT,
   brokerageFaxLabelPrefix,
@@ -109,7 +110,7 @@ export function BrokeragePublicIdentity({
               href={`tel:${brokerage.phone.replace(/[^\d+]/g, "")}`}
               className="inline-flex min-h-11 items-center underline-offset-2 hover:underline"
             >
-              {brokerage.phone}
+              {formatPhoneDisplay(brokerage.phone)}
             </a>
           </p>
         ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { cn } from "@/lib/utils";
 import { useStaffOverlay, STAFF_OVERLAY_PRIORITY } from "@/lib/mobile/use-staff-overlay";
 import {
@@ -169,7 +170,7 @@ export function CallOutcomeDialog({
             </h2>
             <p className="mt-1 truncate text-[13px] text-[#64748b]">
               {customerName}
-              {phoneLabel ? ` · ${phoneLabel}` : ""}
+              {phoneLabel ? ` · ${formatPhoneDisplay(phoneLabel) || phoneLabel}` : ""}
             </p>
           </div>
           <button

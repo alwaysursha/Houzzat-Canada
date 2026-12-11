@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { OwnerAppointmentActions } from "@/components/owner/OwnerAppointmentActions";
 import { OwnerListingActions } from "@/components/owner/OwnerListingActions";
 import { formatListPrice } from "@/lib/listings/constants";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { requireOwnerUser } from "@/lib/owner/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -119,7 +120,9 @@ export default async function OwnerListingManagePage({ params }: Params) {
                 · {appt.type} · {appt.status}
                 <p className="text-ink/65">
                   {appt.customer?.name ?? "Guest"} · {appt.customer?.email}
-                  {appt.customer?.phone ? ` · ${appt.customer.phone}` : ""}
+                  {appt.customer?.phone
+                    ? ` · ${formatPhoneDisplay(appt.customer.phone)}`
+                    : ""}
                 </p>
                 <OwnerAppointmentActions
                   appointmentId={appt.id}

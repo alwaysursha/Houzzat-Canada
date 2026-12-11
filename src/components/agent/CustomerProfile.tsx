@@ -1782,7 +1782,7 @@ export function CustomerProfile({
                           />
                           <InfoRow
                             label="Phone"
-                            value={data.lead.customer?.phone}
+                            value={formatPhoneDisplay(data.lead.customer?.phone)}
                           />
                           <InfoRow
                             label="Address"

@@ -16,10 +16,6 @@ import type {
   LeadProfileV2Shell,
 } from "@/lib/agent/lead-profile-v2/types";
 import {
-  emailVerificationTag,
-  phoneVerificationTag,
-} from "@/lib/crm/contact-verification";
-import {
   buyerIntentToSearchHref,
   hasUsableSearchCriteria,
 } from "@/lib/agent/intent-to-search";
@@ -287,18 +283,7 @@ export function LeadProfileV2Rail({
               requestPending={reminderPending === "phone"}
               validityVerified={Boolean(data.lead.customer?.phoneVerified)}
               otpVerified={Boolean(data.lead.customer?.phoneOtpVerified)}
-              verificationTag={
-                data.lead.customer?.phoneVerificationLabel ??
-                phoneVerificationTag({
-                  phone,
-                  phoneOtpVerifiedAt: data.lead.customer?.phoneOtpVerified
-                    ? data.lead.customer.createdAt
-                    : null,
-                  phoneVerifiedAt: data.lead.customer?.phoneVerified
-                    ? data.lead.customer.createdAt
-                    : null,
-                })
-              }
+              verificationTag={data.lead.customer?.phoneVerificationLabel}
               onTelClick={(event) => onCall(event.currentTarget)}
             />
           )}
@@ -330,15 +315,7 @@ export function LeadProfileV2Rail({
               requestLabel="Email and notify the client to confirm email"
               requestPending={reminderPending === "email"}
               validityVerified={Boolean(data.lead.customer?.emailVerified)}
-              verificationTag={
-                data.lead.customer?.emailVerificationLabel ??
-                emailVerificationTag({
-                  email,
-                  emailVerifiedAt: data.lead.customer?.emailVerified,
-                  emailSystemVerifiedAt: data.lead.customer?.emailSystemVerifiedAt,
-                  method: data.lead.customer?.emailVerificationMethod,
-                })
-              }
+              verificationTag={data.lead.customer?.emailVerificationLabel}
             />
           )}
           {editingContact === "address" ? (

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import type { RoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { RoyalCollectionBrokerageMark } from "./RoyalCollectionBrokerageMark";
@@ -71,7 +72,7 @@ export function RoyalCollectionFooter({ view }: { view: RoyalCollectionView }) {
           <p className={styles.footerSub}>
             {view.phone ? (
               <>
-                <a href={`tel:${view.phone}`}>{view.phone}</a>
+                <a href={`tel:${formatPhoneDisplay(view.phone)}`}>{formatPhoneDisplay(view.phone)}</a>
                 <br />
               </>
             ) : null}

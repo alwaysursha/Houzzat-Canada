@@ -81,6 +81,7 @@ export type EmailOpenVerifyStore = {
     emailLogId: string;
     providerId: string;
     at: Date;
+    toEmail?: string | null;
   }): Promise<void>;
 };
 
@@ -107,6 +108,7 @@ export async function applyEmailOpenAutoVerify(
     emailLogId: input.log.id,
     providerId: input.providerId,
     at: input.at,
+    toEmail: input.log.toEmail,
   });
   return "verified";
 }
@@ -140,6 +142,9 @@ export const prismaEmailOpenVerifyStore: EmailOpenVerifyStore = {
           accountLock: true,
           source: "email_open",
           emailLogId: input.emailLogId,
+          ...(input.toEmail?.trim()
+            ? { toEmail: input.toEmail.trim().toLowerCase() }
+            : {}),
           providerId: input.providerId,
           at: input.at.toISOString(),
         },

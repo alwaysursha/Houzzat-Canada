@@ -3,6 +3,7 @@
  * Templates may style; labels come from the platform presentation contract.
  */
 
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import {
   agentCellLabelPrefix,
   agentEmailLabelPrefix,
@@ -41,7 +42,7 @@ export function AgentPublicContactLines({
             href={`tel:${cell.replace(/[^\d+]/g, "")}`}
             className={cn(linkClassName)}
           >
-            {cell}
+            {formatPhoneDisplay(cell)}
           </a>
         </p>
       ) : null}

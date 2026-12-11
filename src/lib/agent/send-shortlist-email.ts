@@ -306,6 +306,16 @@ export async function sendShortlistEmail(
     };
   }
 
+  if (result.status === "suppressed") {
+    return {
+      ok: false,
+      status: 400,
+      code: "EMAIL_SUPPRESSED",
+      message:
+        "Email was not sent. This address is unsubscribed, lacks consent, or is suppressed.",
+    };
+  }
+
   if (lead.customerId) {
     void sendPushToUser(lead.customerId, {
       type: "shortlist",

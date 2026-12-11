@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { RoyalCollectionConciergeBar } from "./RoyalCollectionConciergeBar";
 import { RoyalCollectionPropertyGallery } from "./RoyalCollectionPropertyGallery";
@@ -297,7 +298,7 @@ export function RoyalCollectionPropertyView({
                   ) : null}
                   {model.contact.phone ? (
                     <p className={styles.contact}>
-                      <a href={phoneHref(model.contact.phone)}>{model.contact.phone}</a>
+                      <a href={phoneHref(model.contact.phone)}>{formatPhoneDisplay(model.contact.phone)}</a>
                     </p>
                   ) : null}
                 </div>

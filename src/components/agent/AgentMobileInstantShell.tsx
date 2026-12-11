@@ -32,6 +32,7 @@ import { AgentAvailabilityControl } from "@/components/agent/presence/AgentAvail
 import { fetchWithMobileCache, invalidateMobileCache } from "@/lib/mobile/mobile-cache";
 import { hardGo } from "@/lib/mobile/nav-back";
 import { pipelineLabel, pipelinePillClass } from "@/lib/agent/pipeline";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { cn } from "@/lib/utils";
 
 type ActiveTab = "launchpad" | "leads" | "tasks" | "calendar";
@@ -327,7 +328,9 @@ export function AgentMobileInstantShell({
                           {lead.customer?.name || lead.customer?.email || "Unnamed Lead"}
                         </button>
                         <p className="truncate text-xs text-ink/60">
-                          {lead.customer?.phone || lead.customer?.email}
+                          {lead.customer?.phone
+                            ? formatPhoneDisplay(lead.customer.phone)
+                            : lead.customer?.email}
                         </p>
                       </div>
                       <span className={cn("rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider", pipelinePillClass(lead.status))}>

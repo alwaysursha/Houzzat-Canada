@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BellRing, Check, MapPin, Phone, X, type LucideIcon } from "lucide-react";
-import { VERIFICATION_TAG_COLORS } from "@/lib/crm/contact-verification";
+import { verificationTagPalette } from "@/lib/crm/contact-verification";
 import {
   formatPhoneAsYouType,
   formatPhoneDisplay,
@@ -59,6 +59,14 @@ export function ContactDisplayRow({
   const valueClass = multiline
     ? "min-w-0 break-words leading-snug"
     : "min-w-0 truncate";
+  const [darkTags, setDarkTags] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => setDarkTags(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
   const [manageOpen, setManageOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [manageError, setManageError] = useState<string | null>(null);
@@ -82,11 +90,10 @@ export function ContactDisplayRow({
     setManageOpen(false);
     onVerified?.();
   }
+  const palette = verificationTagPalette(darkTags);
   const tagColors =
-    verificationTag && verificationTag in VERIFICATION_TAG_COLORS
-      ? VERIFICATION_TAG_COLORS[
-          verificationTag as keyof typeof VERIFICATION_TAG_COLORS
-        ]
+    verificationTag && verificationTag in palette
+      ? palette[verificationTag as keyof typeof palette]
       : null;
   const verificationChip =
     tagColors && value?.trim() ? (

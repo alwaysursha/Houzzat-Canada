@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import styles from "./prestige-collection.module.css";
 
@@ -59,13 +60,13 @@ export function PrestigeCollectionFooter({ view }: { view: PrestigeCollectionVie
                 {view.brokeragePhone ? (
                   <>
                     {"\n"}
-                    <a href={`tel:${view.brokeragePhone}`}>{view.brokeragePhone}</a>
+                    <a href={`tel:${view.brokeragePhone}`}>{formatPhoneDisplay(view.brokeragePhone)}</a>
                   </>
                 ) : null}
               </p>
             ) : null}
             <div className={styles.actions}>
-              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{formatPhoneDisplay(view.agentPhone)}</a> : null}
               {view.email ? <a className={styles.linkLine} href={`mailto:${view.email}`}>{view.email}</a> : null}
             </div>
           </div>
