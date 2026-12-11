@@ -22,6 +22,7 @@ const PIPELINE_ORDER: LeadStatus[] = [
   "ACTIVE_CLIENT",
   "PENDING_CLIENT",
   "PAST_CLIENT",
+  "UNSUBSCRIBED",
 ];
 
 const PIPELINE_LABEL: Record<LeadStatus, string> = {
@@ -33,6 +34,7 @@ const PIPELINE_LABEL: Record<LeadStatus, string> = {
   ACTIVE_CLIENT: "Active",
   PENDING_CLIENT: "Pending",
   PAST_CLIENT: "Past",
+  UNSUBSCRIBED: "Unsubscribed",
 };
 
 type DayCountRow = { day: Date; n: bigint | number };

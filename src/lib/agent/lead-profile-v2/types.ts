@@ -312,6 +312,7 @@ export type LeadProfileV2RailPanel = {
   stats: {
     saves: number;
     savedSearches: number;
+    inquiries: number;
     alerts: number;
     emails: number;
   };
@@ -390,6 +391,7 @@ export type LeadProfileV2Customer = {
   phoneUpdateRequestedAt: string | null;
   /** Authoritative contact tag. Account lock still uses emailVerified. */
   emailVerificationLabel?: string;
+  phoneVerificationLabel?: string;
 };
 
 export type LeadProfileV2Lead = {

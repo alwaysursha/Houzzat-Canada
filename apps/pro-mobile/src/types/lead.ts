@@ -11,7 +11,8 @@ export type LeadStatus =
   | "APPT_MET"
   | "ACTIVE_CLIENT"
   | "PENDING_CLIENT"
-  | "PAST_CLIENT";
+  | "PAST_CLIENT"
+  | "UNSUBSCRIBED";
 
 export type LeadSource =
   | "PROPERTY_INQUIRY"
@@ -73,6 +74,12 @@ export interface MobileLeadSummary {
   isOnline?: boolean;
   customer: MobileLeadCustomer | null;
   assignedAgent: MobileLeadAssignedAgent | null;
+  engagement?: {
+    views: number;
+    saved: number;
+    fav: number;
+    inq: number;
+  };
 }
 
 export interface MobileLeadActivity {
@@ -85,6 +92,11 @@ export interface MobileLeadActivity {
   /** Canonical LeadNote id when this activity is a note (from activity.meta.noteId). */
   noteId?: string;
   mlsNumber?: string;
+  listing?: {
+    mlsNumber: string;
+    address: string;
+    imageUrl: string | null;
+  };
 }
 
 export type AgentTaskType = "CALL" | "EMAIL" | "TODO";

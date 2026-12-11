@@ -12,6 +12,7 @@ import {
   emailVerificationTag,
   historicalEmailEvidence,
   phoneVerificationTag,
+  verificationIndicator,
 } from "../src/lib/crm/contact-verification";
 import {
   qualificationBodyWithEmailStatus,
@@ -170,6 +171,43 @@ function testVerificationTags() {
     ]),
     "system",
   );
+  assert.equal(
+    phoneVerificationTag({
+      phone: "(647) 555-0100",
+      phoneOtpVerifiedAt: now,
+      phoneVerifiedAt: null,
+      override: "AGENT_UNVERIFIED",
+      overrideAt: new Date("2026-12-11T16:00:00.000Z"),
+      overrideValue: "6475550100",
+    }),
+    "Agent Unverified",
+  );
+  assert.equal(
+    phoneVerificationTag({
+      phone: "(647) 555-0100",
+      phoneOtpVerifiedAt: new Date("2026-12-11T17:00:00.000Z"),
+      phoneVerifiedAt: null,
+      override: "INVALID",
+      overrideAt: new Date("2026-12-11T16:00:00.000Z"),
+      overrideValue: "6475550100",
+    }),
+    "OTP Verified",
+  );
+  assert.equal(
+    emailVerificationTag({
+      email: "A@Example.com",
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: now,
+      method: "SYSTEM",
+      override: "INVALID",
+      overrideAt: new Date("2026-12-11T16:00:00.000Z"),
+      overrideValue: "a@example.com",
+    }),
+    "Invalid",
+  );
+  assert.equal(verificationIndicator("OTP Verified"), "check");
+  assert.equal(verificationIndicator("Agent Unverified"), "warn");
+  assert.equal(verificationIndicator("Invalid"), "cross");
 }
 
 function testQualificationEmailStatusDoesNotClaimDelivery() {
@@ -243,6 +281,8 @@ function testContactChangeClearsOnlyThatChannel() {
   assert.equal(emailPatch.emailVerified, null);
   assert.equal(emailPatch.emailSystemVerifiedAt, null);
   assert.equal(emailPatch.emailVerificationMethod, null);
+  assert.equal(emailPatch.emailVerificationOverride, null);
+  assert.equal("phoneVerificationOverride" in emailPatch, false);
   const phonePatch = buildCanonicalCustomerPatch(
     {
       id: "user",
@@ -256,7 +296,9 @@ function testContactChangeClearsOnlyThatChannel() {
   );
   assert.equal(phonePatch.data.phoneOtpVerifiedAt, null);
   assert.equal(phonePatch.data.phoneVerifiedAt, null);
+  assert.equal(phonePatch.data.phoneVerificationOverride, null);
   assert.equal(phonePatch.data.emailVerified, undefined);
+  assert.equal(phonePatch.data.emailVerificationOverride, undefined);
 }
 
 function testAcquisition() {

@@ -68,6 +68,7 @@ export async function loadLeadProfileV2Rail(
     visitor,
     emailCount,
     alertCount,
+    inquiryCount,
   ] = await Promise.all([
     customerId
       ? prisma.savedListing.count({ where: { userId: customerId } })
@@ -107,6 +108,21 @@ export async function loadLeadProfileV2Rail(
     customerId
       ? prisma.customerAlert.count({ where: { userId: customerId } })
       : Promise.resolve(0),
+    customerId
+      ? prisma.lead.count({
+          where: {
+            customerId,
+            source: {
+              in: [
+                "PROPERTY_INQUIRY",
+                "SHOWING_REQUEST",
+                "VIRTUAL_VIEWING",
+                "HOME_VALUATION",
+              ],
+            },
+          },
+        })
+      : Promise.resolve(0),
   ]);
 
   const lastSeenAt =
@@ -134,6 +150,7 @@ export async function loadLeadProfileV2Rail(
     stats: {
       saves: saveCount,
       savedSearches: searchCount,
+      inquiries: inquiryCount,
       alerts: alertCount,
       emails: emailCount,
     },

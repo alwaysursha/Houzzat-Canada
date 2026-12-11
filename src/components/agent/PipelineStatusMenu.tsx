@@ -37,6 +37,8 @@ export function PipelineStatusMenu({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmUnsub, setConfirmUnsub] = useState(false);
+  const [unsubReason, setUnsubReason] = useState("");
 
   const dateLabel = pipelineStatusDate(statusChangedAt, createdAt);
   const StatusIcon = pipelineIcon(status);
@@ -57,8 +59,13 @@ export function PipelineStatusMenu({
     };
   }, [open]);
 
-  async function setStatus(next: LeadStatus) {
+  async function setStatus(next: LeadStatus, reason?: string) {
     if (next === status || pending) {
+      setOpen(false);
+      return;
+    }
+    if (next === "UNSUBSCRIBED" && reason === undefined) {
+      setConfirmUnsub(true);
       setOpen(false);
       return;
     }
@@ -68,10 +75,16 @@ export function PipelineStatusMenu({
       const res = await fetch("/api/agent/leads", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leadId, status: next }),
+        body: JSON.stringify({
+          leadId,
+          status: next,
+          ...(reason ? { unsubscribeReason: reason } : {}),
+        }),
       });
       if (res.ok) {
         setOpen(false);
+        setConfirmUnsub(false);
+        setUnsubReason("");
         router.refresh();
         onUpdated?.();
       } else {
@@ -162,6 +175,49 @@ export function PipelineStatusMenu({
             );
           })}
         </ul>
+      ) : null}
+      {confirmUnsub ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h2 className="text-base font-semibold text-[#0f172a]">
+              Unsubscribe this lead
+            </h2>
+            <p className="mt-2 text-sm text-[#475569]">
+              Optional lead-facing email will stop. The lead, saved searches, and history stay in the CRM. Moving the lead later does not restart email.
+            </p>
+            <label className="mt-3 block text-xs font-medium text-[#334155]">
+              Reason (optional)
+              <select
+                className="mt-1 w-full rounded-md border border-[#cbd5e1] px-2 py-2 text-sm"
+                value={unsubReason}
+                onChange={(event) => setUnsubReason(event.target.value)}
+              >
+                <option value="">Select a reason</option>
+                <option value="Lead requested verbally">Lead requested verbally</option>
+                <option value="Lead requested by email">Lead requested by email</option>
+                <option value="Lead requested by text message">Lead requested by text message</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-md px-3 py-2 text-sm text-[#475569]"
+                onClick={() => setConfirmUnsub(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                className="rounded-md bg-[#334155] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                onClick={() => void setStatus("UNSUBSCRIBED", unsubReason)}
+              >
+                Unsubscribe
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

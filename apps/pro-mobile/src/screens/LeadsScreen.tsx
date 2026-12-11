@@ -37,7 +37,9 @@ import {
 } from "react-native";
 import { mobileApiClient } from "../api/client";
 import { ContactMailIcon, ContactPhoneIcon } from "../components/ContactActionIcons";
+import { AddLeadSheet } from "../components/AddLeadSheet";
 import { LeadAccountVerifyMenu } from "../components/LeadAccountVerifyMenu";
+import { VerificationTag } from "../components/VerificationTag";
 import {
   leadCacheStore,
   setLeadCacheStore,
@@ -88,6 +90,7 @@ const STATUS_FILTERS: { key: LeadStatus | "ALL"; label: string }[] = [
   { key: "ACTIVE_CLIENT", label: "Active" },
   { key: "PENDING_CLIENT", label: "Pending" },
   { key: "PAST_CLIENT", label: "Past" },
+  { key: "UNSUBSCRIBED", label: "Unsubscribed" },
 ];
 
 function getStatusStyle(status: LeadStatus) {
@@ -108,6 +111,8 @@ function getStatusStyle(status: LeadStatus) {
       return { bg: "#F1F5F9", text: "#334155", border: "#CBD5E1", label: "PENDING" };
     case "PAST_CLIENT":
       return { bg: "#F8FAFC", text: "#94A3B8", border: "#E2E8F0", label: "PAST" };
+    case "UNSUBSCRIBED":
+      return { bg: "#E2E8F0", text: "#1E293B", border: "#94A3B8", label: "UNSUBSCRIBED" };
     default:
       return { bg: "#F8FAFC", text: "#475569", border: "#CBD5E1", label: status };
   }
@@ -216,6 +221,7 @@ export function LeadsScreen({
   const filtersSheetTranslateY = useRef(new Animated.Value(56)).current;
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
   // Launchpad / CALL NEW / VIEW CRM can re-enter Leads with a new filter.
@@ -506,6 +512,9 @@ export function LeadsScreen({
               <Text style={styles.contactText} numberOfLines={1}>
                 {contactEmail}
               </Text>
+              {item.customer?.emailVerification ? (
+                <VerificationTag label={item.customer.emailVerification} />
+              ) : null}
             </View>
           ) : null}
           {contactPhone ? (
@@ -514,9 +523,17 @@ export function LeadsScreen({
               <Text style={styles.contactText} numberOfLines={1}>
                 {contactPhone}
               </Text>
+              {item.customer?.phoneVerification ? (
+                <VerificationTag label={item.customer.phoneVerification} />
+              ) : null}
             </View>
           ) : null}
         </View>
+        {item.engagement ? (
+          <Text style={styles.engagementLine}>
+            {item.engagement.views} Views · {item.engagement.saved} Saved · {item.engagement.fav} Fav · {item.engagement.inq} Inq
+          </Text>
+        ) : null}
 
         {/* Card Footer: Assignee & Score */}
         <View style={styles.cardFooterRow}>
@@ -803,6 +820,22 @@ export function LeadsScreen({
           </ScrollView>
         )}
       </View>
+      <TouchableOpacity
+        style={styles.addLeadButton}
+        onPress={() => setAddLeadOpen(true)}
+        accessibilityLabel="Add lead"
+      >
+        <Text style={styles.addLeadButtonText}>Add lead</Text>
+      </TouchableOpacity>
+      <AddLeadSheet
+        visible={addLeadOpen}
+        onClose={() => setAddLeadOpen(false)}
+        onCreated={(leadId) => {
+          setAddLeadOpen(false);
+          setInternalSelectedLeadId(leadId);
+          handleRefresh();
+        }}
+      />
     </View>
   );
 }
@@ -811,6 +844,19 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F4F6F8", // Mist background
+  },
+  addLeadButton: {
+    position: "absolute",
+    right: 16,
+    bottom: 18,
+    backgroundColor: "#0F766E",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  addLeadButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "700",
   },
   titleCountRow: {
     flexDirection: "row",
@@ -1035,7 +1081,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 14,
-    paddingBottom: Platform.OS === "android" ? 36 : 24,
+    paddingBottom: Platform.OS === "android" ? 84 : 72,
     gap: 10,
   },
   leadCard: {
@@ -1140,6 +1186,11 @@ const styles = StyleSheet.create({
     color: "#334155",
     fontWeight: "500",
     flexShrink: 1,
+  },
+  engagementLine: {
+    marginTop: 6,
+    fontSize: 11,
+    color: "#64748B",
   },
   cardFooterRow: {
     flexDirection: "row",

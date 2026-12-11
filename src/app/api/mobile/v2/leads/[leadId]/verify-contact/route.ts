@@ -9,6 +9,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { applyAgentContactVerification } from "@/lib/crm/agent-contact-verification";
+import { applyVerificationOverride } from "@/lib/crm/apply-verification-override";
 import { authorizeMobileLeadAccess } from "@/lib/mobile/v2/lead-access";
 import { prisma } from "@/lib/prisma";
 
@@ -17,9 +18,11 @@ export const runtime = "nodejs";
 const schema = z
   .object({
     channel: z.enum(["email", "phone"]),
-    verified: z.boolean(),
+    verified: z.boolean().optional(),
+    action: z.enum(["verified", "unverified", "invalid"]).optional(),
+    reason: z.string().max(200).optional(),
   })
-  .strict();
+  .refine((value) => value.action != null || typeof value.verified === "boolean");
 
 export async function POST(
   request: Request,
@@ -69,12 +72,25 @@ export async function POST(
       );
     }
 
+    if (parsed.data.action) {
+      const result = await applyVerificationOverride({
+        leadId: lead.id,
+        customerId: lead.customerId,
+        agentId: access.userId,
+        channel: parsed.data.channel,
+        action: parsed.data.action,
+        reason: parsed.data.reason,
+      });
+      return NextResponse.json({ ok: true, ...result });
+    }
+
+    const verified = parsed.data.verified === true;
     const accountBody =
       parsed.data.channel === "email"
-        ? parsed.data.verified
+        ? verified
           ? "Account set to Verified Unlocked by agent"
           : "Account set to Unverified by agent"
-        : `phone ${parsed.data.verified ? "verified" : "unverified"} by agent`;
+        : `phone ${verified ? "verified" : "unverified"} by agent`;
 
     const agent = await prisma.user.findUnique({
       where: { id: access.userId },
@@ -87,14 +103,14 @@ export async function POST(
       agentId: access.userId,
       agentName: agent?.name ?? null,
       channel: parsed.data.channel,
-      verified: parsed.data.verified,
+      verified,
       accountBody,
     });
 
     return NextResponse.json({
       ok: true,
       channel: parsed.data.channel,
-      verified: parsed.data.verified,
+      verified,
     });
   } catch (error: unknown) {
     const message =

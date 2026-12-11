@@ -16,6 +16,19 @@ export const advancedLeadRequestSchema = z
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().email().max(200),
     phone: z.string().trim().max(40).optional(),
+    notes: z.string().trim().max(2000).optional(),
+    manualSource: z
+      .enum([
+        "Manual Entry",
+        "Referral",
+        "Door Knocking",
+        "Open House",
+        "Cold Calling",
+        "Social Media",
+        "Personal Contact",
+        "Other",
+      ])
+      .optional(),
     sendWelcomeEmail: z.boolean().optional(),
     attestation: z.object({
       confirmed: z.literal(true),

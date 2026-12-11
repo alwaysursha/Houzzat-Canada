@@ -275,7 +275,8 @@ export async function createAdvancedManualLead(input: {
         isNew: !existing,
         isBuyer: existing?.isBuyer ?? false,
         isSeller: existing?.isSeller ?? false,
-        emailAlertsEnabled: existing?.emailAlertsEnabled ?? true,
+        emailAlertsEnabled:
+          existing?.emailAlertsEnabled ?? Boolean(input.request.consent),
         emailSuppressed,
         smsSuppressed,
         caslConsentAt: existing?.caslConsentAt ?? null,
@@ -342,7 +343,9 @@ export async function createAdvancedManualLead(input: {
         organizationId: input.organizationId,
         customerId: customer.id,
         assignedAgentId: input.agentId,
-        source: "OTHER",
+        source:
+          input.request.manualSource === "Open House" ? "OPEN_HOUSE" : "OTHER",
+        notes: input.request.notes?.trim() || null,
         isBuyer: plan.lead.isBuyer,
         isSeller: plan.lead.isSeller,
         intent: plan.lead.intent,
@@ -364,11 +367,17 @@ export async function createAdvancedManualLead(input: {
         leadId: lead.id,
         userId: input.agentId,
         type: "created",
-        body: plan.lead.isSeller
-          ? plan.lead.isBuyer
-            ? "Manual lead created. Buyer and seller profiles activated."
-            : "Manual lead created. Seller profile activated."
-          : "Manual lead created. Buyer profile activated.",
+        body: `${
+          plan.lead.isSeller
+            ? plan.lead.isBuyer
+              ? "Manual lead created. Buyer and seller profiles activated."
+              : "Manual lead created. Seller profile activated."
+            : "Manual lead created. Buyer profile activated."
+        }${
+          input.request.manualSource
+            ? ` Source: ${input.request.manualSource}.`
+            : ""
+        }`,
       },
     });
 

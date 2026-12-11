@@ -34,6 +34,10 @@ import { webCallOutcomeDialogOpen } from "@/lib/agent/call-outcome-web-session";
 import { MassSmsForm } from "@/components/agent/MassSmsForm";
 import { LeadAccountVerifyMenu } from "@/components/agent/LeadAccountVerifyMenu";
 import { ContactValidityIcon } from "@/components/agent/ContactValidityIcon";
+import {
+  verificationIndicator,
+  type ContactVerificationStatus,
+} from "@/lib/crm/contact-verification";
 import { LeadImportModal } from "@/components/agent/LeadImportModal";
 import { openLeadProfileHref, rememberLeadNavIds } from "@/components/agent/LeadQueryPopup";
 import {
@@ -81,6 +85,8 @@ export type LeadRow = {
     purchaseTimeframe: string | null;
     emailVerified: boolean;
     phoneVerified: boolean;
+    phoneVerification?: string | null;
+    emailVerification?: string | null;
     createdAt: string;
   } | null;
   assignedAgent: { name: string | null; email: string } | null;
@@ -409,6 +415,57 @@ export function LeadsTableClient({
     } finally {
       setPending(false);
     }
+  }
+
+  const [manage, setManage] = useState<{
+    leadId: string;
+    channel: "email" | "phone";
+  } | null>(null);
+  const [manageReason, setManageReason] = useState("");
+  const [manageError, setManageError] = useState<string | null>(null);
+
+  function contactStatus(
+    lead: LeadRow,
+    channel: "email" | "phone",
+  ): ContactVerificationStatus {
+    const raw =
+      channel === "phone"
+        ? lead.customer?.phoneVerification
+        : lead.customer?.emailVerification;
+    if (
+      raw === "OTP Verified" ||
+      raw === "System Verified" ||
+      raw === "Agent Verified" ||
+      raw === "Verified" ||
+      raw === "Unverified" ||
+      raw === "Agent Unverified" ||
+      raw === "Invalid"
+    ) {
+      return raw;
+    }
+    return contactVerified(lead, channel) ? "Agent Verified" : "Unverified";
+  }
+
+  async function applyManage(action: "verified" | "unverified" | "invalid") {
+    if (!manage) return;
+    setManageError(null);
+    const res = await fetch("/api/agent/leads/verify-contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        leadId: manage.leadId,
+        channel: manage.channel,
+        action,
+        reason: manageReason || undefined,
+      }),
+    });
+    if (!res.ok) {
+      setManageError("Could not update verification");
+      return;
+    }
+    setManage(null);
+    setManageReason("");
+    router.refresh();
   }
 
   function contactVerified(
@@ -1093,21 +1150,22 @@ export function LeadsTableClient({
                           <button
                             type="button"
                             disabled={!phone}
-                            title={
-                              !phone
-                                ? "No phone on file"
-                                : contactVerified(lead, "phone")
-                                  ? "Mark phone unverified"
-                                  : "Mark phone verified"
-                            }
-                            onClick={() => void toggleVerify(lead, "phone")}
+                            title={phone ? contactStatus(lead, "phone") : "No phone on file"}
+                            onClick={() => {
+                              if (!phone) return;
+                              setManage({ leadId: lead.id, channel: "phone" });
+                              setManageReason("");
+                              setManageError(null);
+                            }}
                             className="shrink-0 rounded-sm p-0.5 transition hover:bg-[#f1f5f9] disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
                           >
-                            {phone && contactVerified(lead, "phone") ? (
-                              <ContactValidityIcon verified />
-                            ) : (
-                              <ContactValidityIcon verified={false} />
-                            )}
+                            <ContactValidityIcon
+                              indicator={
+                                phone
+                                  ? verificationIndicator(contactStatus(lead, "phone"))
+                                  : "warn"
+                              }
+                            />
                           </button>
                           {phone ? (
                             telHref ? (
@@ -1185,19 +1243,19 @@ export function LeadsTableClient({
                           <div className="flex items-center gap-1.5 text-[11px] text-[#6b8499]">
                             <button
                               type="button"
-                              title={
-                                contactVerified(lead, "email")
-                                  ? "Mark email unverified"
-                                  : "Mark email verified"
-                              }
-                              onClick={() => void toggleVerify(lead, "email")}
+                              title={contactStatus(lead, "email")}
+                              onClick={() => {
+                                setManage({ leadId: lead.id, channel: "email" });
+                                setManageReason("");
+                                setManageError(null);
+                              }}
                               className="shrink-0 rounded-sm p-0.5 transition hover:bg-[#f1f5f9]"
                             >
-                              {contactVerified(lead, "email") ? (
-                                <ContactValidityIcon verified />
-                              ) : (
-                                <ContactValidityIcon verified={false} />
-                              )}
+                              <ContactValidityIcon
+                                indicator={verificationIndicator(
+                                  contactStatus(lead, "email"),
+                                )}
+                              />
                             </button>
                             <a
                               href={`mailto:${email}`}
@@ -1600,6 +1658,52 @@ export function LeadsTableClient({
             router.refresh();
           }}
         />
+      ) : null}
+      {manage ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl">
+            <h3 className="text-sm font-semibold text-[#1e2a38]">
+              {manage.channel === "phone" ? "Cell number" : "Email"} verification
+            </h3>
+            <p className="mt-1 text-xs text-[#64748b]">
+              This changes the CRM status. It does not claim an OTP or system email check.
+            </p>
+            <div className="mt-3 flex flex-col gap-2">
+              {(["verified", "unverified", "invalid"] as const).map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  className="rounded-lg border border-[#e2e8f0] px-3 py-2 text-left text-sm font-semibold text-[#1e2a38] hover:bg-[#f8fafc]"
+                  onClick={() => void applyManage(action)}
+                >
+                  {action === "verified"
+                    ? "Verified"
+                    : action === "unverified"
+                      ? "Unverified"
+                      : "Invalid"}
+                </button>
+              ))}
+            </div>
+            <label className="mt-3 block text-xs font-semibold text-[#475569]">
+              Optional reason
+              <input
+                value={manageReason}
+                onChange={(event) => setManageReason(event.target.value)}
+                className="mt-1 w-full rounded-md border border-[#e2e8f0] px-2 py-1.5 text-sm"
+              />
+            </label>
+            {manageError ? (
+              <p className="mt-2 text-xs text-[#BC3541]">{manageError}</p>
+            ) : null}
+            <button
+              type="button"
+              className="mt-3 text-sm text-[#64748b]"
+              onClick={() => setManage(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       ) : null}
     </div>
   );

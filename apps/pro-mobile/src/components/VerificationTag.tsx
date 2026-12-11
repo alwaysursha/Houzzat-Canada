@@ -2,11 +2,13 @@ import React from "react";
 import { StyleSheet, Text, useColorScheme, View } from "react-native";
 
 const COLORS = {
-  "OTP Verified": { foreground: "#28754D", background: "#E5F3EA" },
+  "OTP Verified": { foreground: "#28754D", background: "#E4F2E9" },
   "System Verified": { foreground: "#345F9C", background: "#E5EDF9" },
   "Agent Verified": { foreground: "#916B25", background: "#F5ECD9" },
-  Verified: { foreground: "#3D4A57", background: "#E7EDF2" },
+  Verified: { foreground: "#536473", background: "#E9EDF1" },
   Unverified: { foreground: "#777D84", background: "#EDEEF0" },
+  "Agent Unverified": { foreground: "#777D84", background: "#EDEEF0" },
+  Invalid: { foreground: "#BC3541", background: "#FCE8E8" },
 } as const;
 
 export type VerificationTagLabel = keyof typeof COLORS;

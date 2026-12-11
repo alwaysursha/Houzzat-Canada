@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Alert,
   AppState,
   Linking,
@@ -128,6 +129,7 @@ const PIPELINE_STATUSES: LeadStatus[] = [
   "ACTIVE_CLIENT",
   "PENDING_CLIENT",
   "PAST_CLIENT",
+  "UNSUBSCRIBED",
 ];
 
 type TabId =
@@ -168,6 +170,8 @@ function pipelineBanner(status: LeadStatus): { bg: string; label: string } {
       return { bg: "#475569", label: "Pending Client" };
     case "PAST_CLIENT":
       return { bg: "#94A3B8", label: "Past Client" };
+    case "UNSUBSCRIBED":
+      return { bg: "#334155", label: "Unsubscribed" };
     default: {
       const _exhaustive: never = status;
       return { bg: "#64748B", label: String(_exhaustive) };
@@ -516,6 +520,16 @@ function activityCategoryMeta(type: string): {
       label: t === "NOTE_PIN" ? "Pin update" : "Note",
     };
   }
+  if (t === "PAGE_VIEW" || t === "SIGN_UP") {
+    return {
+      icon: "⌂",
+      chipBg: "#E2E8F0",
+      chipText: "#334155",
+      chipRing: "#CBD5E1",
+      dot: "#64748B",
+      label: t === "SIGN_UP" ? "Registration" : "Website visit",
+    };
+  }
   if (
     t === "LISTING_VIEW" ||
     t === "PROPERTY_ALERT_VIEW" ||
@@ -673,6 +687,7 @@ function ContactActionRow({
   updateRequested,
   verificationLabel,
   onEdit,
+  onVerify,
   onRequestUpdate,
 }: {
   icon: React.ReactNode;
@@ -684,6 +699,7 @@ function ContactActionRow({
   showBell?: boolean;
   updateRequested?: boolean;
   onEdit?: () => void;
+  onVerify?: () => void;
   onRequestUpdate?: () => void;
 }) {
   return (
@@ -691,19 +707,31 @@ function ContactActionRow({
       <View style={styles.contactIconSlot}>{icon}</View>
       <View style={styles.contactValueCol}>
         <View style={styles.contactValueLine}>
-          <Text
-            style={[
-              styles.contactValue,
-              muted && styles.contactMuted,
-              multiline && styles.contactMultiline,
-              styles.contactValueText,
-            ]}
-            numberOfLines={multiline ? 2 : 1}
+          <TouchableOpacity
+            disabled={!onEdit}
+            onPress={onEdit}
+            activeOpacity={0.7}
           >
-            {value || "N/A"}
-          </Text>
+            <Text
+              style={[
+                styles.contactValue,
+                muted && styles.contactMuted,
+                multiline && styles.contactMultiline,
+                styles.contactValueText,
+              ]}
+              numberOfLines={multiline ? 2 : 1}
+            >
+              {value || "N/A"}
+            </Text>
+          </TouchableOpacity>
           {value && verificationLabel ? (
-            <VerificationTag label={verificationLabel} />
+            <TouchableOpacity
+              onPress={onVerify}
+              disabled={!onVerify}
+              activeOpacity={0.7}
+            >
+              <VerificationTag label={verificationLabel} />
+            </TouchableOpacity>
           ) : null}
         </View>
         {updateRequested ? (
@@ -714,17 +742,6 @@ function ContactActionRow({
       </View>
       {showEdit || showBell ? (
         <View style={styles.contactActions}>
-          {showEdit ? (
-            <TouchableOpacity
-              style={styles.contactActionBtn}
-              onPress={onEdit}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-              accessibilityLabel="Edit info"
-            >
-              <ContactPencilIcon />
-            </TouchableOpacity>
-          ) : null}
           {showBell ? (
             <TouchableOpacity
               style={[
@@ -808,6 +825,7 @@ export function LeadDetailScreen({
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("activity");
+  const [verifyChannel, setVerifyChannel] = useState<"phone" | "email" | null>(null);
   const [activityCategory, setActivityCategory] =
     useState<ActivityQuickCategory>("all");
   const [noteBody, setNoteBody] = useState("");
@@ -965,6 +983,45 @@ export function LeadDetailScreen({
     } finally {
       setContactPending(false);
     }
+  };
+
+  const applyVerification = async (
+    action: "verified" | "unverified" | "invalid",
+  ) => {
+    if (!verifyChannel) return;
+    const res = await mobileApiClient.post<{
+      ok: boolean;
+      phoneVerification?: string;
+      emailVerification?: string;
+      message?: string;
+    }>(`/leads/${encodeURIComponent(leadId)}/verify-contact`, {
+      channel: verifyChannel,
+      action,
+    });
+    if (!res.ok) {
+      Alert.alert("Verification", res.message || "Could not update verification");
+      return;
+    }
+    const data = res.data as {
+      phoneVerification?: string;
+      emailVerification?: string;
+    } | undefined;
+    setLead((prev) => {
+      if (!prev?.customer) return prev;
+      return {
+        ...prev,
+        customer: {
+          ...prev.customer,
+          ...(data?.phoneVerification
+            ? { phoneVerification: data.phoneVerification }
+            : {}),
+          ...(data?.emailVerification
+            ? { emailVerification: data.emailVerification }
+            : {}),
+        },
+      };
+    });
+    setVerifyChannel(null);
   };
 
   const requestContactUpdate = async (channel: "email" | "phone") => {
@@ -1312,9 +1369,30 @@ export function LeadDetailScreen({
     }
   };
 
-  const handleSelectStatus = async (next: LeadStatus) => {
+  const handleSelectStatus = async (
+    next: LeadStatus,
+    options?: { confirmed?: boolean },
+  ) => {
     if (!lead || statusPending || next === lead.status) {
       setStatusMenuOpen(false);
+      return;
+    }
+    if (next === "UNSUBSCRIBED" && !options?.confirmed) {
+      setStatusMenuOpen(false);
+      Alert.alert(
+        "Unsubscribe this lead",
+        "Optional lead-facing email will stop. The lead and its history stay in the CRM.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Unsubscribe",
+            style: "destructive",
+            onPress: () => {
+              void handleSelectStatus(next, { confirmed: true });
+            },
+          },
+        ],
+      );
       return;
     }
     setStatusPending(true);
@@ -1624,7 +1702,7 @@ export function LeadDetailScreen({
   const activityGroups = useMemo(() => {
     const map = new Map<string, { label: string; items: MobileLeadActivity[] }>();
     for (const item of visibleActivities) {
-      const key = item.createdAt.slice(0, 10);
+      const key = new Date(item.createdAt).toDateString();
       const existing = map.get(key);
       if (existing) existing.items.push(item);
       else
@@ -1859,6 +1937,7 @@ export function LeadDetailScreen({
                 updateRequested={Boolean(lead.customer?.phoneUpdateRequestedAt)}
                 verificationLabel={phone ? lead.customer?.phoneVerification : null}
                 onEdit={() => openContactEditor("phone")}
+                onVerify={() => setVerifyChannel("phone")}
                 onRequestUpdate={() => {
                   void requestContactUpdate("phone");
                 }}
@@ -1872,6 +1951,7 @@ export function LeadDetailScreen({
                 updateRequested={Boolean(lead.customer?.emailUpdateRequestedAt)}
                 verificationLabel={email ? lead.customer?.emailVerification : null}
                 onEdit={() => openContactEditor("email")}
+                onVerify={() => setVerifyChannel("email")}
                 onRequestUpdate={() => {
                   void requestContactUpdate("email");
                 }}
@@ -2388,7 +2468,33 @@ export function LeadDetailScreen({
                                       </View>
                                     </View>
                                   ) : (
-                                    [presented.title, presented.body]
+                                    <>
+                                    {act.listing ? (
+                                      <TouchableOpacity
+                                        style={styles.listingPreview}
+                                        onPress={() =>
+                                          setActivityListingMls(act.listing?.mlsNumber ?? null)
+                                        }
+                                      >
+                                        {act.listing.imageUrl ? (
+                                          <Image
+                                            source={{ uri: act.listing.imageUrl }}
+                                            style={styles.listingPreviewImage}
+                                          />
+                                        ) : (
+                                          <View style={styles.listingPreviewPlaceholder} />
+                                        )}
+                                        <View style={styles.listingPreviewCopy}>
+                                          <Text style={styles.listingPreviewAddress} numberOfLines={2}>
+                                            {act.listing.address}
+                                          </Text>
+                                          <Text style={styles.listingPreviewMls}>
+                                            {act.listing.mlsNumber}
+                                          </Text>
+                                        </View>
+                                      </TouchableOpacity>
+                                    ) : null}
+                                    {[presented.title, presented.body]
                                       .filter(
                                         (line): line is string =>
                                           Boolean(line && line !== meta.label),
@@ -2417,7 +2523,8 @@ export function LeadDetailScreen({
                                         >
                                           {line}
                                         </Text>
-                                      ))
+                                      ))}
+                                    </>
                                   )}
                                 </View>
                               </View>
@@ -2591,6 +2698,44 @@ export function LeadDetailScreen({
           </View>
         </ScrollView>
       )}
+
+      <Modal
+        visible={verifyChannel != null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setVerifyChannel(null)}
+      >
+        <TouchableWithoutFeedback onPress={() => setVerifyChannel(null)}>
+          <View style={styles.statusMenuOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={styles.statusMenuCard}>
+                <Text style={styles.statusMenuTitle}>Update verification</Text>
+                <Text style={styles.statusMenuHint}>
+                  Verified means an agent confirmed this contact. It does not claim OTP or a system email check.
+                </Text>
+                {(["verified", "unverified", "invalid"] as const).map((action) => (
+                  <TouchableOpacity
+                    key={action}
+                    style={styles.statusMenuItem}
+                    onPress={() => void applyVerification(action)}
+                  >
+                    <Text style={styles.statusMenuItemText}>
+                      {action === "verified"
+                        ? "Verified"
+                        : action === "unverified"
+                          ? "Unverified"
+                          : "Invalid"}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity onPress={() => setVerifyChannel(null)}>
+                  <Text style={styles.statusMenuCancel}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* Pipeline status selector — matches web PipelineStatusMenu list */}
       <Modal
@@ -3747,6 +3892,51 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#0F172A",
+  },
+  statusMenuHint: {
+    fontSize: 12,
+    color: "#64748B",
+    marginBottom: 8,
+  },
+  listingPreview: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "#F8FAFC",
+  },
+  listingPreviewImage: {
+    width: 72,
+    height: 56,
+  },
+  listingPreviewPlaceholder: {
+    width: 72,
+    height: 56,
+    backgroundColor: "#E2E8F0",
+  },
+  listingPreviewCopy: {
+    flex: 1,
+    justifyContent: "center",
+    paddingRight: 8,
+  },
+  listingPreviewAddress: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#0F172A",
+  },
+  listingPreviewMls: {
+    marginTop: 2,
+    fontSize: 11,
+    color: "#64748B",
+  },
+  statusMenuCancel: {
+    marginTop: 8,
+    textAlign: "center",
+    color: "#64748B",
+    fontSize: 14,
   },
   tabBar: {
     backgroundColor: "#FFFFFF",
