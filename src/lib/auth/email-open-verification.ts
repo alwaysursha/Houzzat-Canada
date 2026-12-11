@@ -1,3 +1,4 @@
+import { resolveStoredContactUpdateRequest } from "@/lib/agent/contact-update-request";
 import { normalizeIdentityEmail } from "@/lib/auth/workspace-identity";
 import { prisma } from "@/lib/prisma";
 import { isConsumerRole } from "@/lib/roles";
@@ -190,7 +191,7 @@ export async function verifyCustomerEmailFromLeadEmailOpen(input: {
     },
   });
 
-  return applyEmailOpenAutoVerify(prismaEmailOpenVerifyStore, {
+  const result = await applyEmailOpenAutoVerify(prismaEmailOpenVerifyStore, {
     log: {
       id: log.id,
       leadId: log.leadId,
@@ -203,4 +204,12 @@ export async function verifyCustomerEmailFromLeadEmailOpen(input: {
     providerId: input.providerId,
     at: input.at,
   });
+  if (result === "verified" && customer) {
+    await resolveStoredContactUpdateRequest({
+      customerId: customer.id,
+      channel: "email",
+      verifiedEmail: log.toEmail,
+    });
+  }
+  return result;
 }

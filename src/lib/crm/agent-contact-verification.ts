@@ -1,3 +1,4 @@
+import { resolveStoredContactUpdateRequest } from "@/lib/agent/contact-update-request";
 import { prisma } from "@/lib/prisma";
 import {
   decideAgentEmailVerification,
@@ -68,6 +69,12 @@ export async function applyAgentContactVerification(input: {
         workspaceNote: "account lock stays independent of system proof",
       },
     });
+    if (input.verified) {
+      await resolveStoredContactUpdateRequest({
+        customerId: input.customerId,
+        channel: "email",
+      });
+    }
     return;
   }
 
@@ -100,4 +107,10 @@ export async function applyAgentContactVerification(input: {
       otpRetained: Boolean(user.phoneOtpVerifiedAt),
     },
   });
+  if (input.verified) {
+    await resolveStoredContactUpdateRequest({
+      customerId: input.customerId,
+      channel: "phone",
+    });
+  }
 }

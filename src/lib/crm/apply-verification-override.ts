@@ -1,4 +1,7 @@
-import { requestCustomerContactUpdate } from "@/lib/agent/contact-update-request";
+import {
+  requestCustomerContactUpdate,
+  resolveStoredContactUpdateRequest,
+} from "@/lib/agent/contact-update-request";
 import {
   normalizeVerificationEmail,
   normalizeVerificationPhone,
@@ -110,6 +113,17 @@ export async function applyVerificationOverride(input: {
   }
 
   if (currentOverride === next && currentValue === targetValue) {
+    if (input.action === "verified") {
+      await resolveStoredContactUpdateRequest({
+        customerId: input.customerId,
+        channel: input.channel,
+      });
+      const current = await prisma.user.findUnique({
+        where: { id: input.customerId },
+        select: userSelect,
+      });
+      return present(current ?? before, input.leadId, "not_applicable", true);
+    }
     return present(before, input.leadId, "not_applicable", true);
   }
 
@@ -155,8 +169,35 @@ export async function applyVerificationOverride(input: {
   });
 
   if (written.count === 0) {
+    if (input.action === "verified") {
+      await resolveStoredContactUpdateRequest({
+        customerId: input.customerId,
+        channel: input.channel,
+      });
+      const current = await prisma.user.findUnique({
+        where: { id: input.customerId },
+        select: userSelect,
+      });
+      return present(current ?? before, input.leadId, "not_applicable", true);
+    }
     return present(before, input.leadId, "not_applicable", true);
   }
+
+  const resolution =
+    input.action === "verified"
+      ? await resolveStoredContactUpdateRequest({
+          customerId: input.customerId,
+          channel: input.channel,
+        })
+      : null;
+  const pendingBefore =
+    input.channel === "phone"
+      ? before.phoneUpdateRequestedAt
+      : before.emailUpdateRequestedAt;
+  const resolved =
+    resolution?.changed && resolution.decision.resolve
+      ? resolution.decision
+      : null;
 
   const nextLabel =
     input.channel === "phone"
@@ -191,6 +232,17 @@ export async function applyVerificationOverride(input: {
         next: nextLabel,
         reason,
         contactValue: targetValue,
+        ...(resolved
+          ? {
+              contactUpdateResolved: true,
+              resolutionMethod: resolved.method,
+              resolvedAt: resolved.verifiedAt.toISOString(),
+              resolvedByUserId: input.agentId,
+              ...(pendingBefore
+                ? { requestedAt: pendingBefore.toISOString() }
+                : {}),
+            }
+          : {}),
       },
     },
   });
