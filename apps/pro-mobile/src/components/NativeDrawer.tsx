@@ -11,9 +11,7 @@
 import React from "react";
 import {
   Alert,
-  Modal,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -22,6 +20,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HouzzatProWordmark } from "../components/BrandMark";
 import { ContactMailIcon } from "../components/ContactActionIcons";
 import {
@@ -82,6 +81,17 @@ export function NativeDrawer({
   onSignOut,
   onSwitchToAgentMode,
 }: NativeDrawerProps) {
+  const insets = useSafeAreaInsets();
+  // The system nav bar is drawn on top of the window. Keep Sign Out above it.
+  const footerBottom =
+    (insets.bottom > 0 ? insets.bottom : Platform.OS === "android" ? 56 : 12) + 12;
+  const headerTop = Math.max(
+    topPadding,
+    insets.top > 0 ? insets.top + 8 : topPadding,
+  );
+  const chooseItem = (item: DrawerItem) => {
+    onSelectItem(item);
+  };
   const handleSignOutPress = () => {
     Alert.alert(
       "Sign Out",
@@ -100,15 +110,10 @@ export function NativeDrawer({
     );
   };
 
-  // Always keep <Modal> mounted. Returning null while visible flips false
-  // unmounts mid-dismiss and can leave a ghost touch interceptor.
+  // In the app window, not a second Android window. A modal window was
+  // drawing under the nav bar and crashing when a menu item changed screens.
+  if (!visible) return null;
   return (
-    <Modal
-      transparent
-      visible={visible}
-      animationType="fade"
-      onRequestClose={onClose}
-    >
       <View style={styles.overlay}>
         {/* Backdrop touch area */}
         <TouchableWithoutFeedback onPress={onClose}>
@@ -116,7 +121,12 @@ export function NativeDrawer({
         </TouchableWithoutFeedback>
 
         {/* Drawer Slide-in Sidebar */}
-        <View style={styles.drawerContainer}>
+        <View
+          style={[
+            styles.drawerContainer,
+            { paddingTop: headerTop, paddingBottom: footerBottom },
+          ]}
+        >
           {/* Drawer Header */}
           <View style={styles.drawerHeader}>
             <View style={styles.headerTitleArea}>
@@ -143,7 +153,7 @@ export function NativeDrawer({
           <ScrollView
             style={styles.navScrollView}
             contentContainerStyle={styles.navContent}
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator
           >
             {DRAWER_NAV_ITEMS.map((item) => {
               const isActive = activeItemId === item.id;
@@ -152,10 +162,7 @@ export function NativeDrawer({
                   key={item.id}
                   style={[styles.navItem, isActive && styles.navItemActive]}
                   activeOpacity={0.75}
-                  onPress={() => {
-                    onSelectItem(item);
-                    onClose();
-                  }}
+                  onPress={() => chooseItem(item)}
                 >
                   {isActive && <View style={styles.activeBar} />}
                   <DrawerNavIcon item={item} active={isActive} />
@@ -212,16 +219,15 @@ export function NativeDrawer({
           </View>
         </View>
       </View>
-    </Modal>
   );
 }
 
 const topPadding = Platform.OS === "android" ? Math.max(StatusBar.currentHeight || 0, 42) + 10 : 16;
-const bottomPadding = Platform.OS === "android" ? 36 : 16;
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 60,
     flexDirection: "row",
     backgroundColor: "rgba(11, 18, 32, 0.65)",
   },
@@ -235,16 +241,10 @@ const styles = StyleSheet.create({
   drawerContainer: {
     width: "78%",
     maxWidth: 320,
-    height: "100%",
+    alignSelf: "stretch",
     backgroundColor: "#1E2A38",
-    shadowColor: "#000",
-    shadowOffset: { width: 4, height: 0 },
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 20,
-    justifyContent: "space-between",
-    paddingTop: topPadding,
-    paddingBottom: bottomPadding,
+    justifyContent: "flex-start",
+    overflow: "hidden",
   },
   drawerHeader: {
     flexDirection: "row",
@@ -284,17 +284,19 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   navScrollView: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
   },
   navContent: {
-    paddingVertical: 10,
+    paddingTop: 8,
+    paddingBottom: 12,
     paddingHorizontal: 8,
-    gap: 4,
+    gap: 1,
   },
   navItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 11,
+    paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 8,
     position: "relative",
@@ -368,9 +370,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "rgba(255, 255, 255, 0.1)",
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    paddingBottom: Platform.OS === "android" ? 36 : 16,
-    gap: 10,
+    paddingTop: 12,
+    paddingBottom: 4,
+    gap: 8,
   },
   userProfileBlock: {
     gap: 3,

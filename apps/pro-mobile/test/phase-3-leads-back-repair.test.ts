@@ -44,7 +44,7 @@ function run() {
 
   console.log("[1] Pushed Lead Profile hardware Back pops to the list...");
   __resetAndroidHardwareBackForTests();
-  const popped: Array<{ type: string; target?: string; payload?: { count: number } }> = [];
+  const popped: Array<NonNullable<ReturnType<typeof leadsStackBackAction>>> = [];
   const profileState = { key: "leads-stack-1", index: 1, routes: ["LeadsList", "LeadProfile"] };
   addAndroidHardwareBackListener(() => {
     const action = leadsStackBackAction(profileState);

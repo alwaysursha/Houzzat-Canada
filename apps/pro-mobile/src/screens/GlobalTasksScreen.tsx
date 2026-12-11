@@ -9,6 +9,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { subscribeAppResume } from "../lib/app-resume";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -110,15 +111,18 @@ export function GlobalTasksScreen({ onOpenLead }: GlobalTasksScreenProps) {
   );
 
   const fetchTasks = useCallback(
-    async (opts?: { background?: boolean }) => {
+    async (opts?: { background?: boolean; reload?: boolean }) => {
       const gen = ++fetchGenRef.current;
       if (!opts?.background) setLoading(true);
       else setRefreshing(true);
       setError(null);
       try {
-        const res = await mobileApiClient.get<unknown>("/tasks");
+        const res = await mobileApiClient.get<unknown>("/tasks", {
+          cache: opts?.reload ? "reload" : "default",
+        });
         if (gen !== fetchGenRef.current) return;
         if (!res.ok) {
+          if (res.message === "stale-session") return;
           setError(res.message || "Could not load tasks");
           return;
         }
@@ -150,9 +154,15 @@ export function GlobalTasksScreen({ onOpenLead }: GlobalTasksScreenProps) {
       setTasks(entry.tasks as MobileGlobalTask[]);
       setLoading(false);
     }
-    void fetchTasks({ background: Boolean(entry) });
+    void fetchTasks({ background: Boolean(entry), reload: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tab mount / workspace change
   }, [workspaceId]);
+
+  useEffect(() => {
+    return subscribeAppResume(() => {
+      void fetchTasks({ background: true, reload: true });
+    });
+  }, [fetchTasks]);
 
   const { overdue, upcoming } = useMemo(() => {
     const now = Date.now();
@@ -326,7 +336,7 @@ export function GlobalTasksScreen({ onOpenLead }: GlobalTasksScreenProps) {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => void fetchTasks({ background: true })}
+          onRefresh={() => void fetchTasks({ background: true, reload: true })}
           tintColor="#0F766E"
         />
       }
@@ -428,7 +438,7 @@ export function GlobalTasksScreen({ onOpenLead }: GlobalTasksScreenProps) {
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: "#F4F7F5",
+    backgroundColor: "#F5F7FA",
   },
   content: {
     padding: 16,
@@ -442,9 +452,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   screenTitle: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#1E2A38",
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#152336",
+    letterSpacing: -0.6,
   },
   openCount: {
     fontSize: 12,
@@ -455,7 +466,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#D8DEE6",
     padding: 12,
     gap: 8,
   },
@@ -524,8 +535,8 @@ const styles = StyleSheet.create({
   },
   groupTitle: {
     fontSize: 18,
-    fontWeight: "700",
-    color: "#1E2A38",
+    fontWeight: "800",
+    color: "#152336",
   },
   emptyGroup: {
     borderRadius: 12,
@@ -549,7 +560,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#D8DEE6",
     padding: 14,
   },
   cardBody: {

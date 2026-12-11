@@ -393,7 +393,7 @@ export function NotificationPreferencesScreen({ onBack }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F4F7F5" },
+  root: { flex: 1, backgroundColor: "#F5F7FA" },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -454,7 +454,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#D8DEE6",
     padding: 14,
     gap: 6,
   },

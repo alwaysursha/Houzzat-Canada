@@ -35,6 +35,10 @@ class FcmModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun getToken(promise: Promise) {
+        if (!BuildConfig.PUSH_ENABLED) {
+            promise.reject("PUSH_DISABLED", "Push is disabled in this build")
+            return
+        }
         try {
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { token ->

@@ -9,7 +9,7 @@
  * - Preserves Leads screen with real Stage 4.3A workspace data
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Platform,
   ScrollView,
@@ -20,12 +20,16 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { mobileApiClient } from "../api/client";
 import { HouzzatProWordmark } from "../components/BrandMark";
 import { NativeDrawer, type DrawerItem } from "../components/NativeDrawer";
 import { ViewingsLeadPickerSheet } from "../components/ViewingsLeadPickerSheet";
 import { useAndroidHardwareBack } from "../hooks/useAndroidHardwareBack";
 import { triggerNavHaptic } from "../lib/nav-haptics";
 import { subscribePushNavigation } from "../lib/push-navigation";
+import { stashChatInbox, stashChatPush, stashTasksPush } from "../lib/pending-chat-push";
+import type { WebCrmModuleId } from "../lib/web-crm-session";
+import type { LeadProfileTab } from "../navigation/types";
 import { useAuth } from "../state/AuthContext";
 import { AgentShell } from "./AgentShell";
 import { LeadDetailScreen } from "./LeadDetailScreen";
@@ -44,6 +48,7 @@ import { NotificationPreferencesScreen } from "./NotificationPreferencesScreen";
 import { CmaScreen } from "./CmaScreen";
 import { TeamScreen } from "./TeamScreen";
 import { ViewingsPlannerScreen } from "./ViewingsPlannerScreen";
+import { WebCrmScreen } from "./WebCrmScreen";
 
 type CommandCentreTab =
   | "overview"
@@ -73,13 +78,41 @@ export function CommandCentreShell() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeDrawerId, setActiveDrawerId] = useState("launchpad");
   const [activeUtility, setActiveUtility] = useState<ActiveUtility>(null);
-  const [inAgentMode, setInAgentMode] = useState(false);
+  // Owners and admins open the Agent Launchpad. Command Centre stays available
+  // from More and from the system Back control. Intentional Command Centre
+  // visits are not overwritten unless the workspace changes.
+  const [inAgentMode, setInAgentMode] = useState(true);
+  const workspaceId = activeWorkspace?.id ?? null;
+  const landingWorkspaceId = useRef(workspaceId);
+
+  useEffect(() => {
+    if (landingWorkspaceId.current === workspaceId) return;
+    landingWorkspaceId.current = workspaceId;
+    setInAgentMode(true);
+  }, [workspaceId]);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [leadTab, setLeadTab] = useState<LeadProfileTab | undefined>(undefined);
   const [leadNavIds, setLeadNavIds] = useState<string[]>([]);
   const [viewingsPlanner, setViewingsPlanner] = useState<ViewingsPlannerState>(null);
   const [viewingsLeadPicker, setViewingsLeadPicker] = useState<{ mlsNumbers: string[] } | null>(
     null,
   );
+  const [webModule, setWebModule] = useState<{
+    id: WebCrmModuleId;
+    path?: string;
+  } | null>(null);
+  const [webEpoch, setWebEpoch] = useState(0);
+  const [centreSummary, setCentreSummary] = useState<{
+    leads24h: number;
+    openLeads: number;
+    openTasks: number;
+    upcomingAppointments: number;
+    teamMembers: number;
+    agentMembers: number;
+    buyerLeads: number;
+    sellerLeads: number;
+  } | null>(null);
+  const [centreSummaryNote, setCentreSummaryNote] = useState<string | null>(null);
 
   const hasMultipleWorkspaces = memberships.length > 1;
   const brandDisplayName = activeWorkspace?.displayName || "HouzzatPRO";
@@ -103,7 +136,17 @@ export function CommandCentreShell() {
         return;
       }
       if (target.kind === "tasks") {
-        // Command Centre has no personal Tasks tab — open Agent Desk.
+        stashTasksPush();
+        setInAgentMode(true);
+        return;
+      }
+      if (target.kind === "chat") {
+        stashChatPush(target.leadId);
+        setInAgentMode(true);
+        return;
+      }
+      if (target.kind === "chats") {
+        stashChatInbox();
         setInAgentMode(true);
         return;
       }
@@ -113,6 +156,38 @@ export function CommandCentreShell() {
       setActiveDrawerId("launchpad");
     });
   }, [inAgentMode]);
+
+  useEffect(() => {
+    if (inAgentMode || activeTab !== "overview") return;
+    let cancelled = false;
+    void mobileApiClient
+      .get<{
+        data?: {
+          leads24h: number;
+          openLeads: number;
+          openTasks: number;
+          upcomingAppointments: number;
+          teamMembers: number;
+          agentMembers: number;
+          buyerLeads: number;
+          sellerLeads: number;
+        };
+      }>("/command-centre/summary", { cache: "reload" })
+      .then((res) => {
+        if (cancelled) return;
+        const stats = res.ok ? res.data?.data : undefined;
+        if (!stats || typeof stats.leads24h !== "number") {
+          setCentreSummary(null);
+          setCentreSummaryNote("Live figures could not be loaded.");
+          return;
+        }
+        setCentreSummary(stats);
+        setCentreSummaryNote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inAgentMode, activeTab, workspaceId]);
 
   const selectTab = (tab: CommandCentreTab, drawerId?: string) => {
     triggerNavHaptic();
@@ -237,31 +312,42 @@ export function CommandCentreShell() {
               <Text style={styles.overviewSubtext}>
                 Brokerage executive overview, team distribution, and lead authority monitor.
               </Text>
+              <TouchableOpacity
+                style={styles.webOverviewBtn}
+                onPress={() => setWebModule({ id: "overview" })}
+              >
+                <Text style={styles.webOverviewText}>Open live overview</Text>
+              </TouchableOpacity>
             </View>
 
             {/* Operations Summary */}
             <View style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardSectionTitle}>Brokerage Status</Text>
-                <View style={styles.activeBadge}>
-                  <Text style={styles.activeBadgeText}>ACTIVE</Text>
+              <Text style={styles.cardSectionTitle}>Brokerage status</Text>
+              {centreSummary ? (
+                <View style={styles.statGrid}>
+                  {(
+                    [
+                      ["Leads in 24h", centreSummary.leads24h],
+                      ["Open leads", centreSummary.openLeads],
+                      ["Open tasks", centreSummary.openTasks],
+                      ["Upcoming appointments", centreSummary.upcomingAppointments],
+                      ["Team members", centreSummary.teamMembers],
+                      ["Agents", centreSummary.agentMembers],
+                      ["Buyer leads", centreSummary.buyerLeads],
+                      ["Seller leads", centreSummary.sellerLeads],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <View key={label} style={styles.statCell}>
+                      <Text style={styles.statValue}>{value}</Text>
+                      <Text style={styles.statLabel}>{label}</Text>
+                    </View>
+                  ))}
                 </View>
-              </View>
-
-              <View style={styles.metricRow}>
-                <View style={styles.metricBox}>
-                  <Text style={styles.metricValue}>1</Text>
-                  <Text style={styles.metricLabel}>Workspace</Text>
-                </View>
-                <View style={styles.metricBox}>
-                  <Text style={styles.metricValue}>{userRole}</Text>
-                  <Text style={styles.metricLabel}>Authority</Text>
-                </View>
-                <View style={styles.metricBox}>
-                  <Text style={styles.metricValue}>v2.0</Text>
-                  <Text style={styles.metricLabel}>Engine</Text>
-                </View>
-              </View>
+              ) : (
+                <Text style={styles.overviewSubtext}>
+                  {centreSummaryNote ?? "Figures load when this overview is open."}
+                </Text>
+              )}
             </View>
 
             {/* Quick Switch to Agent Mode */}
@@ -303,14 +389,20 @@ export function CommandCentreShell() {
                   }
                 : undefined
             }
+            onOpenWebLaunchpads={
+              userRole === "OWNER" || userRole === "ADMIN"
+                ? () => setWebModule({ id: "team" })
+                : undefined
+            }
           />
         )}
 
         {activeTab === "crm" && (
           <LeadsScreen
             selectedLeadId={selectedLeadId}
-            onSelectLead={(leadId, leadIds) => {
+            onSelectLead={(leadId, leadIds, tab) => {
               setLeadNavIds(leadIds);
+              setLeadTab(tab);
               setSelectedLeadId(leadId);
             }}
             onPlanViewings={(id, name, mlsNumbers) => {
@@ -320,6 +412,11 @@ export function CommandCentreShell() {
                 leadName: name,
               });
             }}
+            onOpenWebTools={() => setWebModule({ id: "leads" })}
+            onOpenFullOnlineList={() =>
+              setWebModule({ id: "leads", path: "/agent/leads?online=1" })
+            }
+            reloadToken={webEpoch}
           />
         )}
 
@@ -334,6 +431,8 @@ export function CommandCentreShell() {
                 onPlanViewings={(mlsNumbers) => {
                   setViewingsLeadPicker({ mlsNumbers });
                 }}
+                onOpenWebTools={() => setWebModule({ id: "search" })}
+                reloadToken={webEpoch}
               />
             ) : activeUtility === "shortlist" ? (
               <ShortlistScreen
@@ -380,6 +479,11 @@ export function CommandCentreShell() {
                   setActiveUtility(null);
                   setActiveDrawerId("account");
                 }}
+                onOpenWebLaunchpads={
+                  userRole === "OWNER" || userRole === "ADMIN"
+                    ? () => setWebModule({ id: "team" })
+                    : undefined
+                }
                 onOpenStatistics={() => {
                   setActiveUtility("statistics");
                   setActiveDrawerId("statistics");
@@ -403,8 +507,10 @@ export function CommandCentreShell() {
             )
           ) : (
             <MoreHubScreen
+              userId={user?.id}
               userEmail={userEmail}
               userName={userName}
+              avatarUrl={user?.avatarUrl}
               userRole={userRole}
               brandDisplayName={brandDisplayName}
               workspaceId={activeWorkspace?.id}
@@ -415,6 +521,7 @@ export function CommandCentreShell() {
               }}
               onSignOut={handleSignOut}
               onOpenAgentDesk={() => setInAgentMode(true)}
+              onOpenWebModule={(id) => setWebModule({ id })}
               onOpenUtility={(id) => {
                 if (id === "viewings") {
                   setViewingsLeadPicker({ mlsNumbers: [] });
@@ -577,10 +684,12 @@ export function CommandCentreShell() {
           <LeadDetailScreen
             leadId={selectedLeadId}
             leadIds={leadNavIds}
+            initialTab={leadTab}
             onNavigateLead={(id) => setSelectedLeadId(id)}
             onBack={() => {
               setSelectedLeadId(null);
               setLeadNavIds([]);
+              setLeadTab(undefined);
             }}
             onPlanViewings={(id, name, mlsNumbers) => {
               setViewingsPlanner({
@@ -589,6 +698,10 @@ export function CommandCentreShell() {
                 leadName: name,
               });
             }}
+            onOpenWebLead={() =>
+              setWebModule({ id: "leads", path: `/agent/leads/${selectedLeadId}` })
+            }
+            reloadToken={webEpoch}
           />
         </View>
       ) : null}
@@ -606,6 +719,26 @@ export function CommandCentreShell() {
             setViewingsLeadPicker(null);
           }}
         />
+      ) : null}
+
+      {webModule ? (
+        <View style={styles.webOverlay}>
+          <WebCrmScreen
+            key={`${user?.id ?? ""}:${activeWorkspace?.id ?? ""}:${webModule.id}:${webModule.path ?? ""}`}
+            moduleId={webModule.id}
+            resourcePath={webModule.path}
+            role={userRole}
+            email={user?.email ?? ""}
+            userId={user?.id ?? ""}
+            workspaceId={activeWorkspace?.id ?? ""}
+            slug={activeWorkspace?.slug ?? ""}
+            publicOrigin={activeWorkspace?.publicOrigin}
+            onClose={() => {
+              setWebModule(null);
+              setWebEpoch((current) => current + 1);
+            }}
+          />
+        </View>
       ) : null}
 
     </SafeAreaView>
@@ -748,6 +881,29 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 6,
+  },
+  statGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  statCell: {
+    width: "47%",
+    backgroundColor: "#F5F7FA",
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+  },
+  statValue: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#152336",
+  },
+  statLabel: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#526174",
   },
   cardSectionTitle: {
     fontSize: 14,
@@ -956,5 +1112,19 @@ const styles = StyleSheet.create({
   navLabelActive: {
     color: "#1E2A38",
     fontWeight: "700",
+  },
+  webOverviewBtn: {
+    alignSelf: "flex-start",
+    marginTop: 12,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  webOverviewText: { color: "#1E2A38", fontSize: 13, fontWeight: "700" },
+  webOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 40,
+    backgroundColor: "#FFFFFF",
   },
 });

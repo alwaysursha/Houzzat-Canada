@@ -13,6 +13,11 @@ private const val BACK_TRACE = "HOUZZAT_BACK_TRACE"
 
 class MainActivity : ReactActivity() {
 
+    private fun traceBack(message: String) {
+        if (!BuildConfig.DEV_FLAVOR) return
+        Log.d(BACK_TRACE, message)
+    }
+
     /**
      * Android 16 does not call [onBackPressed] for apps targeting API 36.
      * Forward predictive/system Back into that existing React Native method.
@@ -22,12 +27,12 @@ class MainActivity : ReactActivity() {
     private val predictiveBackCallback =
         object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                Log.d(BACK_TRACE, "native callback handleOnBackPressed")
+                traceBack("native callback handleOnBackPressed")
                 isEnabled = false
-                Log.d(BACK_TRACE, "native callback calling ReactActivity.onBackPressed")
+                traceBack("native callback calling ReactActivity.onBackPressed")
                 onBackPressed()
                 isEnabled = true
-                Log.d(BACK_TRACE, "native callback handleOnBackPressed returned")
+                traceBack("native callback handleOnBackPressed returned")
             }
         }
 
@@ -46,34 +51,31 @@ class MainActivity : ReactActivity() {
         super.onCreate(null)
         if (applicationInfo.targetSdkVersion >= 36) {
             onBackPressedDispatcher.addCallback(this, predictiveBackCallback)
-            Log.d(
-                BACK_TRACE,
+            traceBack(
                 "native callback registered sdk=${Build.VERSION.SDK_INT} targetSdk=${applicationInfo.targetSdkVersion}",
             )
         } else {
-            Log.d(
-                BACK_TRACE,
+            traceBack(
                 "native callback not registered sdk=${Build.VERSION.SDK_INT} targetSdk=${applicationInfo.targetSdkVersion}",
             )
         }
     }
 
     override fun onBackPressed() {
-        Log.d(BACK_TRACE, "native ReactActivity.onBackPressed enter")
+        traceBack("native ReactActivity.onBackPressed enter")
         super.onBackPressed()
-        Log.d(BACK_TRACE, "native ReactActivity.onBackPressed return")
+        traceBack("native ReactActivity.onBackPressed return")
     }
 
     override fun invokeDefaultOnBackPressed() {
         // exitApp() lands here. Leave the callback disabled for the dispatcher
         // walk so the activity can move to the background, then turn it back
         // on so Back still works after the task returns.
-        Log.d(BACK_TRACE, "native invokeDefaultOnBackPressed enter")
+        traceBack("native invokeDefaultOnBackPressed enter")
         predictiveBackCallback.isEnabled = false
         super.invokeDefaultOnBackPressed()
         predictiveBackCallback.isEnabled = true
-        Log.d(
-            BACK_TRACE,
+        traceBack(
             "native invokeDefaultOnBackPressed return finishing=$isFinishing",
         )
     }

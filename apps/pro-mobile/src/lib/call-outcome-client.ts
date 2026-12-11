@@ -1,12 +1,22 @@
-import { MOBILE_V2_API_BASE_URL } from "../types/api";
 import { buildCallOutcomeRequest } from "../../../../src/lib/agent/call-outcome-presentation";
 import type {
   CallOutcomeId,
   FollowUpChoice,
 } from "../../../../src/lib/agent/call-outcome-presentation";
+import { resolveMobileApiBase } from "./mobile-api-base";
+import { configuredStagingWebOrigin, isDevFlavor } from "./variant-flags";
+
+function activeMobileBase(): string {
+  const decision = resolveMobileApiBase({
+    devFlavor: isDevFlavor(),
+    configuredOrigin: configuredStagingWebOrigin(),
+  });
+  if (!decision.ok) throw new Error(decision.reason);
+  return decision.base;
+}
 
 export function agentCallOutcomeUrl(
-  mobileBase: string = MOBILE_V2_API_BASE_URL,
+  mobileBase: string = activeMobileBase(),
 ): string {
   const origin = mobileBase.replace(/\/api\/mobile\/v2\/?$/, "");
   return `${origin}/api/agent/leads/call-outcome`;

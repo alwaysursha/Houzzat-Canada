@@ -38,7 +38,8 @@ function run() {
   console.log("[1] Leads tab is a nested native stack with list as root...");
   assert.ok(types.includes("export type LeadsStackParamList"));
   assert.ok(types.includes("LeadsList: undefined"));
-  assert.ok(types.includes("LeadProfile: { leadId: string; leadIds?: string[] }"));
+  assert.ok(types.includes("leadId: string; leadIds?: string[]"));
+  assert.ok(types.includes("initialTab?: LeadProfileTab"));
   assert.ok(agent.includes("createNativeStackNavigator<LeadsStackParamList>()"));
   const leadsTab = sliceBetween(agent, "function LeadsTab()", "function ChatsTab");
   assert.ok(leadsTab.includes('initialRouteName="LeadsList"'));

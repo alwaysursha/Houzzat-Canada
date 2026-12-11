@@ -13,6 +13,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
   Platform,
   SafeAreaView,
   StatusBar,
@@ -25,12 +26,19 @@ import {
   createBottomTabNavigator,
   type BottomTabBarProps,
 } from "@react-navigation/bottom-tabs";
-import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import { CommonActions, useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import {
   createNativeStackNavigator,
   type NativeStackNavigationProp,
 } from "@react-navigation/native-stack";
 import { traceAndroidBack } from "../lib/android-back-trace";
+import { notifyAppResume } from "../lib/app-resume";
+import { notePerf } from "../lib/dev-perf";
+import { clearChatsInboxCache } from "../lib/chats-inbox-cache";
+import { launchpadBackOpensCommandCentre } from "../lib/admin-landing";
+import { clearLaunchpadCache } from "../lib/lead-tab-cache";
+import { takeStaffPush } from "../lib/pending-chat-push";
+import { invalidateReadCache } from "../lib/read-cache";
 import { leadsStackBackAction } from "../navigation/leads-stack-back";
 import type {
   AgentTabParamList,
@@ -39,6 +47,7 @@ import type {
 } from "../navigation/types";
 import { AGENT_BOTTOM_NAV_LABELS } from "../lib/drawer-nav-items";
 import { ActivityFeedSheet } from "../components/ActivityFeedSheet";
+import { ScreenCrashBoundary } from "../components/ScreenCrashBoundary";
 import { HouzzatProWordmark } from "../components/BrandMark";
 import { NativeDrawer, type DrawerItem } from "../components/NativeDrawer";
 import { ViewingsLeadPickerSheet } from "../components/ViewingsLeadPickerSheet";
@@ -46,12 +55,14 @@ import { useAndroidHardwareBack } from "../hooks/useAndroidHardwareBack";
 import { triggerNavHaptic } from "../lib/nav-haptics";
 import { subscribePushNavigation } from "../lib/push-navigation";
 import { useAuth } from "../state/AuthContext";
+import type { WebCrmModuleId } from "../lib/web-crm-session";
 import { LaunchpadScreen } from "./LaunchpadScreen";
 import { LeadDetailScreen } from "./LeadDetailScreen";
 import { LeadsScreen } from "./LeadsScreen";
 import { GlobalTasksScreen } from "./GlobalTasksScreen";
 import { GlobalCalendarScreen } from "./GlobalCalendarScreen";
 import { MoreHubScreen } from "./MoreHubScreen";
+import { WebCrmScreen } from "./WebCrmScreen";
 import {
   MoreUtilityScreen,
   type MoreUtilityId,
@@ -102,6 +113,10 @@ const leadsStackNavRef: {
   current: NativeStackNavigationProp<LeadsStackParamList> | null;
 } = { current: null };
 
+const leadOriginRef: { current: "launchpad" | "leads" | "chats" | "other" } = {
+  current: "leads",
+};
+
 function useBindLeadsStackNavigation(): NativeStackNavigationProp<LeadsStackParamList> {
   const navigation = useNavigation<NativeStackNavigationProp<LeadsStackParamList>>();
   // Keep the latest stack navigation object. Do not clear it when a screen blurs;
@@ -129,12 +144,28 @@ function leadsBackSnapshot(tab: string) {
   }
 }
 
+function resetLeadsStackToList(): void {
+  leadsStackNavRef.current?.dispatch(
+    CommonActions.reset({
+      index: 0,
+      routes: [{ name: "LeadsList" }],
+    }),
+  );
+}
+
 function popLeadsStackIfPushed(): boolean {
   const navigation = leadsStackNavRef.current;
   if (!navigation) return false;
   const action = leadsStackBackAction(navigation.getState());
-  if (!action) return false;
-  navigation.dispatch(action);
+  if (action) {
+    navigation.dispatch(action);
+    return true;
+  }
+  const state = navigation.getState();
+  const stuckOnProfile =
+    state?.index === 0 && state.routes.some((route) => route.name === "LeadProfile");
+  if (!stuckOnProfile) return false;
+  resetLeadsStackToList();
   return true;
 }
 
@@ -143,8 +174,10 @@ type AgentTabContextValue = {
   selectedLeadId: string | null;
   activeUtility: ActiveUtility;
   chatsThreadCloseRef: React.MutableRefObject<(() => void) | null>;
+  userId?: string;
   userEmail: string;
   userName: string | null;
+  userAvatarUrl: string | null;
   userRole: string;
   brandDisplayName: string;
   workspaceId?: string;
@@ -158,10 +191,20 @@ type AgentTabContextValue = {
   openDrawer: () => void;
   selectPrimaryTab: (route: Exclude<AgentTabRouteName, "Tasks" | "More">) => void;
   navigateToLeads: (statusFilter?: string) => void;
+  navigateToOnlineLeads: (leadIds: string[]) => void;
+  navigateToHotLeads: (leadIds: string[]) => void;
+  openChat: (leadId: string, title: string) => void;
+  leadsPresence: "online" | "hot" | null;
+  leadsFocusIds: string[];
+  pendingChat: { leadId: string; title: string } | null;
+  clearLeadsPresence: () => void;
+  clearPendingChat: () => void;
   navigateToTasks: () => void;
   navigateToChats: () => void;
   openStatistics: () => void;
+  openAppointment: (appointmentId: string) => void;
   openLeadOnLeads: (leadId: string, leadIds?: string[]) => void;
+  focusAppointmentId: string | null;
   selectLead: (leadId: string, leadIds: string[]) => void;
   openLeadFromChat: (leadId: string) => void;
   planViewings: (id: string, name: string | undefined, mlsNumbers: string[]) => void;
@@ -173,6 +216,9 @@ type AgentTabContextValue = {
   openTeamStatistics: () => void;
   changeWorkspace: () => void;
   signOut: () => void;
+  webEpoch: number;
+  openWebModule: (id: WebCrmModuleId, path?: string) => void;
+  setLeadChatCoversChrome: (open: boolean) => void;
 };
 
 const AgentTabContext = createContext<AgentTabContextValue | null>(null);
@@ -190,10 +236,15 @@ function LaunchpadTab() {
   return (
     <LaunchpadScreen
       onNavigateToLeads={ctx.navigateToLeads}
+      onNavigateToOnlineLeads={ctx.navigateToOnlineLeads}
+      onNavigateToHotLeads={ctx.navigateToHotLeads}
+      onOpenChat={ctx.openChat}
       onNavigateToTasks={ctx.navigateToTasks}
       onNavigateToChats={ctx.navigateToChats}
       onNavigateToStatistics={ctx.openStatistics}
       onOpenLead={(leadId, leadIds) => ctx.openLeadOnLeads(leadId, leadIds)}
+      onOpenAppointment={ctx.openAppointment}
+      onOpenFullOnlineList={() => ctx.openWebModule("leads", "/agent/leads?online=1")}
     />
   );
 }
@@ -204,16 +255,24 @@ function LeadsListRoute() {
   return (
     <LeadsScreen
       initialStatusFilter={ctx.leadsInitialFilter}
+      initialPresence={ctx.leadsPresence}
+      focusLeadIds={ctx.leadsFocusIds}
+      onPresenceCleared={ctx.clearLeadsPresence}
       selectedLeadId={ctx.selectedLeadId}
-      onSelectLead={(leadId, leadIds) => {
+      onSelectLead={(leadId, leadIds, initialTab) => {
         navigation.navigate("LeadProfile", {
           leadId,
           leadIds,
+          initialTab,
         });
       }}
       onPlanViewings={(id, name, mlsNumbers) =>
         ctx.planViewings(id, name, mlsNumbers ?? [])
       }
+      onOpenChat={ctx.openChat}
+      onOpenWebTools={() => ctx.openWebModule("leads")}
+      onOpenFullOnlineList={() => ctx.openWebModule("leads", "/agent/leads?online=1")}
+      reloadToken={ctx.webEpoch}
     />
   );
 }
@@ -224,6 +283,7 @@ function LeadProfileRoute() {
   const route = useRoute<RouteProp<LeadsStackParamList, "LeadProfile">>();
   const leadId = route.params.leadId;
   const leadIds = route.params.leadIds;
+  const initialTab = route.params.initialTab;
   const setSelectedLeadId = ctx.setSelectedLeadId;
 
   useFocusEffect(
@@ -238,11 +298,15 @@ function LeadProfileRoute() {
       embeddedInShell
       leadId={leadId}
       leadIds={leadIds}
+      initialTab={initialTab}
       onBack={() => navigation.goBack()}
       onNavigateLead={(id) => navigation.setParams({ leadId: id })}
       onPlanViewings={(id, name, mlsNumbers) =>
         ctx.planViewings(id, name, mlsNumbers ?? [])
       }
+      onOpenWebLead={() => ctx.openWebModule("leads", `/agent/leads/${leadId}`)}
+      onChatVisibilityChange={ctx.setLeadChatCoversChrome}
+      reloadToken={ctx.webEpoch}
     />
   );
 }
@@ -278,6 +342,10 @@ function ChatsTab() {
       onThreadOpenChange={ctx.setChatsThreadOpen}
       threadCloseRef={ctx.chatsThreadCloseRef}
       onOpenLead={ctx.openLeadFromChat}
+      openConversation={ctx.pendingChat}
+      onConversationOpened={ctx.clearPendingChat}
+      onOpenWebTools={() => ctx.openWebModule("chats")}
+      reloadToken={ctx.webEpoch}
     />
   );
 }
@@ -285,9 +353,12 @@ function ChatsTab() {
 function CalendarTab() {
   const ctx = useAgentTabContext();
   return (
-    <GlobalCalendarScreen
-      onOpenLead={(leadId) => ctx.openLeadFromUtility(leadId)}
-    />
+    <ScreenCrashBoundary resetKey="calendar">
+      <GlobalCalendarScreen
+        onOpenLead={(leadId) => ctx.openLeadFromUtility(leadId)}
+        focusAppointmentId={ctx.focusAppointmentId}
+      />
+    </ScreenCrashBoundary>
   );
 }
 
@@ -302,11 +373,22 @@ function TasksTab() {
 
 function MoreTab() {
   const ctx = useAgentTabContext();
+  return (
+    <ScreenCrashBoundary resetKey={ctx.activeUtility ?? "account"}>
+      <MoreTabBody />
+    </ScreenCrashBoundary>
+  );
+}
+
+function MoreTabBody() {
+  const ctx = useAgentTabContext();
   if (ctx.activeUtility === "search") {
     return (
       <PropertiesSearchScreen
         onBack={ctx.closeUtility}
         onPlanViewings={ctx.openViewingsLeadPicker}
+        onOpenWebTools={() => ctx.openWebModule("search")}
+        reloadToken={ctx.webEpoch}
       />
     );
   }
@@ -338,6 +420,11 @@ function MoreTab() {
       <TeamScreen
         onBack={ctx.closeUtility}
         onOpenStatistics={ctx.openTeamStatistics}
+        onOpenWebLaunchpads={
+          ctx.userRole === "OWNER" || ctx.userRole === "ADMIN"
+            ? () => ctx.openWebModule("team")
+            : undefined
+        }
       />
     );
   }
@@ -351,8 +438,10 @@ function MoreTab() {
   }
   return (
     <MoreHubScreen
+      userId={ctx.userId}
       userEmail={ctx.userEmail}
       userName={ctx.userName}
+      avatarUrl={ctx.userAvatarUrl}
       userRole={ctx.userRole}
       brandDisplayName={ctx.brandDisplayName}
       workspaceId={ctx.workspaceId}
@@ -362,6 +451,8 @@ function MoreTab() {
       onSignOut={ctx.signOut}
       onReturnToCommandCentre={ctx.onReturnToCommandCentre}
       onOpenUtility={ctx.openUtility}
+      onOpenTasks={ctx.navigateToTasks}
+      onOpenWebModule={ctx.openWebModule}
     />
   );
 }
@@ -482,15 +573,30 @@ export function AgentShell({
   const [activeDrawerId, setActiveDrawerId] = useState("launchpad");
   const [activeUtility, setActiveUtility] = useState<ActiveUtility>(null);
   const [leadsInitialFilter, setLeadsInitialFilter] = useState<string | undefined>(undefined);
+  const [leadsPresence, setLeadsPresence] = useState<"online" | "hot" | null>(null);
+  const [leadsFocusIds, setLeadsFocusIds] = useState<string[]>([]);
+  const [pendingChat, setPendingChat] = useState<{ leadId: string; title: string } | null>(null);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [leadNavIds, setLeadNavIds] = useState<string[]>([]);
   const [viewingsPlanner, setViewingsPlanner] = useState<ViewingsPlannerState>(null);
   const [viewingsLeadPicker, setViewingsLeadPicker] = useState<{ mlsNumbers: string[] } | null>(
     null,
   );
+  const [focusAppointmentId, setFocusAppointmentId] = useState<string | null>(null);
   const [activityFeedOpen, setActivityFeedOpen] = useState(false);
   const [chatsThreadOpen, setChatsThreadOpen] = useState(false);
+  const [leadChatCoversChrome, setLeadChatCoversChrome] = useState(false);
   const chatsThreadCloseRef = useRef<(() => void) | null>(null);
+  const [webModule, setWebModule] = useState<{
+    id: WebCrmModuleId;
+    path?: string;
+  } | null>(null);
+  const [webEpoch, setWebEpoch] = useState(0);
+  const lastNavAt = useRef(0);
+  const lastLeadOpen = useRef<{ id: string; at: number } | null>(null);
+  const drawerLockUntil = useRef(0);
+  const pendingDrawerItem = useRef<DrawerItem | null>(null);
+  const applyDrawerItemRef = useRef<(item: DrawerItem) => void>(() => {});
 
   const hasMultipleWorkspaces = memberships.length > 1;
   const brandDisplayName = activeWorkspace?.displayName || "HouzzatPRO";
@@ -498,9 +604,16 @@ export function AgentShell({
   const userRole = activeMembership?.role || "AGENT";
   const userEmail = user?.email || "";
   const userName = user?.name ?? null;
+  const userAvatarUrl = user?.avatarUrl ?? null;
 
   const navigateTab = (tab: AgentTab, drawerId?: string) => {
     const route = TAB_ROUTE[tab];
+    const now = Date.now();
+    if (activeRoute === route && !activeUtility && now - lastNavAt.current < 400) {
+      return;
+    }
+    lastNavAt.current = now;
+    notePerf(`tab-${route}`);
     setActiveRoute(route);
     setActiveDrawerId(drawerId ?? tab);
     setActiveUtility(null);
@@ -508,6 +621,15 @@ export function AgentShell({
   };
 
   const pushLeadProfile = (leadId: string, leadIds?: string[]) => {
+    const now = Date.now();
+    if (
+      lastLeadOpen.current?.id === leadId &&
+      now - lastLeadOpen.current.at < 600
+    ) {
+      return;
+    }
+    lastLeadOpen.current = { id: leadId, at: now };
+    notePerf("lead-open");
     const ids = leadIds && leadIds.length > 0 ? leadIds : [leadId];
     setLeadNavIds(ids);
     setSelectedLeadId(leadId);
@@ -517,11 +639,11 @@ export function AgentShell({
     agentTabNavigationRef.current?.navigate("Leads", {
       screen: "LeadProfile",
       params: { leadId, leadIds: ids },
+      initial: false,
     });
   };
 
-  const handleSelectDrawerItem = (item: DrawerItem) => {
-    setActiveDrawerId(item.id);
+  applyDrawerItemRef.current = (item: DrawerItem) => {
     if (item.id === "viewings") {
       setViewingsLeadPicker({ mlsNumbers: [] });
       return;
@@ -540,23 +662,90 @@ export function AgentShell({
     }
   };
 
+  const handleSelectDrawerItem = (item: DrawerItem) => {
+    // Close the drawer first. Switching a tab or opening a sheet while this
+    // overlay is still attached crashes the Android window.
+    drawerLockUntil.current = Date.now() + 500;
+    pendingDrawerItem.current = item;
+    setActiveDrawerId(item.id);
+    setDrawerOpen(false);
+  };
+
+  useEffect(() => {
+    if (drawerOpen) return;
+    const item = pendingDrawerItem.current;
+    if (!item) return;
+    pendingDrawerItem.current = null;
+    const frame = requestAnimationFrame(() => {
+      Keyboard.dismiss();
+      applyDrawerItemRef.current(item);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drawerOpen]);
+
   const handleCallNewAction = () => {
     setLeadsInitialFilter("NEW_LEAD");
     navigateTab("leads", "leads");
   };
 
   const handleNavigateToLeads = (statusFilter?: string) => {
+    setLeadsPresence(null);
+    setLeadsFocusIds([]);
     setLeadsInitialFilter(statusFilter);
     navigateTab("leads", "leads");
+  };
+
+  const handleNavigateToOnlineLeads = (leadIds: string[]) => {
+    setLeadsPresence("online");
+    setLeadsFocusIds(leadIds);
+    setLeadsInitialFilter("ALL");
+    navigateTab("leads", "leads");
+  };
+
+  const handleNavigateToHotLeads = (leadIds: string[]) => {
+    setLeadsPresence("hot");
+    setLeadsFocusIds(leadIds);
+    setLeadsInitialFilter("ALL");
+    navigateTab("leads", "leads");
+  };
+
+  const handleOpenChat = (leadId: string, title: string) => {
+    setPendingChat({ leadId, title });
+    navigateTab("chats", "chats");
   };
 
   const handleNavigateToTasks = () => {
     navigateTab("tasks", "tasks");
   };
 
+  const handleOpenAppointment = (appointmentId: string) => {
+    setFocusAppointmentId(appointmentId);
+    navigateTab("calendar", "calendar");
+  };
+
   const handleSignOut = () => {
     void signOut();
   };
+
+  useEffect(() => {
+    const pending = takeStaffPush();
+    if (!pending) return;
+    if (pending.kind === "thread") {
+      setPendingChat({ leadId: pending.leadId, title: "Conversation" });
+      navigateTab("chats", "chats");
+      return;
+    }
+    if (pending.kind === "inbox") {
+      navigateTab("chats", "chats");
+      return;
+    }
+    if (pending.kind === "tasks") {
+      navigateTab("tasks", "tasks");
+      return;
+    }
+    const unreachable: never = pending;
+    return unreachable;
+  }, []);
 
   useEffect(() => {
     return subscribePushNavigation((target) => {
@@ -565,6 +754,7 @@ export function AgentShell({
       setViewingsPlanner(null);
       setViewingsLeadPicker(null);
       if (target.kind === "lead") {
+        leadOriginRef.current = "other";
         pushLeadProfile(target.leadId);
         return;
       }
@@ -573,6 +763,22 @@ export function AgentShell({
         setSelectedLeadId(null);
         setLeadNavIds([]);
         navigateTab("tasks", "tasks");
+        return;
+      }
+      if (target.kind === "chat") {
+        leadsStackNavRef.current?.popToTop();
+        setSelectedLeadId(null);
+        setLeadNavIds([]);
+        setPendingChat({ leadId: target.leadId, title: "Conversation" });
+        navigateTab("chats", "chats");
+        return;
+      }
+      if (target.kind === "chats") {
+        leadsStackNavRef.current?.popToTop();
+        setSelectedLeadId(null);
+        setLeadNavIds([]);
+        setPendingChat(null);
+        navigateTab("chats", "chats");
         return;
       }
       leadsStackNavRef.current?.popToTop();
@@ -608,6 +814,13 @@ export function AgentShell({
         return true;
       }
       if (popLeadsStackIfPushed()) {
+        const origin = leadOriginRef.current;
+        leadOriginRef.current = "leads";
+        if (origin === "launchpad") {
+          navigateTab("launchpad", "launchpad");
+        } else if (origin === "chats") {
+          navigateTab("chats", "chats");
+        }
         traceAndroidBack(
           "js agent-shell consumed leads-pop",
           leadsBackSnapshot(activeRoute),
@@ -634,7 +847,7 @@ export function AgentShell({
         });
         return true;
       }
-      if (onReturnToCommandCentre) {
+      if (launchpadBackOpensCommandCentre() && onReturnToCommandCentre) {
         onReturnToCommandCentre();
         traceAndroidBack("js agent-shell consumed return-to-command-centre");
         return true;
@@ -652,8 +865,7 @@ export function AgentShell({
       !selectedLeadId &&
       !drawerOpen &&
       !activeUtility &&
-      activeRoute === "Launchpad" &&
-      !onReturnToCommandCentre,
+      activeRoute === "Launchpad",
   });
 
   const tabContext: AgentTabContextValue = {
@@ -661,8 +873,10 @@ export function AgentShell({
     selectedLeadId,
     activeUtility,
     chatsThreadCloseRef,
+    userId: user?.id,
     userEmail,
     userName,
+    userAvatarUrl,
     userRole,
     brandDisplayName,
     workspaceId: activeWorkspace?.id,
@@ -675,8 +889,16 @@ export function AgentShell({
     setActiveRoute: (route) => {
       setActiveRoute((prev) => (prev === route ? prev : route));
     },
-    openDrawer: () => setDrawerOpen(true),
+    openDrawer: () => {
+      if (Date.now() < drawerLockUntil.current) return;
+      setDrawerOpen(true);
+    },
     selectPrimaryTab: (route) => {
+      if (route === "Leads") {
+        leadOriginRef.current = "leads";
+        resetLeadsStackToList();
+        setSelectedLeadId(null);
+      }
       const tab =
         route === "Launchpad"
           ? "launchpad"
@@ -688,10 +910,23 @@ export function AgentShell({
       navigateTab(tab, tab);
     },
     navigateToLeads: handleNavigateToLeads,
+    navigateToOnlineLeads: handleNavigateToOnlineLeads,
+    navigateToHotLeads: handleNavigateToHotLeads,
+    openChat: handleOpenChat,
+    leadsPresence,
+    leadsFocusIds,
+    pendingChat,
+    clearLeadsPresence: () => {
+      setLeadsPresence(null);
+      setLeadsFocusIds([]);
+    },
+    clearPendingChat: () => setPendingChat(null),
     navigateToTasks: handleNavigateToTasks,
     navigateToChats: () => {
       navigateTab("chats", "chats");
     },
+    openAppointment: handleOpenAppointment,
+    focusAppointmentId,
     openStatistics: () => {
       setActiveUtility("statistics");
       setActiveDrawerId("statistics");
@@ -699,12 +934,15 @@ export function AgentShell({
       agentTabNavigationRef.current?.navigate("More");
     },
     openLeadOnLeads: (leadId, leadIds) => {
+      leadOriginRef.current = "launchpad";
       pushLeadProfile(leadId, leadIds);
     },
     selectLead: (leadId, leadIds) => {
+      leadOriginRef.current = "leads";
       pushLeadProfile(leadId, leadIds);
     },
     openLeadFromChat: (leadId) => {
+      leadOriginRef.current = "chats";
       pushLeadProfile(leadId);
     },
     planViewings: (id, name, mlsNumbers) => {
@@ -731,6 +969,7 @@ export function AgentShell({
       setActiveDrawerId(id);
     },
     openLeadFromUtility: (leadId) => {
+      leadOriginRef.current = "other";
       pushLeadProfile(leadId);
     },
     openViewingsLeadPicker: (mlsNumbers) => {
@@ -746,6 +985,9 @@ export function AgentShell({
     signOut: () => {
       void signOut();
     },
+    webEpoch,
+    openWebModule: (id, path) => setWebModule({ id, path }),
+    setLeadChatCoversChrome,
   };
 
   return (
@@ -753,12 +995,16 @@ export function AgentShell({
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor="#1E2A38" />
 
-      {/* Top Header matching original HouzzatPRO */}
+      {/* Hidden only while this lead's chat is the open Leads screen. */}
+      {leadChatCoversChrome && activeRoute === "Leads" ? null : (
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <TouchableOpacity
             style={styles.menuButton}
-            onPress={() => setDrawerOpen(true)}
+            onPress={() => {
+              if (Date.now() < drawerLockUntil.current) return;
+              setDrawerOpen(true);
+            }}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
@@ -807,6 +1053,7 @@ export function AgentShell({
           </TouchableOpacity>
         </View>
       </View>
+      )}
 
       {/* Primary tabs — React Navigation bottom tabs. Visited screens stay mounted. */}
       <View style={styles.body}>
@@ -841,14 +1088,17 @@ export function AgentShell({
         onSignOut={() => signOut()}
       />
 
-      <ActivityFeedSheet
-        visible={activityFeedOpen}
-        onClose={() => setActivityFeedOpen(false)}
-        onCallNew={handleCallNewAction}
-        onOpenLead={(leadId) => {
-          pushLeadProfile(leadId);
-        }}
-      />
+      {activityFeedOpen ? (
+        <ActivityFeedSheet
+          visible
+          onClose={() => setActivityFeedOpen(false)}
+          onCallNew={handleCallNewAction}
+          onOpenLead={(leadId) => {
+            leadOriginRef.current = "other";
+            pushLeadProfile(leadId);
+          }}
+        />
+      ) : null}
 
       {viewingsLeadPicker ? (
         <ViewingsLeadPickerSheet
@@ -863,6 +1113,35 @@ export function AgentShell({
             setViewingsLeadPicker(null);
           }}
         />
+      ) : null}
+
+      {webModule ? (
+        <View style={styles.webOverlay}>
+          <ScreenCrashBoundary resetKey={`${webModule.id}:${webModule.path ?? ""}`}>
+          <WebCrmScreen
+            key={`${user?.id ?? ""}:${activeWorkspace?.id ?? ""}:${webModule.id}:${webModule.path ?? ""}`}
+            moduleId={webModule.id}
+            resourcePath={webModule.path}
+            role={userRole}
+            email={user?.email ?? ""}
+            userId={user?.id ?? ""}
+            workspaceId={activeWorkspace?.id ?? ""}
+            slug={activeWorkspace?.slug ?? ""}
+            publicOrigin={activeWorkspace?.publicOrigin}
+            onClose={() => {
+              const ws = activeWorkspace?.id;
+              if (ws) {
+                invalidateReadCache(ws);
+                clearLaunchpadCache(ws);
+                clearChatsInboxCache(ws);
+              }
+              notifyAppResume();
+              setWebModule(null);
+              setWebEpoch((current) => current + 1);
+            }}
+          />
+          </ScreenCrashBoundary>
+        </View>
       ) : null}
 
     </SafeAreaView>
@@ -1164,5 +1443,10 @@ const styles = StyleSheet.create({
   navLabelActive: {
     color: "#0F6B4C",
     fontWeight: "700",
+  },
+  webOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 40,
+    backgroundColor: "#FFFFFF",
   },
 });

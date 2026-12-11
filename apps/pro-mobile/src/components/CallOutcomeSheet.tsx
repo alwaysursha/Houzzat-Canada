@@ -130,9 +130,11 @@ export function CallOutcomeSheet({
     }
   }
 
+  if (!visible) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="slide"
       onRequestClose={dismiss}

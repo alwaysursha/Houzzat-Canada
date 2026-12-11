@@ -18,6 +18,13 @@ declare module "react-native" {
 
   export const StyleSheet: {
     create<T extends Record<string, any>>(styles: T): T;
+    absoluteFill: {
+      position: "absolute";
+      left: 0;
+      right: 0;
+      top: 0;
+      bottom: 0;
+    };
     absoluteFillObject: {
       position: "absolute";
       left: 0;
@@ -25,6 +32,39 @@ declare module "react-native" {
       top: 0;
       bottom: 0;
     };
+    hairlineWidth: number;
+  };
+
+  type AnimatedEnd = { finished: boolean };
+  type AnimatedAnimation = {
+    start: (callback?: (result: AnimatedEnd) => void) => void;
+  };
+  type AnimatedInterpolation = {
+    interpolate: (config: {
+      inputRange: number[];
+      outputRange: number[] | string[];
+    }) => AnimatedInterpolation;
+  };
+
+  export const Animated: {
+    Value: new (value: number) => AnimatedInterpolation & {
+      setValue: (value: number) => void;
+    };
+    timing: (value: unknown, config: unknown) => AnimatedAnimation;
+    parallel: (animations: AnimatedAnimation[]) => AnimatedAnimation;
+    event: (
+      argMapping: unknown[],
+      config?: { useNativeDriver?: boolean },
+    ) => (event: unknown) => void;
+    View: React.FC<{ style?: unknown; children?: React.ReactNode }>;
+    ScrollView: React.ComponentType<any>;
+  };
+
+  export function useWindowDimensions(): {
+    width: number;
+    height: number;
+    scale: number;
+    fontScale: number;
   };
 
   export const NativeModules: {
@@ -40,6 +80,28 @@ declare module "react-native" {
       savePdf(filename: string, base64: string): Promise<string>;
       sharePdf(filename: string, base64: string): Promise<string>;
     };
+    HouzzatProPrint?: {
+      printHtml(title: string, html: string): Promise<boolean>;
+    };
+    HouzzatProWebSession?: {
+      clear(): Promise<boolean>;
+    };
+    HouzzatProPlayUpdate?: {
+      inspect(): Promise<{
+        devFlavor?: boolean;
+        installedFromPlay?: boolean;
+        updateAvailable?: boolean;
+        priority?: number;
+      }>;
+      start(mode: "flexible" | "immediate"): Promise<string>;
+      setBusy(busy: boolean): void;
+    };
+    HouzzatProVariant?: {
+      devFlavor?: boolean;
+      perfLogs?: boolean;
+      appName?: string;
+      consumeLegacyWebSessionReset(): Promise<boolean>;
+    };
   };
 
   export class NativeEventEmitter {
@@ -52,6 +114,15 @@ declare module "react-native" {
     }
     removeAllListeners(_eventType?: string): void {}
   }
+
+  export const Dimensions: {
+    get(dim: "window" | "screen"): {
+      width: number;
+      height: number;
+      scale: number;
+      fontScale: number;
+    };
+  };
 
   export const Platform: {
     OS: "ios" | "android" | "windows" | "macos" | "web";
@@ -244,8 +315,9 @@ declare module "react-native" {
         | "keyboardWillShow"
         | "keyboardDidShow"
         | "keyboardWillHide"
-        | "keyboardDidHide",
-      callback: (event?: { endCoordinates?: { height: number } }) => void,
+        | "keyboardDidHide"
+        | "keyboardDidChangeFrame",
+      callback: (event?: { endCoordinates?: { height: number; screenY?: number } }) => void,
     ): { remove: () => void };
     dismiss(): void;
   };
@@ -273,11 +345,18 @@ declare module "react-native" {
   }>;
 
   export const FlatList: React.FC<{
+    ref?: React.Ref<{
+      scrollToEnd: (options?: { animated?: boolean }) => void;
+      scrollToOffset: (options: { offset: number; animated?: boolean }) => void;
+    } | null>;
+    inverted?: boolean;
     data: any[];
     keyExtractor: (item: any, index: number) => string;
     renderItem: (info: { item: any; index: number }) => React.ReactElement | null;
     style?: any;
     contentContainerStyle?: any;
+    horizontal?: boolean;
+    showsHorizontalScrollIndicator?: boolean;
     showsVerticalScrollIndicator?: boolean;
     refreshing?: boolean;
     onRefresh?: () => void;
@@ -291,6 +370,10 @@ declare module "react-native" {
     maxToRenderPerBatch?: number;
     windowSize?: number;
     keyboardShouldPersistTaps?: "always" | "never" | "handled" | boolean;
+    onContentSizeChange?: (width: number, height: number) => void;
+    onScroll?: (event: { nativeEvent: unknown }) => void;
+    onScrollBeginDrag?: () => void;
+    scrollEventThrottle?: number;
   }>;
 
   export const BackHandler: {
@@ -305,6 +388,26 @@ declare module "react-native" {
     SHORT: number;
     LONG: number;
     show(message: string, duration: number): void;
+  };
+
+  export const PanResponder: {
+    create(config: {
+      onStartShouldSetPanResponder?: () => boolean;
+      onMoveShouldSetPanResponder?: (
+        event: unknown,
+        gesture: { dx: number; dy: number },
+      ) => boolean;
+      onPanResponderGrant?: () => void;
+      onPanResponderMove?: (
+        event: unknown,
+        gesture: { dx: number; dy: number },
+      ) => void;
+      onPanResponderRelease?: (
+        event: unknown,
+        gesture: { dx: number; dy: number },
+      ) => void;
+      onPanResponderTerminate?: () => void;
+    }): { panHandlers: { [key: string]: unknown } };
   };
 
   export const Vibration: {

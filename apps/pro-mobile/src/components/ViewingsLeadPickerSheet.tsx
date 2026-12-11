@@ -86,9 +86,11 @@ export function ViewingsLeadPickerSheet({
     return () => clearTimeout(timer);
   }, [visible, search, fetchLeads]);
 
+  if (!visible) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible
       animationType="slide"
       transparent
       onRequestClose={onClose}

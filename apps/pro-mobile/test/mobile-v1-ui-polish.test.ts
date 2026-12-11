@@ -93,16 +93,19 @@ function testAdminBottomNav() {
   console.log("[ui] admin bottom nav 5-tab locked... PASS");
 }
 
-function testAgentServicesBanner() {
-  const banner = read("src/components/AgentServicesComingSoonBanner.tsx");
+function testLaunchpadSummaryRemoved() {
   const launchpad = read("src/screens/LaunchpadScreen.tsx");
-  assert.ok(banner.includes("AGENT SERVICES"));
-  assert.ok(banner.includes("Coming Soon"));
-  assert.ok(banner.includes("More tools. One place."));
-  assert.equal(banner.includes("onPress"), false);
-  assert.equal(banner.includes("TouchableOpacity"), false);
-  assert.ok(launchpad.includes("AgentServicesComingSoonBanner"));
-  console.log("[ui] agent services banner placement... PASS");
+  assert.equal(launchpad.includes("AgentServicesComingSoonBanner"), false);
+  assert.equal(launchpad.includes("styles.countRow"), false);
+  assert.equal(launchpad.includes('title: "Contacted Leads"'), false);
+  assert.equal(launchpad.includes("styles.spot"), false);
+  assert.equal(launchpad.includes("VIEW CRM"), false);
+  assert.equal(launchpad.includes("Contact Requested"), false);
+  assert.equal(launchpad.includes("sectionHeading"), false);
+  for (const label of ["Quick Modules", "Appointments", "Engagements", "Actions"]) {
+    assert.ok(launchpad.includes(`"${label}"`));
+  }
+  console.log("[ui] launchpad tabs and removed cards... PASS");
 }
 
 function testGlobeWhite() {
@@ -114,6 +117,27 @@ function testGlobeWhite() {
   );
   assert.ok(globeBlock.includes("#FFFFFF"));
   console.log("[ui] activity globe white... PASS");
+}
+
+function testDeskTabsWired() {
+  const desk = read("src/components/LaunchpadDeskSections.tsx");
+  for (const label of [
+    "Appointment Requests",
+    "Upcoming appointments",
+    "Recent activity",
+    "Action queue",
+    "Date requested",
+    "Respond",
+  ]) {
+    assert.ok(desk.includes(label));
+  }
+  assert.equal(desk.includes(">Dialer<"), false);
+  assert.equal(desk.includes("onShowDialer"), false);
+  assert.ok(desk.includes("onOpenAppointment"));
+  assert.ok(desk.includes("placeCall"));
+  assert.ok(desk.includes("onOpenLead"));
+  assert.equal(desk.includes("styles.spot"), false);
+  console.log("[ui] desk tabs wired... PASS");
 }
 
 function testAuthNotRegressed() {
@@ -132,7 +156,8 @@ function main() {
   testNavHapticsSafe();
   testAgentBottomNav();
   testAdminBottomNav();
-  testAgentServicesBanner();
+  testLaunchpadSummaryRemoved();
+  testDeskTabsWired();
   testGlobeWhite();
   testAuthNotRegressed();
   console.log("\n[mobile-v1-ui-polish] ALL PASS\n");

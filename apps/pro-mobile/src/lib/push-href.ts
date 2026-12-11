@@ -41,6 +41,8 @@ export function sanitizePushHref(raw: unknown): string | null {
 
 export type PushNavTarget =
   | { kind: "lead"; leadId: string }
+  | { kind: "chat"; leadId: string }
+  | { kind: "chats" }
   | { kind: "tasks" }
   | { kind: "home" };
 
@@ -69,5 +71,45 @@ export function resolvePushNavTarget(rawHref: unknown): PushNavTarget {
     return { kind: "tasks" };
   }
 
+  if (pathOnly === "/agent/chats" || pathOnly.startsWith("/agent/chats/")) {
+    const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
+    const lead = new URLSearchParams(query.split("#")[0]).get("lead");
+    if (lead && lead.trim()) return { kind: "chat", leadId: lead.trim() };
+    return { kind: "chats" };
+  }
+
   return { kind: "home" };
+}
+
+export type NotificationPresence = "foreground" | "background" | "cold-start";
+
+export type NotificationIntentPlan = {
+  presence: NotificationPresence;
+  target: PushNavTarget;
+  /** A tapped notification opens the agent desk, including for owners. */
+  leaveCommandCentre: true;
+  retainCurrentScreen: false;
+};
+
+/** A notification tap uses the same destination in every process state. */
+export function planNotificationIntent(input: {
+  presence: NotificationPresence;
+  href: unknown;
+}): NotificationIntentPlan {
+  return {
+    presence: input.presence,
+    target: resolvePushNavTarget(input.href),
+    leaveCommandCentre: true,
+    retainCurrentScreen: false,
+  };
+}
+
+/** Resume without a notification keeps the screen that was already open. */
+export function planBackgroundResume(
+  notificationHref: unknown | null,
+): NotificationIntentPlan | { retainCurrentScreen: true } {
+  if (typeof notificationHref !== "string" || notificationHref.trim().length === 0) {
+    return { retainCurrentScreen: true };
+  }
+  return planNotificationIntent({ presence: "background", href: notificationHref });
 }

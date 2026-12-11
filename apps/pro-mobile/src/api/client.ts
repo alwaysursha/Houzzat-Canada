@@ -9,6 +9,16 @@
  * - Silent 401 → refresh → retry (WhatsApp-style keep-alive)
  */
 
+import { addPerfLatency, countPerf } from "../lib/dev-perf";
+import { resolveMobileApiBase } from "../lib/mobile-api-base";
+import { configuredStagingWebOrigin, isDevFlavor } from "../lib/variant-flags";
+import { clearLaunchpadCache } from "../lib/lead-tab-cache";
+import {
+  invalidateReadCache,
+  peekReadCache,
+  shouldKeepReadResult,
+  storeReadCache,
+} from "../lib/read-cache";
 import {
   MOBILE_V2_API_BASE_URL,
   type ApiErrorCode,
@@ -23,6 +33,8 @@ export class MobileApiClient {
   private workspaceIdProvider?: () => string | null;
   /** Returns true when a fresh access token was obtained. */
   private unauthorizedHandler?: () => Promise<boolean>;
+  private accountScopeProvider?: () => { accountId: string; role: string };
+  private inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
 
   constructor(options?: {
     baseUrl?: string;
@@ -42,16 +54,65 @@ export class MobileApiClient {
     this.workspaceIdProvider = provider;
   }
 
+  public setAccountScopeProvider(
+    provider: () => { accountId: string; role: string },
+  ): void {
+    this.accountScopeProvider = provider;
+  }
+
+  public workspaceStill(workspaceId: string): boolean {
+    return (this.workspaceIdProvider?.() ?? "") === workspaceId && workspaceId.length > 0;
+  }
+
+  private readScope(workspaceId: string): {
+    accountId: string;
+    role: string;
+    workspaceId: string;
+  } {
+    const account = this.accountScopeProvider?.() ?? { accountId: "", role: "" };
+    return {
+      accountId: account.accountId,
+      role: account.role,
+      workspaceId,
+    };
+  }
+
+  private cacheScopeKey(scope: {
+    accountId: string;
+    role: string;
+    workspaceId: string;
+  }): string {
+    return `${scope.accountId}:${scope.role}:${scope.workspaceId}`;
+  }
+
   public setUnauthorizedHandler(handler: () => Promise<boolean>): void {
     this.unauthorizedHandler = handler;
+  }
+
+  private endpointUrl(
+    endpoint: string,
+  ): { ok: true; url: string } | { ok: false; code: ApiErrorCode; message: string } {
+    const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+    if (this.baseUrl !== MOBILE_V2_API_BASE_URL) {
+      return { ok: true, url: `${this.baseUrl}${cleanEndpoint}` };
+    }
+    const decision = resolveMobileApiBase({
+      devFlavor: isDevFlavor(),
+      configuredOrigin: configuredStagingWebOrigin(),
+    });
+    if (!decision.ok) {
+      return { ok: false, code: "NETWORK_ERROR", message: decision.reason };
+    }
+    return { ok: true, url: `${decision.base}${cleanEndpoint}` };
   }
 
   public async request<T>(
     endpoint: string,
     options: RequestOptions = {},
   ): Promise<ApiResponse<T>> {
-    const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-    const url = `${this.baseUrl}${cleanEndpoint}`;
+    const located = this.endpointUrl(endpoint);
+    if (!located.ok) return located;
+    const url = located.url;
     const timeoutMs = options.timeoutMs ?? 15000;
 
     const controller = new AbortController();
@@ -59,7 +120,7 @@ export class MobileApiClient {
 
     try {
       const headers = new Headers(options.headers || {});
-      headers.set("Accept", "application/json");
+      headers.set("Accept", options.binary ? "*/*" : "application/json");
 
       if (options.body && typeof options.body === "string" && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
@@ -86,6 +147,10 @@ export class MobileApiClient {
       });
 
       clearTimeout(timer);
+
+      if (options.binary && res.ok) {
+        return { ok: true, data: (await res.arrayBuffer()) as T };
+      }
 
       let payload: unknown;
       const contentType = res.headers.get("content-type");
@@ -171,36 +236,116 @@ export class MobileApiClient {
     }
   }
 
+  public static staleSessionMessage = "stale-session";
+
+  public dropInflight(): void {
+    this.inflightGets.clear();
+  }
+
   public async get<T>(endpoint: string, options?: RequestOptions): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { ...options, method: "GET" });
+    if (options?.token || options?._authRetried) {
+      return this.request<T>(endpoint, { ...options, method: "GET" });
+    }
+    const workspaceId =
+      options?.workspaceId ?? this.workspaceIdProvider?.() ?? "";
+    const captured = this.readScope(workspaceId);
+    const scopeKey = this.cacheScopeKey(captured);
+    countPerf("gets");
+    if (options?.cache !== "reload" && captured.accountId && captured.workspaceId) {
+      const hit = peekReadCache(scopeKey, endpoint);
+      if (hit) {
+        countPerf("cacheHit");
+        return hit as ApiResponse<T>;
+      }
+    }
+    countPerf("cacheMiss");
+    const key = `${scopeKey} ${endpoint}`;
+    const current = this.inflightGets.get(key);
+    if (current) return current as Promise<ApiResponse<T>>;
+    const started = Date.now();
+    const pending = this.request<T>(endpoint, { ...options, method: "GET" }).then(
+      (result) => {
+        addPerfLatency(Date.now() - started);
+        const currentScope = this.readScope(this.workspaceIdProvider?.() ?? "");
+        if (!shouldKeepReadResult(captured, currentScope)) {
+          countPerf("staleDrops");
+          return {
+            ok: false as const,
+            code: "NETWORK_ERROR" as const,
+            message: MobileApiClient.staleSessionMessage,
+          };
+        }
+        if (result.ok) storeReadCache(scopeKey, endpoint, result);
+        return result;
+      },
+    ).finally(
+      () => {
+        this.inflightGets.delete(key);
+      },
+    );
+    this.inflightGets.set(key, pending as Promise<ApiResponse<unknown>>);
+    return pending;
+  }
+
+  private rememberMutation(endpoint: string, options: RequestOptions | undefined, ok: boolean): void {
+    if (!ok) return;
+    const workspaceId = options?.workspaceId ?? this.workspaceIdProvider?.() ?? "";
+    if (!workspaceId) return;
+    invalidateReadCache(workspaceId, endpoint);
+    const root = endpoint.split("?")[0]?.split("/").filter(Boolean)[0];
+    if (
+      root === "leads" ||
+      root === "tasks" ||
+      root === "appointments" ||
+      root === "activity" ||
+      root === "conversations"
+    ) {
+      clearLaunchpadCache(workspaceId);
+    }
+  }
+
+  public async postForm<T>(
+    endpoint: string,
+    body: FormData,
+    options?: RequestOptions,
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { ...options, method: "POST", body });
   }
 
   public async post<T>(endpoint: string, body?: unknown, options?: RequestOptions): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, {
+    const result = await this.request<T>(endpoint, {
       ...options,
       method: "POST",
       body: body ? JSON.stringify(body) : undefined,
     });
+    this.rememberMutation(endpoint, options, result.ok);
+    return result;
   }
 
   public async patch<T>(endpoint: string, body?: unknown, options?: RequestOptions): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, {
+    const result = await this.request<T>(endpoint, {
       ...options,
       method: "PATCH",
       body: body ? JSON.stringify(body) : undefined,
     });
+    this.rememberMutation(endpoint, options, result.ok);
+    return result;
   }
 
   public async put<T>(endpoint: string, body?: unknown, options?: RequestOptions): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, {
+    const result = await this.request<T>(endpoint, {
       ...options,
       method: "PUT",
       body: body ? JSON.stringify(body) : undefined,
     });
+    this.rememberMutation(endpoint, options, result.ok);
+    return result;
   }
 
   public async delete<T>(endpoint: string, options?: RequestOptions): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { ...options, method: "DELETE" });
+    const result = await this.request<T>(endpoint, { ...options, method: "DELETE" });
+    this.rememberMutation(endpoint, options, result.ok);
+    return result;
   }
 
   /**

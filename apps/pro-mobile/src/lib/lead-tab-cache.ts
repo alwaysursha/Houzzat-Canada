@@ -15,6 +15,7 @@ import type {
 import type { MobileListingCard, MobilePropertyDetail } from "../types/property";
 import type { MobileAgentStatistics } from "./statistics-response";
 import type { MobileNotificationPreferences } from "./notification-preferences-response";
+import { clearReadCache, invalidateReadCache } from "./read-cache";
 
 export const taskCache = new Map<
   string,
@@ -153,8 +154,8 @@ export type MobileTeamCachePayload = {
     allowedInviteRoles: Array<"ADMIN" | "AGENT">;
     canOpenStatistics: boolean;
   };
-  members: Array<Record<string, unknown>>;
-  pendingInvites: Array<Record<string, unknown>>;
+  members: unknown[];
+  pendingInvites: unknown[];
 };
 
 export const teamCache = new Map<
@@ -185,13 +186,13 @@ export type MobileLaunchpadCachePayload = {
   hotCount: number;
   unreadMessageCount: number;
   unreadConversationCount: number;
-  unreadMessages: Array<Record<string, unknown>>;
-  callNewLeads: Array<Record<string, unknown>>;
-  contactedLeads: Array<Record<string, unknown>>;
-  openTasks: Array<Record<string, unknown>>;
-  onlineLeads: Array<Record<string, unknown>>;
-  hotLeads: Array<Record<string, unknown>>;
-  contactRequested: Array<Record<string, unknown>>;
+  unreadMessages: unknown[];
+  callNewLeads: unknown[];
+  contactedLeads: unknown[];
+  openTasks: unknown[];
+  onlineLeads: unknown[];
+  hotLeads: unknown[];
+  contactRequested: unknown[];
 };
 
 export const launchpadCache = new Map<
@@ -427,6 +428,8 @@ export function registerLeadDetailCacheClearer(
 }
 
 export function clearAllWorkspaceCaches(workspaceId?: string) {
+  if (workspaceId) invalidateReadCache(workspaceId);
+  else clearReadCache();
   clearLeadTasksCache(workspaceId);
   clearGlobalTasksCache(workspaceId);
   clearLeadAppointmentsCache(workspaceId);

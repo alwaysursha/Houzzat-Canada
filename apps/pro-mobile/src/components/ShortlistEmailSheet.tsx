@@ -185,9 +185,11 @@ export function ShortlistEmailSheet({
     }
   };
 
+  if (!visible) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible
       animationType="slide"
       transparent
       onRequestClose={onClose}

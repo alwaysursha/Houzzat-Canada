@@ -267,7 +267,7 @@ export function LeadRoutingScreen() {
               </Text>
               <TextInput
                 style={styles.percentInput}
-                keyboardType="number-pad"
+                keyboardType="numeric"
                 value={String(buyerPercents[a.id] ?? 0)}
                 onChangeText={(t) => {
                   const n = Math.max(0, Math.min(100, Number(t.replace(/\D/g, "")) || 0));
@@ -332,7 +332,7 @@ export function LeadRoutingScreen() {
                   </Text>
                   <TextInput
                     style={styles.percentInput}
-                    keyboardType="number-pad"
+                    keyboardType="numeric"
                     value={String(sellerPercents[a.id] ?? 0)}
                     onChangeText={(t) => {
                       const n = Math.max(

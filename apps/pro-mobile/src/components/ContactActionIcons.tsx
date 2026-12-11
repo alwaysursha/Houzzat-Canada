@@ -15,12 +15,8 @@ export function ContactPencilIcon({
   color?: string;
   size?: number;
 }) {
-  // SF Symbol–style "square and pencil" — clear “edit info” affordance.
-  const stroke = Math.max(1.5, size * 0.1);
-  const pad = size * 0.58;
-  const pencilW = Math.max(2.75, size * 0.18);
-  const pencilH = size * 0.72;
-
+  const thick = Math.max(2.4, size * 0.16);
+  const body = size * 0.78;
   return (
     <View
       style={[styles.box, { width: size, height: size }]}
@@ -28,52 +24,42 @@ export function ContactPencilIcon({
     >
       <View
         style={{
-          position: "absolute",
-          width: pad,
-          height: pad,
-          top: size * 0.04,
-          left: size * 0.04,
-          borderWidth: stroke,
-          borderColor: color,
-          borderRadius: Math.max(2, size * 0.12),
-          backgroundColor: "transparent",
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          right: size * 0.02,
-          bottom: size * 0.02,
-          width: pencilW,
-          height: pencilH,
+          width: thick,
+          height: body,
           alignItems: "center",
-          transform: [{ rotate: "-45deg" }],
+          transform: [{ rotate: "-42deg" }],
         }}
       >
         <View
           style={{
-            width: pencilW,
-            height: size * 0.12,
+            width: thick,
+            height: size * 0.14,
             backgroundColor: color,
-            borderTopLeftRadius: 1,
-            borderTopRightRadius: 1,
+            borderTopLeftRadius: thick,
+            borderTopRightRadius: thick,
           }}
         />
         <View
           style={{
-            width: pencilW,
-            height: size * 0.42,
+            width: thick * 0.72,
+            height: 1,
+            backgroundColor: "#FFFFFF",
+          }}
+        />
+        <View
+          style={{
+            width: thick,
+            height: size * 0.4,
             backgroundColor: color,
-            marginTop: 1,
           }}
         />
         <View
           style={{
             width: 0,
             height: 0,
-            borderLeftWidth: pencilW / 2,
-            borderRightWidth: pencilW / 2,
-            borderTopWidth: size * 0.16,
+            borderLeftWidth: thick / 2,
+            borderRightWidth: thick / 2,
+            borderTopWidth: size * 0.2,
             borderLeftColor: "transparent",
             borderRightColor: "transparent",
             borderTopColor: color,
@@ -87,19 +73,64 @@ export function ContactPencilIcon({
 export function ContactBellIcon({
   color = INK,
   muted = false,
+  size = 16,
 }: {
   color?: string;
   muted?: boolean;
+  size?: number;
 }) {
   const tone = muted ? "#94A3B8" : color;
+  const stroke = Math.max(1.6, size * 0.1);
   return (
     <View
-      style={[styles.box, muted ? styles.muted : null]}
+      style={[styles.box, { width: size, height: size }, muted ? styles.muted : null]}
       accessibilityElementsHidden
     >
-      <View style={[styles.bellDome, { borderColor: tone }]} />
-      <View style={[styles.bellBase, { backgroundColor: tone }]} />
-      <View style={[styles.bellClapper, { backgroundColor: tone }]} />
+      <View
+        style={{
+          position: "absolute",
+          top: size * 0.02,
+          width: size * 0.16,
+          height: size * 0.14,
+          borderRadius: size,
+          backgroundColor: tone,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          top: size * 0.14,
+          width: size * 0.62,
+          height: size * 0.46,
+          borderTopLeftRadius: size,
+          borderTopRightRadius: size,
+          borderWidth: stroke,
+          borderBottomWidth: 0,
+          borderColor: tone,
+          backgroundColor: "transparent",
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          bottom: size * 0.16,
+          width: size * 0.82,
+          height: stroke,
+          borderRadius: stroke,
+          backgroundColor: tone,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          bottom: size * 0.02,
+          width: size * 0.22,
+          height: size * 0.12,
+          borderBottomLeftRadius: size,
+          borderBottomRightRadius: size,
+          backgroundColor: tone,
+        }}
+      />
     </View>
   );
 }

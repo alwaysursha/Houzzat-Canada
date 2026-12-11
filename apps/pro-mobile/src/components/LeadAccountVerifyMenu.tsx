@@ -211,8 +211,9 @@ export function LeadAccountVerifyMenu({
         <Text style={styles.chevron}>▾</Text>
       </TouchableOpacity>
 
+      {open ? (
       <Modal
-        visible={open}
+        visible
         transparent
         animationType="fade"
         onRequestClose={() => setOpen(false)}
@@ -257,6 +258,7 @@ export function LeadAccountVerifyMenu({
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+      ) : null}
     </>
   );
 }

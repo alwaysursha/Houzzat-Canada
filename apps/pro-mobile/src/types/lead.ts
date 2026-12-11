@@ -78,6 +78,9 @@ export interface MobileLeadActivity {
   type: string;
   body: string | null;
   createdAt: string;
+  /** Website timeline headline. Absent on the compact lead-detail activity log. */
+  title?: string | null;
+  mlsNumber?: string | null;
   /** Present when activity is a pinned LeadNote (canonical LeadNote.pinned). */
   pinned?: boolean;
   /** Canonical LeadNote id when this activity is a note (from activity.meta.noteId). */

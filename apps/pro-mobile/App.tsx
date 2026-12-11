@@ -3,12 +3,13 @@
  * Phase 1 — SafeAreaProvider + NavigationContainer foundation.
  */
 
-import React from "react";
+import React, { useEffect } from "react";
 import { StatusBar, StyleSheet, View } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { enableScreens } from "react-native-screens";
 import { PushRegistrationBootstrap } from "./src/components/PushRegistrationBootstrap";
+import { resetLegacyWebViewJarOnce } from "./src/lib/app-variant";
 import { RootNavigator } from "./src/navigation/RootNavigator";
 import { AuthProvider } from "./src/state/AuthContext";
 import "./src/storage/hardware-secure-storage";
@@ -16,6 +17,10 @@ import "./src/storage/hardware-secure-storage";
 enableScreens(true);
 
 export default function App() {
+  useEffect(() => {
+    void resetLegacyWebViewJarOnce();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AuthProvider>

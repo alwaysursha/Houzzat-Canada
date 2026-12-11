@@ -66,14 +66,15 @@ export function buildPropertiesFeedQuery(input: {
     minBaths: string;
     openHouseOnly: boolean;
     propertyTypes: string[];
+    listingStatus: "ACTIVE" | "SOLD" | "LEASED" | "SOLD_CONDITIONAL";
   };
 }): string {
   return withQuery("/properties/search", {
-    mode: "feed",
+    mode: input.filters.listingStatus === "ACTIVE" ? "feed" : undefined,
     transactionType: input.filters.transactionType,
     sort: input.filters.sort,
     limit: "60",
-    status: "ACTIVE",
+    status: input.filters.listingStatus,
     minPrice: input.filters.minPrice.trim() || undefined,
     maxPrice: input.filters.maxPrice.trim() || undefined,
     minBeds: input.filters.minBeds.trim() || undefined,
@@ -97,17 +98,19 @@ export function buildPropertiesSearchQuery(input: {
     minBaths: string;
     openHouseOnly: boolean;
     propertyTypes: string[];
+    listingStatus: "ACTIVE" | "SOLD" | "LEASED" | "SOLD_CONDITIONAL";
   };
   cursor?: string | null;
 }): string {
   const q = input.q.trim();
+  const status = input.filters.listingStatus;
   return withQuery("/properties/search", {
-    mode: q ? "address" : undefined,
+    mode: q && status === "ACTIVE" ? "address" : undefined,
     q: q || undefined,
     transactionType: input.filters.transactionType,
     sort: input.filters.sort,
     limit: "60",
-    status: "ACTIVE",
+    status,
     minPrice: input.filters.minPrice.trim() || undefined,
     maxPrice: input.filters.maxPrice.trim() || undefined,
     minBeds: input.filters.minBeds.trim() || undefined,

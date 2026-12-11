@@ -35,6 +35,14 @@ type StatisticsScreenProps = {
   onBack: () => void;
 };
 
+function maxCount(rows: Array<{ count: number }>): number {
+  let max = 1;
+  for (const row of rows) {
+    if (Number.isFinite(row.count) && row.count > max) max = row.count;
+  }
+  return max;
+}
+
 function KpiCard({
   label,
   value,
@@ -62,17 +70,24 @@ function CountRow({
   count: number;
   max: number;
 }) {
-  const pct = max > 0 ? Math.round((count / max) * 100) : 0;
+  const safeCount = Number.isFinite(count) ? count : 0;
+  const safeMax = Number.isFinite(max) && max > 0 ? max : 1;
+  const pct = Math.max(
+    0,
+    Math.min(100, Math.round((safeCount / safeMax) * 100)),
+  );
+  const fill = safeCount > 0 ? Math.max(pct, 4) : 0;
   return (
     <View style={styles.countRow}>
       <View style={styles.countRowHeader}>
         <Text style={styles.countLabel} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={styles.countValue}>{count}</Text>
+        <Text style={styles.countValue}>{safeCount}</Text>
       </View>
       <View style={styles.barTrack}>
-        <View style={[styles.barFill, { width: `${Math.max(pct, count > 0 ? 4 : 0)}%` }]} />
+        <View style={{ flex: fill, height: 6, borderRadius: 3, backgroundColor: "#0F766E" }} />
+        <View style={{ flex: Math.max(100 - fill, 0) }} />
       </View>
     </View>
   );
@@ -170,12 +185,20 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
     void load({ soft: Boolean(entry), hasCached: Boolean(entry) });
   }, [rangeDays, workspaceId, userId, cacheKey, load]);
 
-  const kpis = data.kpis;
-  const maxPipeline = Math.max(...data.pipeline.map((p) => p.count), 1);
-  const maxSource = Math.max(...data.sources.map((s) => s.count), 1);
-  const maxFunnel = Math.max(...data.funnel.map((f) => f.count), 1);
-  const maxBucket = Math.max(...data.responseBuckets.map((b) => b.count), 1);
-  const maxIntent = Math.max(...data.intentMix.map((i) => i.count), 1);
+  const kpis = data.kpis ?? emptyAgentStatistics(rangeDays, "…").kpis;
+  const pipeline = Array.isArray(data.pipeline) ? data.pipeline : [];
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  const funnel = Array.isArray(data.funnel) ? data.funnel : [];
+  const responseBuckets = Array.isArray(data.responseBuckets) ? data.responseBuckets : [];
+  const intentMix = Array.isArray(data.intentMix) ? data.intentMix : [];
+  const inquiryTags = Array.isArray(data.inquiryTags) ? data.inquiryTags : [];
+  const activityByType = Array.isArray(data.activityByType) ? data.activityByType : [];
+  const leadsByDay = Array.isArray(data.leadsByDay) ? data.leadsByDay : [];
+  const maxPipeline = maxCount(pipeline);
+  const maxSource = maxCount(sources);
+  const maxFunnel = maxCount(funnel);
+  const maxBucket = maxCount(responseBuckets);
+  const maxIntent = maxCount(intentMix);
 
   return (
     <View style={styles.root}>
@@ -311,10 +334,10 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
               title="Pipeline"
               subtitle="All-time desk status mix"
             >
-              {data.pipeline.length === 0 ? (
+              {pipeline.length === 0 ? (
                 <Text style={styles.muted}>No leads yet.</Text>
               ) : (
-                data.pipeline.map((p) => (
+                pipeline.map((p) => (
                   <CountRow
                     key={p.status}
                     label={p.label}
@@ -329,10 +352,10 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
               title="Stage mix"
               subtitle="Concentration vs largest stage — not conversion"
             >
-              {data.funnel.length === 0 ? (
+              {funnel.length === 0 ? (
                 <Text style={styles.muted}>No funnel data.</Text>
               ) : (
-                data.funnel.map((f) => (
+                funnel.map((f) => (
                   <CountRow
                     key={f.stage}
                     label={`${f.stage} (${f.pct}%)`}
@@ -347,10 +370,10 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
               title="Lead sources"
               subtitle={`Created in last ${data.rangeDays} days`}
             >
-              {data.sources.length === 0 ? (
+              {sources.length === 0 ? (
                 <Text style={styles.muted}>No sources in this range.</Text>
               ) : (
-                data.sources.map((s) => (
+                sources.map((s) => (
                   <CountRow
                     key={s.source}
                     label={s.label}
@@ -362,10 +385,10 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
             </Section>
 
             <Section title="Buyer vs seller" subtitle="All-time intent mix">
-              {data.intentMix.length === 0 ? (
+              {intentMix.length === 0 ? (
                 <Text style={styles.muted}>No intent data.</Text>
               ) : (
-                data.intentMix.map((i) => (
+                intentMix.map((i) => (
                   <CountRow
                     key={i.intent}
                     label={i.label}
@@ -380,10 +403,10 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
               title="Response time"
               subtitle="First response in range"
             >
-              {data.responseBuckets.every((b) => b.count === 0) ? (
+              {responseBuckets.every((b) => b.count === 0) ? (
                 <Text style={styles.muted}>No responses in this range.</Text>
               ) : (
-                data.responseBuckets.map((b) => (
+                responseBuckets.map((b) => (
                   <CountRow
                     key={b.label}
                     label={b.label}
@@ -394,39 +417,36 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
               )}
             </Section>
 
-            {data.inquiryTags.length > 0 ? (
+            {inquiryTags.length > 0 ? (
               <Section title="Inquiry tags" subtitle={`Last ${data.rangeDays} days`}>
-                {data.inquiryTags.map((t) => (
+                {inquiryTags.map((t) => (
                   <CountRow
                     key={t.tag}
                     label={t.label}
                     count={t.count}
-                    max={Math.max(...data.inquiryTags.map((x) => x.count), 1)}
+                    max={maxCount(inquiryTags)}
                   />
                 ))}
               </Section>
             ) : null}
 
-            {data.activityByType.length > 0 ? (
+            {activityByType.length > 0 ? (
               <Section
                 title="Customer activity"
                 subtitle={`Top journey events · last ${data.rangeDays} days`}
               >
-                {data.activityByType.map((a) => (
+                {activityByType.map((a) => (
                   <CountRow
                     key={a.type}
                     label={a.label}
                     count={a.count}
-                    max={Math.max(
-                      ...data.activityByType.map((x) => x.count),
-                      1,
-                    )}
+                    max={maxCount(activityByType)}
                   />
                 ))}
               </Section>
             ) : null}
 
-            {data.leadsByDay.length > 0 ? (
+            {leadsByDay.length > 0 ? (
               <Section
                 title="Lead intake"
                 subtitle="New leads vs first responses by day"
@@ -436,7 +456,7 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
                   <Text style={styles.seriesColNum}>Leads</Text>
                   <Text style={styles.seriesColNum}>Responses</Text>
                 </View>
-                {data.leadsByDay
+                {leadsByDay
                   .filter((d) => d.leads > 0 || d.responses > 0)
                   .slice(-14)
                   .map((d) => (
@@ -446,7 +466,7 @@ export function StatisticsScreen({ onBack }: StatisticsScreenProps) {
                       <Text style={styles.seriesColNum}>{d.responses}</Text>
                     </View>
                   ))}
-                {data.leadsByDay.every(
+                {leadsByDay.every(
                   (d) => d.leads === 0 && d.responses === 0,
                 ) ? (
                   <Text style={styles.muted}>No intake in this range.</Text>
@@ -552,8 +572,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   kpiCard: {
-    width: "47%",
     flexGrow: 1,
+    flexBasis: 150,
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     borderWidth: 1,
@@ -613,11 +633,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: "#F1F5F9",
     overflow: "hidden",
-  },
-  barFill: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#0F766E",
+    flexDirection: "row",
   },
   seriesHeader: {
     flexDirection: "row",

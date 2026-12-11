@@ -8,7 +8,8 @@
  *        PATCH /api/mobile/v2/appointments/[appointmentId]
  */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { subscribeAppResume } from "../lib/app-resume";
 import {
   ActivityIndicator,
   Linking,
@@ -35,7 +36,8 @@ import type { AppointmentStatus, MobileGlobalAppointment } from "../types/api";
 
 export { clearGlobalAppointmentsCache };
 
-function typeLabel(type: string): string {
+function typeLabel(type: string | null | undefined): string {
+  if (typeof type !== "string" || type.length === 0) return "Appointment";
   return type.replaceAll("_", " ");
 }
 
@@ -58,21 +60,33 @@ function formatStarts(iso: string | null): string {
   }
 }
 
+function textOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 function customerLabel(appt: MobileGlobalAppointment): string {
   return (
-    appt.customer?.name?.trim() ||
-    appt.customer?.email?.trim() ||
-    appt.lead?.customer?.name?.trim() ||
-    appt.lead?.customer?.email?.trim() ||
+    textOrEmpty(appt.customer?.name) ||
+    textOrEmpty(appt.customer?.email) ||
+    textOrEmpty(appt.lead?.customer?.name) ||
+    textOrEmpty(appt.lead?.customer?.email) ||
     "Guest"
   );
 }
 
 type GlobalCalendarScreenProps = {
   onOpenLead?: (leadId: string) => void;
+  focusAppointmentId?: string | null;
 };
 
-export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) {
+export function GlobalCalendarScreen({
+  onOpenLead,
+  focusAppointmentId,
+}: GlobalCalendarScreenProps) {
   const { activeWorkspace } = useAuth();
   const workspaceId = activeWorkspace?.id;
   const cacheKey = workspaceId ? `${workspaceId}:calendar` : "";
@@ -91,6 +105,12 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
   );
 
   const fetchGenRef = useRef(0);
+  const visibleAppointments = useMemo(() => {
+    if (!focusAppointmentId) return appointments;
+    const match = appointments.filter((row) => row.id === focusAppointmentId);
+    const rest = appointments.filter((row) => row.id !== focusAppointmentId);
+    return [...match, ...rest];
+  }, [appointments, focusAppointmentId]);
 
   const persistCache = useCallback(
     (list: MobileGlobalAppointment[], from?: string, to?: string) => {
@@ -115,6 +135,7 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
         const res = await mobileApiClient.get<unknown>("/appointments");
         if (gen !== fetchGenRef.current) return;
         if (!res.ok) {
+          if (res.message === "stale-session") return;
           setError(res.message || "Could not load appointments");
           return;
         }
@@ -149,6 +170,12 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
     void fetchAppointments({ background: Boolean(entry) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- workspace change
   }, [workspaceId]);
+
+  useEffect(() => {
+    return subscribeAppResume(() => {
+      void fetchAppointments({ background: true });
+    });
+  }, [fetchAppointments]);
 
   const handlePatch = async (
     appt: MobileGlobalAppointment,
@@ -225,6 +252,7 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
   };
 
   return (
+    <View style={styles.scroll}>
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -233,6 +261,7 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
         <RefreshControl
           refreshing={refreshing}
           onRefresh={() => void fetchAppointments({ background: true })}
+          colors={["#0F766E"]}
           tintColor="#0F766E"
         />
       }
@@ -269,15 +298,16 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
         </View>
       ) : null}
 
-      {appointments.map((a) => {
+      {visibleAppointments.filter((a) => a && typeof a.id === "string").map((a) => {
         const pending = mutatingId === a.id;
+        const focused = a.id === focusAppointmentId;
         const confirmLocal = confirmStarts[a.id] ?? "";
-        const joinLocal =
-          confirmJoinUrl[a.id] ?? a.videoJoinUrl ?? "";
+        const joinLocal = asText(confirmJoinUrl[a.id] ?? a.videoJoinUrl);
         return (
-          <View key={a.id} style={styles.card}>
+          <View key={a.id} style={[styles.card, focused && styles.cardFocused]}>
             <Text style={styles.cardTitle}>
-              {typeLabel(a.type)} · {a.status}
+              {typeLabel(a.type)}
+              {a.status ? ` · ${a.status}` : ""}
             </Text>
             <Text style={styles.cardMeta}>
               {customerLabel(a)}
@@ -296,9 +326,9 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
             {a.startsAt ? (
               <Text style={styles.cardTime}>{formatStarts(a.startsAt)}</Text>
             ) : null}
-            {a.videoJoinUrl ? (
+            {typeof a.videoJoinUrl === "string" && a.videoJoinUrl ? (
               <TouchableOpacity
-                onPress={() => openJoinUrl(a.videoJoinUrl!)}
+                onPress={() => openJoinUrl(a.videoJoinUrl as string)}
                 activeOpacity={0.75}
               >
                 <Text style={styles.joinLink}>Join link</Text>
@@ -400,6 +430,17 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
                     accessibilityLabel="Video join URL"
                   />
                 ) : null}
+                {a.type === "VIRTUAL_VIEWING" ? (
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionSecondary]}
+                    disabled={pending || !joinLocal.trim()}
+                    onPress={() =>
+                      void handlePatch(a, { videoJoinUrl: joinLocal.trim() })
+                    }
+                  >
+                    <Text style={styles.actionGhostText}>Save join link</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -410,13 +451,14 @@ export function GlobalCalendarScreen({ onOpenLead }: GlobalCalendarScreenProps) 
         <Text style={styles.errorText}>{error}</Text>
       ) : null}
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: "#F4F7F5",
+    backgroundColor: "#F5F7FA",
   },
   content: {
     padding: 16,
@@ -429,9 +471,9 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     fontSize: 28,
-    fontWeight: "700",
-    color: "#1E2A38",
-    letterSpacing: -0.3,
+    fontWeight: "800",
+    color: "#152336",
+    letterSpacing: -0.6,
   },
   subtitle: {
     fontSize: 14,
@@ -472,9 +514,9 @@ const styles = StyleSheet.create({
     color: "#0F766E",
   },
   card: {
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#D8DEE6",
     backgroundColor: "#FFFFFF",
     padding: 16,
     gap: 6,
@@ -483,6 +525,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.03,
     shadowRadius: 2,
     elevation: 1,
+  },
+  cardFocused: {
+    borderColor: "#0F6B4C",
+    borderWidth: 2,
   },
   cardTitle: {
     fontSize: 15,
