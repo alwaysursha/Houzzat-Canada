@@ -23,10 +23,8 @@ import { sendAdvancedLeadWelcomeEmail } from "@/lib/agent/advanced-lead-welcome-
 import { createAdvancedManualLead } from "@/lib/agent/create-advanced-manual-lead";
 import { computeHotnessMap } from "@/lib/agent/hotness";
 import { loadLeadsDashboardEngagement } from "@/lib/agent/leads-dashboard";
-import {
-  emailVerificationTag,
-  phoneVerificationTag,
-} from "@/lib/crm/contact-verification";
+import { phoneVerificationTag } from "@/lib/crm/contact-verification";
+import { resolveEmailVerificationLabels } from "@/lib/crm/resolve-email-verification";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { selectPrimaryLeadsByCustomer } from "@/lib/agent/select-primary-leads-by-customer";
 import { handleMobileAdvancedLeadCreate } from "@/lib/mobile/v2/create-manual-lead";
@@ -335,6 +333,25 @@ export async function GET(request: Request) {
       _sortName: string;
     };
 
+    const emailLabels = await resolveEmailVerificationLabels(
+      leads.flatMap((lead) =>
+        lead.customer
+          ? [
+              {
+                leadId: lead.id,
+                email: lead.customer.email,
+                emailVerifiedAt: lead.customer.emailVerified,
+                emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
+                method: lead.customer.emailVerificationMethod,
+                override: lead.customer.emailVerificationOverride,
+                overrideAt: lead.customer.emailVerificationOverrideAt,
+                overrideValue: lead.customer.emailVerificationOverrideValue,
+              },
+            ]
+          : [],
+      ),
+    );
+
     let rows: Row[] = leads.map((lead) => {
       const hot = hotMap.get(lead.id);
       return {
@@ -366,15 +383,7 @@ export async function GET(request: Request) {
                 overrideAt: lead.customer.phoneVerificationOverrideAt,
                 overrideValue: lead.customer.phoneVerificationOverrideValue,
               }),
-              emailVerification: emailVerificationTag({
-                email: lead.customer.email,
-                emailVerifiedAt: lead.customer.emailVerified,
-                emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
-                method: lead.customer.emailVerificationMethod,
-                override: lead.customer.emailVerificationOverride,
-                overrideAt: lead.customer.emailVerificationOverrideAt,
-                overrideValue: lead.customer.emailVerificationOverrideValue,
-              }),
+              emailVerification: emailLabels.get(lead.id) ?? "Unverified",
             }
           : null,
         assignedAgent: lead.assignedAgent

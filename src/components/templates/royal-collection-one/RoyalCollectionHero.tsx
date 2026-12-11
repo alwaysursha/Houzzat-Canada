@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { RoyalCollectionScene } from "@/lib/tenancy/templates/royal-collection-media";
 import type { RoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { ROYAL_COLLECTION_PREVIEW_ACTION_NOTE } from "./preview-action-note";
@@ -166,7 +167,7 @@ export function RoyalCollectionHero({ view }: { view: RoyalCollectionView }) {
             <p className={styles.heroPortraitName}>{view.heroPortrait.name}</p>
             <p className={styles.heroPortraitRole}>{view.heroPortrait.role}</p>
             <a className={styles.heroPortraitPhone} href={view.heroPortrait.phoneHref}>
-              {view.heroPortrait.phone}
+              {formatPhoneDisplay(view.heroPortrait.phone)}
             </a>
             <p className={styles.heroPortraitTeam}>{view.heroPortrait.team}</p>
           </figcaption>

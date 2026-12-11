@@ -16,6 +16,7 @@ import {
   TEAM_SERVICE_AREA_MAX_COUNT,
   TEAM_SERVICE_AREA_MAX_LENGTH,
 } from "@/lib/tenancy/team-roster/limits";
+import { formatPhoneAsYouType } from "@/lib/phone/format";
 
 type TeamProfile = {
   workspaceId: string;
@@ -610,8 +611,12 @@ export function TeamRosterSection({
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
             maxLength={TEAM_MEMBER_CELL_MAX}
             disabled={disabled}
-            value={form.cellPhone}
-            onChange={(e) => setForm({ ...form, cellPhone: e.target.value })}
+            value={formatPhoneAsYouType(form.cellPhone)}
+            inputMode="tel"
+            placeholder="(123) 456 - 7890"
+            onChange={(e) =>
+              setForm({ ...form, cellPhone: formatPhoneAsYouType(e.target.value) })
+            }
           />
         </label>
         <label className="block text-sm text-slate-700">

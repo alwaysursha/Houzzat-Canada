@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import { Magnetic, PRESTIGE_EASE_OUT } from "./PrestigeMotion";
 import styles from "./prestige-collection.module.css";
@@ -186,7 +187,7 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
             <Magnetic strength={0.12}>
               <a className={styles.phoneLink} href={`tel:${view.agentPhone}`}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h2.2l1 2.4-1.3 1a9 9 0 0 0 4.2 4.2l1-1.3 2.4 1V12a1 1 0 0 1-1 1A11.5 11.5 0 0 1 2 3.5a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" strokeWidth="1" /></svg>
-                {view.agentPhone}
+                {formatPhoneDisplay(view.agentPhone)}
               </a>
             </Magnetic>
           ) : null}
@@ -242,7 +243,7 @@ export function PrestigeCollectionHeader({ view }: { view: PrestigeCollectionVie
               </motion.div>
             ))}
             <Link className={styles.button} href="/contact" onClick={() => setOpen(false)}>Book a call</Link>
-            {view.agentPhone ? <a className={styles.menuPhone} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+            {view.agentPhone ? <a className={styles.menuPhone} href={`tel:${view.agentPhone}`}>{formatPhoneDisplay(view.agentPhone)}</a> : null}
             {name ? <p className={styles.script}>{name}</p> : null}
           </div>
         </motion.div>

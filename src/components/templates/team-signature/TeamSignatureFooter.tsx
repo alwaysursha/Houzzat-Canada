@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
@@ -104,7 +105,7 @@ export function TeamSignatureFooter({
               {view.phone ? (
                 <p>
                   <span className="text-[var(--ts-ink,#0F6B4C)]/45">Phone: </span>
-                  {view.phone}
+                  {formatPhoneDisplay(view.phone)}
                 </p>
               ) : null}
               {view.email ? (

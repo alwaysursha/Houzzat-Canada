@@ -1,3 +1,4 @@
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type {
   TeamSignatureMemberPlaceholder,
   TeamSignatureView,
@@ -73,7 +74,7 @@ function LeaderFeature({ member }: { member: TeamSignatureMemberPlaceholder }) {
           </p>
         ) : null}
         <div className="space-y-1 pt-2 text-sm text-[var(--ts-ink,#0F6B4C)]/65">
-          {member.cellPhone ? <p>Cell: {member.cellPhone}</p> : null}
+          {member.cellPhone ? <p>Cell: {formatPhoneDisplay(member.cellPhone)}</p> : null}
           {member.email ? <p>Email: {member.email}</p> : null}
         </div>
       </div>
@@ -102,7 +103,7 @@ function SupportingCard({
           </p>
         ) : null}
         <div className="space-y-0.5 pt-1 text-xs text-[var(--ts-ink,#0F6B4C)]/55">
-          {member.cellPhone ? <p>Cell: {member.cellPhone}</p> : null}
+          {member.cellPhone ? <p>Cell: {formatPhoneDisplay(member.cellPhone)}</p> : null}
           {member.email ? <p>Email: {member.email}</p> : null}
         </div>
       </div>

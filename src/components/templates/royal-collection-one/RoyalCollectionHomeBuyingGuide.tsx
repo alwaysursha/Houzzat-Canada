@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { RoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import styles from "./home-buying-guide.module.css";
 
@@ -344,7 +345,7 @@ export function RoyalCollectionHomeBuyingGuide({
           </Link>
           {phone ? (
             <a className={styles.ghost} href={`tel:${phone}`}>
-              {phone}
+              {formatPhoneDisplay(phone)}
             </a>
           ) : null}
           {email ? (

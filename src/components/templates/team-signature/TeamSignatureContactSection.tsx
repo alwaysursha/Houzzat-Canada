@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { TeamSignatureView } from "@/lib/tenancy/templates/resolve-team-signature-view";
 
 /**
@@ -68,7 +69,7 @@ export function TeamSignatureContactSection({
                   href={`tel:${view.phone}`}
                   className="mt-1 block font-display text-2xl tracking-tight text-surface hover:underline sm:text-3xl"
                 >
-                  {view.phone}
+                  {formatPhoneDisplay(view.phone)}
                 </a>
               </div>
             ) : null}

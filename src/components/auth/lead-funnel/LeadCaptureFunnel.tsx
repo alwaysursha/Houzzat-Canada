@@ -341,7 +341,8 @@ export function LeadCaptureFunnel({
                 <Input
                   value={phoneDraft}
                   onChange={(e) => setPhoneDraft(e.target.value)}
-                  placeholder="Phone number"
+                  type="tel"
+                  placeholder="(123) 456 - 7890"
                   className="h-11"
                   inputMode="tel"
                 />

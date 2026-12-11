@@ -445,7 +445,7 @@ export function SignUpForm({
           autoComplete="tel"
           inputMode="tel"
           required
-          placeholder="(647) 555-1234"
+          placeholder="(647) 555 - 1234"
           className={compact ? "h-10" : undefined}
           value={phone}
           onChange={(event) => {

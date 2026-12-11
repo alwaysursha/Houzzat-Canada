@@ -29,12 +29,30 @@ export const VERIFICATION_TAG_COLORS: Record<
 > = {
   "OTP Verified": { foreground: "#28754D", background: "#E4F2E9" },
   "System Verified": { foreground: "#345F9C", background: "#E5EDF9" },
-  "Agent Verified": { foreground: "#916B25", background: "#F5ECD9" },
-  Verified: { foreground: "#536473", background: "#E9EDF1" },
+  "Agent Verified": { foreground: "#28754D", background: "#E4F2E9" },
+  Verified: { foreground: "#28754D", background: "#E4F2E9" },
   Unverified: { foreground: "#777D84", background: "#EDEEF0" },
   "Agent Unverified": { foreground: "#777D84", background: "#EDEEF0" },
   Invalid: { foreground: "#BC3541", background: "#FCE8E8" },
 };
+
+/** Same meanings on a dark surface. Chips keep their own background. */
+export const VERIFICATION_TAG_COLORS_DARK: Record<
+  PhoneVerificationTag | EmailVerificationTag,
+  { foreground: string; background: string }
+> = {
+  "OTP Verified": { foreground: "#B7E0C8", background: "#1B3D2C" },
+  "System Verified": { foreground: "#C5D7F5", background: "#1C3358" },
+  "Agent Verified": { foreground: "#B7E0C8", background: "#1B3D2C" },
+  Verified: { foreground: "#B7E0C8", background: "#1B3D2C" },
+  Unverified: { foreground: "#C8CDD2", background: "#2C3136" },
+  "Agent Unverified": { foreground: "#C8CDD2", background: "#2C3136" },
+  Invalid: { foreground: "#F5C2C6", background: "#4C2428" },
+};
+
+export function verificationTagPalette(dark: boolean) {
+  return dark ? VERIFICATION_TAG_COLORS_DARK : VERIFICATION_TAG_COLORS;
+}
 
 export function verificationIndicator(
   status: ContactVerificationStatus,
@@ -161,6 +179,20 @@ function activityMeta(meta: unknown): Record<string, unknown> | null {
  * Read-time evidence only. Does not write a method onto historical rows.
  * System evidence wins when both a system event and an agent event exist.
  */
+function evidenceAddress(
+  meta: Record<string, unknown> | null,
+  emailByLogId?: ReadonlyMap<string, string | null>,
+): string | null {
+  const direct =
+    (typeof meta?.email === "string" && meta.email) ||
+    (typeof meta?.toEmail === "string" && meta.toEmail) ||
+    "";
+  if (direct.trim()) return normalizeVerificationEmail(direct);
+  const logId = typeof meta?.emailLogId === "string" ? meta.emailLogId.trim() : "";
+  const logged = logId ? emailByLogId?.get(logId) : null;
+  return logged?.trim() ? normalizeVerificationEmail(logged) : null;
+}
+
 export function historicalEmailEvidence(
   rows: Array<{
     type: string;
@@ -168,11 +200,24 @@ export function historicalEmailEvidence(
     userId?: string | null;
     meta?: unknown;
   }>,
+  currentEmail?: string | null,
+  emailByLogId?: ReadonlyMap<string, string | null>,
 ): EmailVerificationEvidence {
+  const requireAddress = currentEmail !== undefined;
+  const current = requireAddress
+    ? currentEmail?.trim()
+      ? normalizeVerificationEmail(currentEmail)
+      : ""
+    : null;
+  if (requireAddress && !current) return null;
+
   let system = false;
   let agent = false;
   for (const row of rows) {
     const meta = activityMeta(row.meta);
+    if (requireAddress && evidenceAddress(meta, emailByLogId) !== current) {
+      continue;
+    }
     const source = typeof meta?.source === "string" ? meta.source : "";
     const channel = typeof meta?.channel === "string" ? meta.channel : "";
     if (
@@ -196,6 +241,68 @@ export function historicalEmailEvidence(
   if (system) return "system";
   if (agent) return "agent";
   return null;
+}
+
+/**
+ * History is only needed when a verified email has no stored method.
+ * A known OTP, system, or agent method is never replaced by history.
+ * Missing history stays generic Verified. It is not upgraded.
+ */
+export function emailVerificationNeedsHistory(input: {
+  email: string | null | undefined;
+  emailVerifiedAt: Date | string | null | undefined;
+  emailSystemVerifiedAt: Date | string | null | undefined;
+  method: string | null | undefined;
+  override?: string | null;
+}): boolean {
+  return (
+    Boolean(input.email?.trim()) &&
+    !knownOverride(input.override) &&
+    Boolean(input.emailVerifiedAt) &&
+    !input.emailSystemVerifiedAt &&
+    input.method !== "SYSTEM" &&
+    input.method !== "AGENT"
+  );
+}
+
+export function evidenceByLeadId(
+  rows: Array<{
+    leadId: string;
+    type: string;
+    body?: string | null;
+    userId?: string | null;
+    meta?: unknown;
+  }>,
+  options?: {
+    /** Current email for each lead. When set, evidence must match that address. */
+    emailByLeadId?: ReadonlyMap<string, string | null | undefined>;
+    /** LeadEmailLog.id → recipient, for older rows that store only emailLogId. */
+    emailByLogId?: ReadonlyMap<string, string | null>;
+  },
+): Map<string, EmailVerificationEvidence> {
+  const grouped = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = grouped.get(row.leadId) ?? [];
+    if (list.length >= 40) continue;
+    list.push(row);
+    grouped.set(row.leadId, list);
+  }
+  const evidence = new Map<string, EmailVerificationEvidence>();
+  for (const [leadId, list] of grouped) {
+    if (options?.emailByLeadId) {
+      evidence.set(
+        leadId,
+        historicalEmailEvidence(
+          list,
+          options.emailByLeadId.get(leadId) ?? "",
+          options.emailByLogId,
+        ),
+      );
+    } else {
+      evidence.set(leadId, historicalEmailEvidence(list));
+    }
+  }
+  return evidence;
 }
 
 export type AgentEmailDecision =

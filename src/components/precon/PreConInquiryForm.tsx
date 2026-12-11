@@ -44,7 +44,7 @@ export function PreConInquiryForm({ mlsNumber }: { mlsNumber: string }) {
     <form onSubmit={onSubmit} className="space-y-3">
       <Input required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Input required type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <Input placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <Input type="tel" placeholder="(123) 456 - 7890" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <textarea
         className="min-h-20 w-full rounded-lg border border-line px-3 py-2 text-sm"
         placeholder="Which suites / budgets are you considering?"

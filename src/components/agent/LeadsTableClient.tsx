@@ -36,6 +36,7 @@ import { LeadAccountVerifyMenu } from "@/components/agent/LeadAccountVerifyMenu"
 import { ContactValidityIcon } from "@/components/agent/ContactValidityIcon";
 import {
   verificationIndicator,
+  verificationTagPalette,
   type ContactVerificationStatus,
 } from "@/lib/crm/contact-verification";
 import { LeadImportModal } from "@/components/agent/LeadImportModal";
@@ -56,6 +57,7 @@ import {
   purchaseTimeframeLabel,
   purchaseTimeframeSortKey,
 } from "@/lib/agent/timeframe";
+import { formatPhoneAsYouType, formatPhoneDisplay } from "@/lib/phone/format";
 import { useFlyoutFixedStyle } from "@/lib/use-flyout-fixed-style";
 import {
   STAFF_OVERLAY_PRIORITY,
@@ -892,7 +894,7 @@ export function LeadsTableClient({
               lead.customer?.name ||
               lead.customer?.email ||
               lead.source.replaceAll("_", " ");
-            const phone = lead.customer?.phone;
+            const phone = formatPhoneDisplay(lead.customer?.phone);
             const phoneE164 = lead.customer?.phoneE164;
             const telHref = contactTelHref(phone, phoneE164);
             const email = lead.customer?.email;
@@ -1096,7 +1098,7 @@ export function LeadsTableClient({
                   lead.customer?.name ||
                   lead.customer?.email ||
                   lead.source.replaceAll("_", " ");
-                const phone = lead.customer?.phone;
+                const phone = formatPhoneDisplay(lead.customer?.phone);
                 const phoneE164 = lead.customer?.phoneE164;
                 const telHref = contactTelHref(phone, phoneE164);
                 const smsHref = contactSmsHref(phone, phoneE164);
@@ -1164,6 +1166,13 @@ export function LeadsTableClient({
                                 phone
                                   ? verificationIndicator(contactStatus(lead, "phone"))
                                   : "warn"
+                              }
+                              color={
+                                phone
+                                  ? verificationTagPalette(false)[
+                                      contactStatus(lead, "phone")
+                                    ].foreground
+                                  : undefined
                               }
                             />
                           </button>
@@ -1255,6 +1264,11 @@ export function LeadsTableClient({
                                 indicator={verificationIndicator(
                                   contactStatus(lead, "email"),
                                 )}
+                                color={
+                                  verificationTagPalette(false)[
+                                    contactStatus(lead, "email")
+                                  ].foreground
+                                }
                               />
                             </button>
                             <a
@@ -1607,8 +1621,9 @@ export function LeadsTableClient({
             />
             <input
               value={addPhone}
-              onChange={(e) => setAddPhone(e.target.value)}
-              placeholder="Phone (optional)"
+              onChange={(e) => setAddPhone(formatPhoneAsYouType(e.target.value))}
+              placeholder="(123) 456 - 7890"
+              inputMode="tel"
               className="w-full rounded-md border border-[#d8dee6] px-3 py-2 text-sm"
             />
             {addError ? (

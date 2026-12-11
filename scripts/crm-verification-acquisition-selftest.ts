@@ -4,15 +4,21 @@
  */
 import assert from "node:assert/strict";
 import { emailAddressChangeVerificationPatch } from "../src/lib/auth/verify-email-nudge";
+import { formatPhoneDisplay } from "../src/lib/phone/format";
 import { buildCanonicalCustomerPatch } from "../src/lib/agent/lead-info-change";
 import { canClaimVisitor } from "../src/lib/analytics/claim-visitor-activity";
+import { readFileSync } from "node:fs";
 import {
   decideAgentEmailVerification,
   decideAgentPhoneVerification,
+  emailVerificationNeedsHistory,
   emailVerificationTag,
+  evidenceByLeadId,
   historicalEmailEvidence,
   phoneVerificationTag,
   verificationIndicator,
+  verificationTagPalette,
+  type ContactVerificationStatus,
 } from "../src/lib/crm/contact-verification";
 import {
   qualificationBodyWithEmailStatus,
@@ -394,7 +400,234 @@ function testClaimIsolation() {
   assert.equal(canClaimVisitor("user-a", "user-b"), false);
 }
 
+function testListAndDetailShareOneLabel() {
+  const now = new Date("2026-12-11T15:00:00.000Z");
+  const verified = {
+    email: "bidhan@example.com",
+    emailVerifiedAt: now,
+    emailSystemVerifiedAt: null,
+    method: null,
+  };
+  const rows = [
+    {
+      leadId: "lead-system",
+      type: "email_system_verified",
+      body: "Email Verified by the System",
+      userId: null,
+      meta: { source: "email_open", channel: "email" },
+    },
+    {
+      leadId: "lead-agent",
+      type: "contact_verify",
+      body: "Account set to Verified Unlocked by agent",
+      userId: "agent-1",
+      meta: { channel: "email", verified: true },
+    },
+  ];
+  const evidence = evidenceByLeadId(rows);
+  assert.equal(
+    emailVerificationTag({ ...verified, evidence: evidence.get("lead-system") ?? null }),
+    "System Verified",
+  );
+  assert.equal(
+    emailVerificationTag({ ...verified, evidence: evidence.get("lead-agent") ?? null }),
+    "Agent Verified",
+  );
+  assert.equal(
+    emailVerificationTag({ ...verified, evidence: null }),
+    "Verified",
+    "historical generic verification is not upgraded",
+  );
+  assert.equal(evidence.get("lead-system"), "system");
+  assert.equal(evidence.get("other-tenant-lead"), undefined);
+  assert.equal(
+    emailVerificationNeedsHistory({ ...verified, method: "SYSTEM", emailSystemVerifiedAt: now }),
+    false,
+  );
+  assert.equal(emailVerificationNeedsHistory({ ...verified, override: "AGENT" }), false);
+
+  const states: ContactVerificationStatus[] = [
+    "OTP Verified",
+    "System Verified",
+    "Agent Verified",
+    "Verified",
+    "Unverified",
+    "Agent Unverified",
+    "Invalid",
+  ];
+  for (const status of states) {
+    assert.equal(verificationIndicator(status) === "check" || verificationIndicator(status) === "warn" || verificationIndicator(status) === "cross", true);
+    assert.ok(verificationTagPalette(false)[status].foreground);
+    assert.ok(verificationTagPalette(true)[status].background);
+    assert.notEqual(
+      verificationTagPalette(false)[status].foreground,
+      verificationTagPalette(true)[status].foreground,
+    );
+  }
+  assert.equal(verificationTagPalette(false)["System Verified"].foreground, "#345F9C");
+  assert.equal(verificationTagPalette(false).Verified.foreground, "#28754D");
+  assert.equal(verificationTagPalette(false).Unverified.foreground, "#777D84");
+  assert.equal(verificationTagPalette(false).Invalid.foreground, "#BC3541");
+
+  const list = readFileSync("src/app/api/mobile/v2/leads/route.ts", "utf8");
+  const detail = readFileSync("src/app/api/mobile/v2/leads/[leadId]/route.ts", "utf8");
+  const desk = readFileSync("src/app/(agent)/agent/leads/page.tsx", "utf8");
+  assert.match(list, /resolveEmailVerificationLabels/);
+  assert.match(desk, /resolveEmailVerificationLabels/);
+  assert.match(detail, /resolveEmailVerificationLabel/);
+  assert.doesNotMatch(list, /emailVerificationTag\(/);
+  assert.doesNotMatch(desk, /emailVerificationTag\(/);
+}
+
+function testHistoricalEvidenceBelongsToCurrentEmail() {
+  const current = "current@example.com";
+  const openRow = {
+    leadId: "lead",
+    type: "contact_verify",
+    body: "Email Verified by the System",
+    userId: null,
+    meta: {
+      source: "email_open",
+      channel: "email",
+      verified: true,
+      emailLogId: "log-current",
+    },
+  };
+  const bound = evidenceByLeadId([openRow], {
+    emailByLeadId: new Map([["lead", current]]),
+    emailByLogId: new Map([["log-current", "Current@Example.com"]]),
+  });
+  assert.equal(bound.get("lead"), "system");
+  assert.equal(
+    emailVerificationTag({
+      email: current,
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: null,
+      method: null,
+      evidence: bound.get("lead") ?? null,
+    }),
+    "System Verified",
+  );
+
+  const replaced = evidenceByLeadId([openRow], {
+    emailByLeadId: new Map([["lead", "replacement@example.com"]]),
+    emailByLogId: new Map([["log-current", current]]),
+  });
+  assert.equal(replaced.get("lead"), null);
+  assert.equal(
+    emailVerificationTag({
+      email: "replacement@example.com",
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: null,
+      method: null,
+      evidence: replaced.get("lead") ?? null,
+    }),
+    "Verified",
+    "a replacement address is not upgraded by older system proof",
+  );
+
+  const unbound = evidenceByLeadId(
+    [
+      {
+        ...openRow,
+        meta: { source: "email_open", channel: "email", verified: true },
+      },
+    ],
+    { emailByLeadId: new Map([["lead", current]]) },
+  );
+  assert.equal(unbound.get("lead"), null);
+
+  assert.equal(
+    historicalEmailEvidence(
+      [
+        {
+          type: "email_system_verified",
+          meta: { email: "old@example.com", method: "SYSTEM" },
+        },
+      ],
+      current,
+    ),
+    null,
+  );
+  assert.equal(
+    historicalEmailEvidence(
+      [
+        {
+          type: "email_system_verified",
+          meta: { email: "Current@Example.com", method: "SYSTEM" },
+        },
+      ],
+      current,
+    ),
+    "system",
+  );
+
+  const cleared = emailAddressChangeVerificationPatch(now);
+  assert.equal(
+    emailVerificationNeedsHistory({
+      email: "replacement@example.com",
+      emailVerifiedAt: cleared.emailVerified,
+      emailSystemVerifiedAt: cleared.emailSystemVerifiedAt,
+      method: cleared.emailVerificationMethod,
+    }),
+    false,
+  );
+  assert.equal(
+    emailVerificationTag({
+      email: "a@example.com",
+      emailVerifiedAt: now,
+      emailSystemVerifiedAt: null,
+      method: null,
+      evidence: "system",
+      override: "AGENT",
+      overrideAt: now,
+      overrideValue: "a@example.com",
+    }),
+    "Agent Verified",
+  );
+  assert.equal(
+    emailVerificationTag({
+      email: "a@example.com",
+      emailVerifiedAt: null,
+      emailSystemVerifiedAt: now,
+      method: "SYSTEM",
+    }),
+    "System Verified",
+    "account lock does not erase a system-verified contact",
+  );
+
+  assert.equal(formatPhoneDisplay("6472214949"), "(647) 221 - 4949");
+  assert.equal(formatPhoneDisplay("+16472214949"), "(647) 221 - 4949");
+  assert.equal(formatPhoneDisplay("+442071234567"), "+442071234567");
+  const telInput = readFileSync("src/components/ui/input.tsx", "utf8");
+  assert.match(telInput, /type === "tel"/);
+  assert.doesNotMatch(telInput, /type === "password"/);
+
+  const resolver = readFileSync("src/lib/crm/resolve-email-verification.ts", "utf8");
+  assert.equal((resolver.match(/\.findMany\(/g) ?? []).length, 2);
+  assert.match(resolver, /leadId: \{ in: leadIds \}/);
+  assert.match(resolver, /id: \{ in: logIds \}/);
+  const shortlist = readFileSync("src/lib/agent/send-shortlist-email.ts", "utf8");
+  assert.ok(
+    shortlist.indexOf("EMAIL_SUPPRESSED") < shortlist.indexOf("shortlist_emailed"),
+  );
+  assert.match(shortlist, /crmOptionalEmailDenied/);
+  assert.match(shortlist, /verifyLeadAccess/);
+  const share = readFileSync(
+    "src/lib/conversations/agent-conversation-listing-share.ts",
+    "utf8",
+  );
+  assert.match(share, /LISTING_FORBIDDEN/);
+  assert.match(share, /reason: "FORBIDDEN"/);
+  assert.match(share, /tx\.message\.create/);
+  const send = readFileSync("src/lib/email/client-send.ts", "utf8");
+  assert.match(send, /evaluateOptionalEmailSuppression/);
+  assert.match(send, /logClientEmail/);
+}
+
 testVerificationTags();
+testListAndDetailShareOneLabel();
+testHistoricalEvidenceBelongsToCurrentEmail();
 testQualificationEmailStatusDoesNotClaimDelivery();
 testAgentDoesNotDowngradeSystemOrOtp();
 testContactChangeClearsOnlyThatChannel();

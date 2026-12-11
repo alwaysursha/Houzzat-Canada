@@ -47,6 +47,7 @@ export async function recordEmailSystemVerifiedActivity(input: {
       meta: {
         channel: "email",
         method: "SYSTEM",
+        email: input.email.trim().toLowerCase(),
         workspaceId: lead.workspaceId,
       },
     });

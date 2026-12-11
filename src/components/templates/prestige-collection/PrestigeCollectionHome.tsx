@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
 import { resolvePrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import { PrestigeCollectionRails } from "./PrestigeCollectionRails";
@@ -68,7 +69,7 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
             {view.bio ? <p className={styles.lede}>{view.bio}</p> : null}
             <div className={styles.actions}>
               <Link className={styles.buttonGhost} href="/about">About {name}</Link>
-              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${formatPhoneDisplay(view.agentPhone)}`}>{formatPhoneDisplay(view.agentPhone)}</a> : null}
             </div>
           </div>
         </div>
@@ -172,12 +173,12 @@ export function PrestigeCollectionHome({ brand }: { brand: MarketingPresentation
             <p className={styles.lede}>Whether you are beginning a search, considering a sale or simply want a clear read on the market, the first conversation is straightforward and without obligation.</p>
             <div className={styles.actions}>
               <Link className={styles.button} href="/contact">Book a private call</Link>
-              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : null}
+              {view.agentPhone ? <a className={styles.linkLine} href={`tel:${formatPhoneDisplay(view.agentPhone)}`}>{formatPhoneDisplay(view.agentPhone)}</a> : null}
             </div>
           </div>
           <div className={styles.panel}>
             <p className={styles.kicker}>Direct</p>
-            {view.agentPhone ? <a className={styles.price} href={`tel:${view.agentPhone}`}>{view.agentPhone}</a> : <p className={styles.muted}>A phone number appears when it is saved on the workspace.</p>}
+            {view.agentPhone ? <a className={styles.price} href={`tel:${formatPhoneDisplay(view.agentPhone)}`}>{formatPhoneDisplay(view.agentPhone)}</a> : <p className={styles.muted}>A phone number appears when it is saved on the workspace.</p>}
             {view.email ? <p className={styles.muted}>{view.email}</p> : null}
             {view.brokerageName ? <p className={styles.muted}>{view.brokerageName}</p> : null}
             <Link className={styles.linkLine} href="/home-valuation">Request a valuation</Link>

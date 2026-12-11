@@ -10,6 +10,7 @@ import {
 } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { ROYAL_COLLECTION_ONE_TEMPLATE_ID } from "@/lib/tenancy/templates/types";
 import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import { RoyalCollectionLockup } from "./RoyalCollectionLockup";
 import { RoyalCollectionPreviewLink } from "./RoyalCollectionPreviewLink";
 import styles from "./royal-collection.module.css";
@@ -189,8 +190,8 @@ export function RoyalCollectionHeader({
             <p className={styles.utilityBrand}>{view.brandName}</p>
             <div className={styles.utilityActions}>
               {view.phone ? (
-                <a className={styles.utilityLink} href={`tel:${view.phone}`}>
-                  {view.phone}
+                <a className={styles.utilityLink} href={`tel:${formatPhoneDisplay(view.phone)}`}>
+                  {formatPhoneDisplay(view.phone)}
                 </a>
               ) : null}
               {view.email ? (

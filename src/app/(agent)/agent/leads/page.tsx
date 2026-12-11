@@ -18,10 +18,8 @@ import { computeHotnessMap, findOnlineUserIds } from "@/lib/agent/hotness";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { loadLeadsDashboardEngagement } from "@/lib/agent/leads-dashboard";
 import { selectPrimaryLeadsByCustomer } from "@/lib/agent/select-primary-leads-by-customer";
-import {
-  emailVerificationTag,
-  phoneVerificationTag,
-} from "@/lib/crm/contact-verification";
+import { phoneVerificationTag } from "@/lib/crm/contact-verification";
+import { resolveEmailVerificationLabels } from "@/lib/crm/resolve-email-verification";
 import { prisma } from "@/lib/prisma";
 import { PIPELINE_STATUSES, pipelineLabel } from "@/lib/agent/pipeline";
 import { cn } from "@/lib/utils";
@@ -155,6 +153,25 @@ export default async function AgentLeadsPage({
     ),
   ]);
 
+  const emailLabels = await resolveEmailVerificationLabels(
+    leads.flatMap((lead) =>
+      lead.customer
+        ? [
+            {
+              leadId: lead.id,
+              email: lead.customer.email,
+              emailVerifiedAt: lead.customer.emailVerified,
+              emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
+              method: lead.customer.emailVerificationMethod,
+              override: lead.customer.emailVerificationOverride,
+              overrideAt: lead.customer.emailVerificationOverrideAt,
+              overrideValue: lead.customer.emailVerificationOverrideValue,
+            },
+          ]
+        : [],
+    ),
+  );
+
   const rows: LeadRow[] = leads
     .map((l) => {
       const hot = hotMap.get(l.id)!;
@@ -190,15 +207,7 @@ export default async function AgentLeadsPage({
                 overrideAt: l.customer.phoneVerificationOverrideAt,
                 overrideValue: l.customer.phoneVerificationOverrideValue,
               }),
-              emailVerification: emailVerificationTag({
-                email: l.customer.email,
-                emailVerifiedAt: l.customer.emailVerified,
-                emailSystemVerifiedAt: l.customer.emailSystemVerifiedAt,
-                method: l.customer.emailVerificationMethod,
-                override: l.customer.emailVerificationOverride,
-                overrideAt: l.customer.emailVerificationOverrideAt,
-                overrideValue: l.customer.emailVerificationOverrideValue,
-              }),
+              emailVerification: emailLabels.get(l.id) ?? "Unverified",
               createdAt: l.customer.createdAt.toISOString(),
             }
           : null,

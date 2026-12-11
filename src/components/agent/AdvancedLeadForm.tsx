@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { LEAD_CONTACT_ATTESTATION } from "@/lib/agent/advanced-lead-request";
+import { formatPhoneAsYouType } from "@/lib/phone/format";
 
 type ConsentBasis = "" | "express" | "implied";
 
@@ -148,9 +149,10 @@ export function AdvancedLeadForm({
           Phone (optional)
           <input
             value={phone}
-            onChange={(event) => setPhone(event.target.value)}
+            onChange={(event) => setPhone(formatPhoneAsYouType(event.target.value))}
             autoComplete="tel"
             inputMode="tel"
+            placeholder="(123) 456 - 7890"
             className={`${fieldClass} mt-1`}
           />
         </label>

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { staffHardNavigate } from "@/components/site/StaffHardLink";
 import type { InvitePreview } from "@/lib/agent/accept-invite";
 import { rememberLoginCredentials } from "@/lib/auth/remembered-login";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 
 type InviteClientPreview = InvitePreview & {
   needsPasswordActivation?: boolean;
@@ -404,7 +405,9 @@ function AdminFilledProfile({ invite }: { invite: InviteClientPreview }) {
       <p className="mt-1 font-medium text-ink">
         {[invite.firstName, invite.lastName].filter(Boolean).join(" ") || invite.email}
       </p>
-      {invite.phone ? <p className="mt-0.5 text-xs">{invite.phone}</p> : null}
+      {invite.phone ? (
+        <p className="mt-0.5 text-xs">{formatPhoneDisplay(invite.phone)}</p>
+      ) : null}
       {invite.recoLicenseNumber ? (
         <p className="mt-0.5 text-xs">
           RECO {invite.recoLicenseNumber}

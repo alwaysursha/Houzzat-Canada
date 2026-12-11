@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { OwnerAppointmentActions } from "@/components/owner/OwnerAppointmentActions";
 import { requireOwnerUser } from "@/lib/owner/auth";
 import { prisma } from "@/lib/prisma";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 
 export const metadata = { title: "Owner viewings" };
 
@@ -53,7 +54,9 @@ export default async function OwnerViewingsPage() {
               </p>
               <p className="text-ink/65">
                 {appt.customer?.name ?? "Guest"} · {appt.customer?.email}
-                {appt.customer?.phone ? ` · ${appt.customer.phone}` : ""}
+                {appt.customer?.phone
+                  ? ` · ${formatPhoneDisplay(appt.customer.phone)}`
+                  : ""}
               </p>
               <OwnerAppointmentActions
                 appointmentId={appt.id}

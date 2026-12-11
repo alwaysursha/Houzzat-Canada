@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import {
   HIGH_OCTANE_COMMUNITY_GUIDES,
   HIGH_OCTANE_COMMUNITY_PHOTO_CREDITS,
@@ -280,7 +281,7 @@ export function RoyalCollectionContactPage({ view }: { view: RoyalCollectionView
           <p>
             {view.phone ? (
               <>
-                <a href={`tel:${view.phone}`}>{view.phone}</a>
+                <a href={`tel:${formatPhoneDisplay(view.phone)}`}>{formatPhoneDisplay(view.phone)}</a>
                 <br />
               </>
             ) : null}
