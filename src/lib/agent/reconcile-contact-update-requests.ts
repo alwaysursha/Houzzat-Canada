@@ -130,6 +130,7 @@ export async function reconcileVerifiedContactUpdateRequests(): Promise<ContactU
     const leadIds: string[] = [];
     const customerByLead = new Map<string, string>();
     for (const lead of leads) {
+      if (!lead.customerId) continue;
       const user = userById.get(lead.customerId);
       if (!user || !sameWorkspace(user.workspaceId, lead.workspaceId)) continue;
       leadIds.push(lead.id);
