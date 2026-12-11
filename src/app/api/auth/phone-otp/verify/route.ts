@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCustomerUser } from "@/lib/account";
 import { verifyPhoneOtp } from "@/lib/auth/phone-otp";
+import { recordPhoneOtpVerifiedActivity } from "@/lib/crm/verification-activity";
 import { prisma } from "@/lib/prisma";
 import { scheduleAgentNewLeadSignupSms } from "@/lib/sms/automations/triggers";
 
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
   });
   // Idempotent agent SMS if create-time send was missed; never arms welcome chat.
   if (lead) scheduleAgentNewLeadSignupSms(lead.id);
+  await recordPhoneOtpVerifiedActivity(user.id);
 
   return NextResponse.json({ ok: true });
 }

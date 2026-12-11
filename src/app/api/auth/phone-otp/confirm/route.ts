@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCustomerUser } from "@/lib/account";
 import { verifyPhoneOtp } from "@/lib/auth/phone-otp";
+import { recordPhoneOtpVerifiedActivity } from "@/lib/crm/verification-activity";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -44,5 +45,6 @@ export async function POST(request: Request) {
       { status: result.status },
     );
   }
+  await recordPhoneOtpVerifiedActivity(user.id);
   return NextResponse.json({ ok: true });
 }

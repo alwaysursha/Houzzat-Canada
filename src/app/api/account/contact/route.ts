@@ -5,6 +5,8 @@ import {
   applyCanonicalCustomerContact,
 } from "@/lib/agent/lead-info-change";
 import { logContactActivityForCustomer } from "@/lib/agent/log-contact-activity";
+import { leadIdForCustomer } from "@/lib/crm/record-lead-activity";
+import { recordContactVerificationReset } from "@/lib/crm/verification-activity";
 import { scheduleLeadInfoUpdatedForCustomer } from "@/lib/notifications/staff-events";
 import { isDatabaseUnavailableError } from "@/lib/errors";
 import {
@@ -145,6 +147,25 @@ export async function PATCH(request: Request) {
             changes: applied.changes.map((c) => c.label),
           },
         });
+        const resetLead = await leadIdForCustomer(user.id);
+        if (resetLead) {
+          if (applied.changes.some((change) => change.kind === "email") && updated.email) {
+            await recordContactVerificationReset({
+              leadId: resetLead.id,
+              actorUserId: user.id,
+              channel: "email",
+              valueKey: updated.email,
+            });
+          }
+          if (applied.changes.some((change) => change.kind === "cellphone")) {
+            await recordContactVerificationReset({
+              leadId: resetLead.id,
+              actorUserId: user.id,
+              channel: "phone",
+              valueKey: updated.phoneE164 ?? updated.phone ?? "cleared",
+            });
+          }
+        }
       } catch (error) {
         try {
           logJsonApi({

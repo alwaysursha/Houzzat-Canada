@@ -10,6 +10,22 @@ export function labelActivity(type: string) {
       return "Contact updated by customer";
     case "contact_update":
       return "Contact updated";
+    case "phone_otp_verified":
+      return "Cell Number OTP Verified";
+    case "email_system_verified":
+      return "Email System Verified";
+    case "phone_agent_verified":
+      return "Cell Number Agent Verified";
+    case "email_agent_verified":
+      return "Email Agent Verified";
+    case "contact_verification_reset":
+      return "Contact Verification Reset";
+    case "qualification_completed":
+      return "Qualification Questions Completed";
+    case "qualification_answers_updated":
+      return "Qualification Answers Updated";
+    case "lead_registered":
+      return "New lead registration";
     case "property_watch_removed":
       return "Property Watch stopped";
     case "area_watch_removed":
@@ -55,6 +71,10 @@ export function leadActivityDisplayTitle(input: {
       return "Email alerts turned off";
     }
     return "Notifications turned off";
+  }
+
+  if (input.type === "contact_verify" && meta?.source === "email_open") {
+    return "Email System Verified";
   }
 
   if (input.type === "contact_updated_by_customer") {

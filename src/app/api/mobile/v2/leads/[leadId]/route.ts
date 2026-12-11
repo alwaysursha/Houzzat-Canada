@@ -18,6 +18,12 @@
 
 import { NextResponse } from "next/server";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
+import {
+  emailVerificationTag,
+  phoneVerificationTag,
+} from "@/lib/crm/contact-verification";
+import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
+import { loadMobileJourneyActivities } from "@/lib/crm/mobile-lead-journey";
 import { prisma } from "@/lib/prisma";
 import { authenticateMobileRequest } from "@/lib/mobile/v2/auth-guard";
 
@@ -117,7 +123,9 @@ export async function GET(
         lostReason: true,
         winReason: true,
         utmSource: true,
+        utmMedium: true,
         utmCampaign: true,
+        captureContext: true,
         createdAt: true,
         updatedAt: true,
         customer: {
@@ -133,6 +141,10 @@ export async function GET(
             caslConsentAt: true,
             emailAlertsEnabled: true,
             emailVerified: true,
+            emailSystemVerifiedAt: true,
+            emailVerificationMethod: true,
+            phoneVerifiedAt: true,
+            phoneOtpVerifiedAt: true,
             emailUpdateRequestedAt: true,
             phoneUpdateRequestedAt: true,
           },
@@ -198,6 +210,20 @@ export async function GET(
     }
 
     const isPond = lead.assignedAgentId === null;
+    const [acquisition, journey] = await Promise.all([
+      loadLeadAcquisition({
+        customerId: lead.customer?.id ?? null,
+        createdAt: lead.createdAt,
+        utmSource: lead.utmSource,
+        utmMedium: lead.utmMedium,
+        utmCampaign: lead.utmCampaign,
+        listingMls: lead.listingMls,
+        captureContext: lead.captureContext,
+      }),
+      lead.customer
+        ? loadMobileJourneyActivities(lead.customer.id)
+        : Promise.resolve([]),
+    ]);
 
     const formattedLead = {
       id: lead.id,
@@ -215,6 +241,7 @@ export async function GET(
       winReason: lead.winReason,
       utmSource: lead.utmSource,
       utmCampaign: lead.utmCampaign,
+      acquisition,
       createdAt: lead.createdAt.toISOString(),
       updatedAt: lead.updatedAt.toISOString(),
       customer: lead.customer
@@ -233,6 +260,17 @@ export async function GET(
               : null,
             emailAlertsEnabled: lead.customer.emailAlertsEnabled,
             emailVerified: Boolean(lead.customer.emailVerified),
+            phoneVerification: phoneVerificationTag({
+              phone: lead.customer.phone,
+              phoneOtpVerifiedAt: lead.customer.phoneOtpVerifiedAt,
+              phoneVerifiedAt: lead.customer.phoneVerifiedAt,
+            }),
+            emailVerification: emailVerificationTag({
+              email: lead.customer.email,
+              emailVerifiedAt: lead.customer.emailVerified,
+              emailSystemVerifiedAt: lead.customer.emailSystemVerifiedAt,
+              method: lead.customer.emailVerificationMethod,
+            }),
             emailUpdateRequestedAt: lead.customer.emailUpdateRequestedAt
               ? lead.customer.emailUpdateRequestedAt.toISOString()
               : null,
@@ -271,8 +309,13 @@ export async function GET(
           };
         });
         // Float pinned notes to top (web CrmTimeline / customer-timeline parity)
-        const pinnedItems = mapped.filter((a) => a.pinned);
-        const rest = mapped.filter((a) => !a.pinned);
+        const seen = new Set(mapped.map((item) => item.id));
+        const journeyItems = journey.filter((item) => !seen.has(item.id));
+        const combined = [...mapped, ...journeyItems].sort((a, b) =>
+          a.createdAt < b.createdAt ? 1 : -1,
+        );
+        const pinnedItems = combined.filter((a) => "pinned" in a && a.pinned);
+        const rest = combined.filter((a) => !("pinned" in a && a.pinned));
         return [...pinnedItems, ...rest];
       })(),
       counts: {

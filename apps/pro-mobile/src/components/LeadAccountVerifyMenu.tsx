@@ -18,70 +18,70 @@ import {
   type AccountAccessStatus,
 } from "../lib/account-access";
 
-function VerifiedBadge({ size = 16 }: { size?: number }) {
+const SHIELD_GREY = "#777D84";
+const SHIELD_VERIFIED = "#28754D";
+
+function ShieldFrame({
+  color,
+  size,
+  children,
+}: {
+  color: string;
+  size: number;
+  children: React.ReactNode;
+}) {
   return (
-    <View
-      style={[
-        styles.verifiedBadge,
-        { width: size, height: size, borderRadius: size / 2 },
-      ]}
-    >
-      <Text style={[styles.verifiedCheck, { fontSize: size * 0.55 }]}>✓</Text>
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          width: size * 0.78,
+          height: size * 0.88,
+          borderWidth: 1.4,
+          borderColor: color,
+          borderTopLeftRadius: size * 0.16,
+          borderTopRightRadius: size * 0.16,
+          borderBottomLeftRadius: size * 0.38,
+          borderBottomRightRadius: size * 0.38,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {children}
+      </View>
     </View>
   );
 }
 
-function UnlockIcon({ color, size = 16 }: { color: string; size?: number }) {
+function LockMark({
+  color,
+  size,
+  open,
+}: {
+  color: string;
+  size: number;
+  open: boolean;
+}) {
   return (
-    <View style={{ width: size, height: size, alignItems: "center" }}>
+    <View style={{ width: size * 0.42, height: size * 0.42, alignItems: "center" }}>
       <View
         style={{
-          width: size * 0.45,
-          height: size * 0.28,
-          borderWidth: 1.5,
+          width: size * 0.22,
+          height: size * 0.14,
+          borderWidth: 1.2,
           borderBottomWidth: 0,
           borderColor: color,
-          borderTopLeftRadius: size * 0.25,
-          borderTopRightRadius: size * 0.25,
-          marginTop: 1,
-          transform: [{ translateX: -size * 0.08 }],
+          borderTopLeftRadius: size * 0.1,
+          borderTopRightRadius: size * 0.1,
+          transform: open ? [{ translateX: -size * 0.05 }] : undefined,
         }}
       />
       <View
         style={{
-          width: size * 0.7,
-          height: size * 0.48,
-          borderRadius: 2,
+          width: size * 0.28,
+          height: size * 0.18,
+          borderRadius: 1.5,
           backgroundColor: color,
-          marginTop: -1,
-        }}
-      />
-    </View>
-  );
-}
-
-function LockIcon({ color, size = 16 }: { color: string; size?: number }) {
-  return (
-    <View style={{ width: size, height: size, alignItems: "center" }}>
-      <View
-        style={{
-          width: size * 0.45,
-          height: size * 0.28,
-          borderWidth: 1.5,
-          borderBottomWidth: 0,
-          borderColor: color,
-          borderTopLeftRadius: size * 0.25,
-          borderTopRightRadius: size * 0.25,
-          marginTop: 1,
-        }}
-      />
-      <View
-        style={{
-          width: size * 0.7,
-          height: size * 0.48,
-          borderRadius: 2,
-          backgroundColor: color,
-          marginTop: -1,
+          marginTop: -0.5,
         }}
       />
     </View>
@@ -97,11 +97,25 @@ function StatusIcon({
 }) {
   switch (status) {
     case "verified_unlocked":
-      return <VerifiedBadge size={size} />;
+      return (
+        <ShieldFrame color={SHIELD_VERIFIED} size={size}>
+          <Text style={{ color: SHIELD_VERIFIED, fontSize: size * 0.42, fontWeight: "700", marginTop: -1 }}>
+            ✓
+          </Text>
+        </ShieldFrame>
+      );
     case "unverified_unlocked":
-      return <UnlockIcon color="#CA8A04" size={size} />;
+      return (
+        <ShieldFrame color={SHIELD_GREY} size={size}>
+          <LockMark color={SHIELD_GREY} size={size} open />
+        </ShieldFrame>
+      );
     case "unverified_locked":
-      return <LockIcon color="#94A3B8" size={size} />;
+      return (
+        <ShieldFrame color={SHIELD_GREY} size={size}>
+          <LockMark color={SHIELD_GREY} size={size} open={false} />
+        </ShieldFrame>
+      );
     default: {
       const _exhaustive: never = status;
       return _exhaustive;
@@ -278,16 +292,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#94A3B8",
     marginTop: 1,
-  },
-  verifiedBadge: {
-    backgroundColor: "#6B9FD4",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  verifiedCheck: {
-    color: "#FFFFFF",
-    fontWeight: "800",
-    lineHeight: 12,
   },
   overlay: {
     flex: 1,

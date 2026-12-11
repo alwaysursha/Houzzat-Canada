@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireCustomerUser } from "@/lib/account";
 import { rehashPhoneCredentialForEdit } from "@/lib/auth/phone-credential";
 import { sendPhoneOtp } from "@/lib/auth/phone-otp";
+import { recordContactVerificationReset } from "@/lib/crm/verification-activity";
+import { leadIdForCustomer } from "@/lib/crm/record-lead-activity";
 import { prisma } from "@/lib/prisma";
 import { parsePhoneColumnsForWrite } from "@/lib/sms/e164";
 
@@ -80,9 +82,21 @@ export async function POST(request: Request) {
       phone: phoneColumns.columns.phone ?? null,
       phoneE164: phoneColumns.columns.phoneE164 ?? null,
       phoneOtpVerifiedAt: null,
+      phoneVerifiedAt: null,
+      phoneVerifiedByUserId: null,
       ...(passwordHash ? { password: passwordHash } : {}),
     },
   });
+
+  const lead = await leadIdForCustomer(user.id);
+  if (lead) {
+    await recordContactVerificationReset({
+      leadId: lead.id,
+      actorUserId: user.id,
+      channel: "phone",
+      valueKey: phoneE164,
+    });
+  }
 
   const sent = await sendPhoneOtp({
     db: prisma,

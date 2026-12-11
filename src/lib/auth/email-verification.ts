@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth/workspace-identity";
 import { resolveTrustedRequestOrigin } from "@/lib/tenancy/resolve-trusted-request-origin";
 import { resolveRequestTenancy } from "@/lib/tenancy/resolve-request-tenancy";
+import { recordEmailSystemVerifiedActivity } from "@/lib/crm/verification-activity";
 
 export const VERIFY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Min gap between verification emails for the same address. */
@@ -368,10 +369,19 @@ export async function consumeEmailVerificationToken(
     };
   }
 
+  const verifiedAt = new Date();
+  const existingProof = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { emailSystemVerifiedAt: true },
+  });
   await prisma.$transaction([
     prisma.user.update({
       where: { id: user.id },
-      data: { emailVerified: new Date() },
+      data: {
+        emailVerified: verifiedAt,
+        emailVerificationMethod: "SYSTEM",
+        emailSystemVerifiedAt: existingProof?.emailSystemVerifiedAt ?? verifiedAt,
+      },
     }),
     prisma.verificationToken.deleteMany({
       where: {
@@ -383,6 +393,11 @@ export async function consumeEmailVerificationToken(
       },
     }),
   ]);
+
+  await recordEmailSystemVerifiedActivity({
+    userId: user.id,
+    email: parsed.email,
+  });
 
   return {
     ok: true,

@@ -218,6 +218,7 @@ export function SignUpForm({
       gclid: clickIds.gclid ?? null,
       gbraid: clickIds.gbraid ?? null,
       wbraid: clickIds.wbraid ?? null,
+      msclkid: clickIds.msclkid ?? null,
     });
 
     let response: Response;

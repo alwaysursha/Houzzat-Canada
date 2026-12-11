@@ -19,6 +19,8 @@ import {
   scheduleSellerClaimPropertyNotify,
   scheduleSignupQualificationCompletedNotify,
 } from "@/lib/notifications/signup-lead-notify";
+import { formatQualificationSummary } from "@/lib/crm/lead-acquisition";
+import { recordLeadActivityOnce } from "@/lib/crm/record-lead-activity";
 import { prisma } from "@/lib/prisma";
 import { applySellerPropertyClaim } from "@/lib/property-address/apply-seller-claim";
 import {
@@ -373,6 +375,37 @@ export async function POST(request: Request) {
         minBaths: data.minBaths,
         transactionType: data.transactionType,
       });
+      try {
+        const prefLead = await prisma.lead.findFirst({
+          where: { customerId: user.id, workspaceId },
+          select: { id: true },
+        });
+        const summary = formatQualificationSummary({
+          ownsHome: null,
+          mortgageFinancing: null,
+          purchaseTimeframe: null,
+          cities: data.cities ?? [],
+          propertyTypes: data.propertyTypes ?? [],
+          minPrice: data.minPrice ?? null,
+          maxPrice: data.maxPrice ?? null,
+          minBeds: data.minBeds ?? null,
+        });
+        if (prefLead && summary) {
+          await recordLeadActivityOnce({
+            leadId: prefLead.id,
+            userId: user.id,
+            type: "qualification_answers_updated",
+            body: `Qualification Answers Updated\n${summary}`,
+            dedupeKey: `qualification-answers:${prefLead.id}:${summary}`,
+            meta: { workspaceId, submission: saved.id },
+          });
+        }
+      } catch (error) {
+        console.error(
+          "[crm] qualification update activity failed",
+          error instanceof Error ? error.name : "error",
+        );
+      }
       return NextResponse.json({
         ok: true,
         savedSearchTouched: true,
@@ -436,6 +469,57 @@ export async function POST(request: Request) {
         where: { id: user.id },
         data: { qualificationCompletedAt: new Date() },
       });
+
+      if (lead) {
+        try {
+          const answers = await prisma.user.findFirst({
+            where: { id: user.id, workspaceId },
+            select: {
+              ownsHome: true,
+              mortgageFinancing: true,
+              purchaseTimeframe: true,
+              buyerConfirmedPreference: {
+                select: {
+                  cities: true,
+                  propertyTypes: true,
+                  minPrice: true,
+                  maxPrice: true,
+                  minBeds: true,
+                },
+              },
+            },
+          });
+          const preference = answers?.buyerConfirmedPreference;
+          const summary = formatQualificationSummary({
+            ownsHome: answers?.ownsHome ?? null,
+            mortgageFinancing: answers?.mortgageFinancing ?? null,
+            purchaseTimeframe: answers?.purchaseTimeframe ?? null,
+            cities: preference?.cities ?? [],
+            propertyTypes: preference?.propertyTypes ?? [],
+            minPrice: preference?.minPrice ?? null,
+            maxPrice: preference?.maxPrice ?? null,
+            minBeds: preference?.minBeds ?? null,
+          });
+          await recordLeadActivityOnce({
+            leadId: lead.id,
+            userId: user.id,
+            type: "qualification_completed",
+            body: summary
+              ? `Qualification Questions Completed\n${summary}`
+              : "Qualification Questions Completed",
+            dedupeKey: `qualification-completed:${lead.id}`,
+            meta: {
+              workspaceId,
+              submission: "qualification-complete",
+            },
+          });
+        } catch (error) {
+          console.error(
+            "[crm] qualification activity failed",
+            error instanceof Error ? error.name : "error",
+          );
+        }
+      }
 
       if (lead?.assignedAgentId) {
         scheduleSignupQualificationCompletedNotify({

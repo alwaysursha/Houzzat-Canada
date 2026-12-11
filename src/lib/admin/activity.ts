@@ -1,4 +1,5 @@
 import type { ActivityEventType, Prisma } from "@prisma/client";
+import { claimAnonymousVisitorActivity } from "@/lib/analytics/claim-visitor-activity";
 import { mlsNumberFromListingPath } from "@/lib/listings/listing-path";
 import { prisma } from "@/lib/prisma";
 
@@ -140,12 +141,48 @@ export async function ingestActivityBeacon(
     };
   }
 
+  const resolvedUserId = opts.userId ?? visitor.userId ?? null;
+  if (resolvedUserId && visitor.userId && visitor.userId !== resolvedUserId) {
+    return {
+      visitorId: visitor.id,
+      sessionId: session.id,
+      eventId: null,
+      previousLastSeenAt,
+    };
+  }
+
+  if (type === "LISTING_VIEW" && mlsNumber) {
+    const recent = await prisma.activityEvent.findFirst({
+      where: {
+        visitorId: visitor.id,
+        type: "LISTING_VIEW",
+        mlsNumber,
+        createdAt: { gte: new Date(Date.now() - 45_000) },
+      },
+      select: { id: true },
+    });
+    if (recent) {
+      if (resolvedUserId && !visitor.userId) {
+        await claimAnonymousVisitorActivity({
+          userId: resolvedUserId,
+          visitorId: visitor.id,
+        });
+      }
+      return {
+        visitorId: visitor.id,
+        sessionId: session.id,
+        eventId: recent.id,
+        previousLastSeenAt,
+      };
+    }
+  }
+
   const event = await prisma.activityEvent.create({
     data: {
       type,
       visitorId: visitor.id,
       sessionId: session.id,
-      userId: opts.userId ?? visitor.userId ?? undefined,
+      userId: resolvedUserId ?? undefined,
       path: path ?? undefined,
       title: title ?? undefined,
       mlsNumber: mlsNumber ?? undefined,
@@ -156,6 +193,13 @@ export async function ingestActivityBeacon(
       meta: (payload.meta ?? undefined) as Prisma.InputJsonValue | undefined,
     },
   });
+
+  if (resolvedUserId && !visitor.userId) {
+    await claimAnonymousVisitorActivity({
+      userId: resolvedUserId,
+      visitorId: visitor.id,
+    });
+  }
 
   return {
     visitorId: visitor.id,

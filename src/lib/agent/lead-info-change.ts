@@ -66,12 +66,17 @@ export type CanonicalCustomerPatch = {
     name?: string;
     email?: string;
     emailVerified?: Date | null;
+    emailSystemVerifiedAt?: Date | null;
+    emailVerificationMethod?: string | null;
+    emailVerifiedByUserId?: string | null;
     emailUpdateRequestedAt?: Date | null;
     emailVerifyNudgeDueAt?: Date | null;
     emailVerifyNudgeSentAt?: Date | null;
     phone?: string | null;
     phoneE164?: string | null;
     phoneVerifiedAt?: Date | null;
+    phoneOtpVerifiedAt?: Date | null;
+    phoneVerifiedByUserId?: string | null;
     phoneUpdateRequestedAt?: Date | null;
     homeAddress?: string;
     homeLat?: number | null;
@@ -230,6 +235,8 @@ export function buildCanonicalCustomerPatch(
           Object.assign(data, parsed.columns as PhoneColumnsForWrite);
           data.phoneUpdateRequestedAt = null;
           data.phoneVerifiedAt = null;
+          data.phoneOtpVerifiedAt = null;
+          data.phoneVerifiedByUserId = null;
           changes.push({
             kind: "cellphone",
             label: current.phone?.trim()
