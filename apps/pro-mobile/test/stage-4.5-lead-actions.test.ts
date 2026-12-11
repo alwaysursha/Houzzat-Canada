@@ -13,6 +13,16 @@ import {
 } from "../src/types/token-helpers";
 import { contactSmsHref, contactTelHref } from "../src/lib/contact-e164";
 
+type LeadStatus =
+  | "NEW_LEAD"
+  | "ATTEMPTED_CONTACT"
+  | "CONTACTED"
+  | "APPT_SET"
+  | "APPT_MET"
+  | "ACTIVE_CLIENT"
+  | "PENDING_CLIENT"
+  | "PAST_CLIENT";
+
 const CANONICAL_STATUSES: LeadStatus[] = [
   "NEW_LEAD",
   "ATTEMPTED_CONTACT",

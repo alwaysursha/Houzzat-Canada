@@ -208,6 +208,11 @@ function runStage511Tests() {
       leadId: "lead_2",
     });
     assert.deepEqual(resolvePushNavTarget("/agent/tasks"), { kind: "tasks" });
+    assert.deepEqual(resolvePushNavTarget("/agent/chats?lead=lead_3"), {
+      kind: "chat",
+      leadId: "lead_3",
+    });
+    assert.deepEqual(resolvePushNavTarget("/agent/chats"), { kind: "chats" });
     assert.deepEqual(resolvePushNavTarget("/agent/unknown"), { kind: "home" });
     assert.deepEqual(resolvePushNavTarget("https://tenant-canary.houzzatpro.com"), {
       kind: "home",

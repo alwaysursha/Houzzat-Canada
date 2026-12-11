@@ -65,11 +65,17 @@ class HouzzatProFirebaseMessagingService : FirebaseMessagingService() {
                     ?: ""
             val href = message.data["href"].orEmpty()
             val type = message.data["type"].orEmpty()
+            val leadId = message.data["leadId"].orEmpty()
+            val conversationId = message.data["conversationId"].orEmpty()
+            val messageId = message.data["messageId"].orEmpty()
 
             val tap = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("href", href)
                 putExtra("type", type)
+                putExtra("leadId", leadId)
+                putExtra("conversationId", conversationId)
+                putExtra("messageId", messageId)
             }
             val requestCode = (System.currentTimeMillis() and 0x7fffffff).toInt()
             val pendingFlags =

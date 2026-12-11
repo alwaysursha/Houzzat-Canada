@@ -77,7 +77,7 @@ export function MoreUtilityScreen({ utilityId, onBack }: MoreUtilityScreenProps)
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#F4F7F5",
+    backgroundColor: "#F5F7FA",
   },
   topBar: {
     flexDirection: "row",

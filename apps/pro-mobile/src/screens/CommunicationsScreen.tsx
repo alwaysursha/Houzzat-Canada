@@ -21,6 +21,8 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { setPlayUpdateBusy } from "../lib/play-app-update";
+import { messageComposerBlocksPlayUpdate } from "../lib/play-app-update-policy";
 import { EmailHtmlPreview } from "../components/EmailHtmlPreview";
 import { isEmailHtmlPreviewSupported } from "../components/email-html-preview-support";
 import {
@@ -143,6 +145,14 @@ export function CommunicationsScreen({
   const [subject, setSubject] = useState(DEFAULT_SUBJECT);
   const [body, setBody] = useState(DEFAULT_BODY);
   const [sendPending, setSendPending] = useState(false);
+  const composing = messageComposerBlocksPlayUpdate({
+    draft: composerOpen ? `${subject}\n${body}` : "",
+    sending: sendPending,
+  });
+  useEffect(() => {
+    setPlayUpdateBusy("communications", composing);
+    return () => setPlayUpdateBusy("communications", false);
+  }, [composing]);
   const [sendMessage, setSendMessage] = useState<string | null>(null);
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -510,8 +520,9 @@ export function CommunicationsScreen({
         </ScrollView>
       )}
 
+      {selectedId ? (
       <Modal
-        visible={Boolean(selectedId)}
+        visible
         animationType="slide"
         onRequestClose={closeDetail}
       >
@@ -639,6 +650,7 @@ export function CommunicationsScreen({
           ) : null}
         </View>
       </Modal>
+      ) : null}
     </View>
   );
 }

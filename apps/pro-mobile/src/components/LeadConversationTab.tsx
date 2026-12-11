@@ -20,30 +20,40 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
+import { setPlayUpdateBusy } from "../lib/play-app-update";
+import { messageComposerBlocksPlayUpdate } from "../lib/play-app-update-policy";
+import { ChatMessageBubble, PeerTypingNotice } from "./ChatMessageBubble";
 import {
-  formatChatsInboxTime,
   unwrapChatPanel,
   unwrapChatSentMessage,
-  type MobileChatMessage,
   type MobileChatPanel,
 } from "../lib/chats-response";
 
 type LeadConversationTabProps = {
   leadId: string;
   workspaceId: string | undefined;
+  /** Fill the screen instead of the short tab strip. */
+  fill?: boolean;
 };
 
 export function LeadConversationTab({
   leadId,
   workspaceId,
+  fill = false,
 }: LeadConversationTabProps) {
   const [panel, setPanel] = useState<MobileChatPanel | null>(null);
+  const [typingAt, setTypingAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [channel, setChannel] = useState<"CHAT" | "SMS">("CHAT");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const composing = messageComposerBlocksPlayUpdate({ draft, sending });
+  useEffect(() => {
+    setPlayUpdateBusy("lead-chat", composing);
+    return () => setPlayUpdateBusy("lead-chat", false);
+  }, [composing]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const markedReadRef = useRef<string | null>(null);
 
@@ -72,6 +82,7 @@ export function LeadConversationTab({
         setLoadingOlder(false);
         return;
       }
+      if (!isOlder) setTypingAt(Date.now());
       setPanel((prev) => {
         if (isOlder && prev) {
           const seen = new Set(prev.messages.map((m) => m.id));
@@ -93,6 +104,7 @@ export function LeadConversationTab({
   useEffect(() => {
     markedReadRef.current = null;
     setPanel(null);
+    setTypingAt(null);
     setDraft("");
     setChannel("CHAT");
     setSendError(null);
@@ -199,16 +211,23 @@ export function LeadConversationTab({
 
   return (
     <KeyboardAvoidingView
-      style={styles.root}
+      style={[styles.root, fill && styles.rootFill]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
     >
-      <Text style={styles.hint}>
-        Chat with this lead — same conversation as the Chats tab and desktop CRM.
-      </Text>
+      {fill ? null : (
+        <Text style={styles.hint}>
+          Chat with this lead — same conversation as the Chats tab and desktop CRM.
+        </Text>
+      )}
+      <PeerTypingNotice
+        active={panel?.peerTyping === true}
+        receivedAt={typingAt}
+      />
       <ScrollView
-        style={styles.list}
+        style={fill ? styles.listFill : styles.list}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
       >
         {panel?.page.hasMore ? (
           <TouchableOpacity
@@ -227,13 +246,42 @@ export function LeadConversationTab({
           <Text style={styles.muted}>No messages yet.</Text>
         ) : (
           (panel?.messages ?? []).map((item) => (
-            <MessageBubble key={item.id} message={item} />
+            <ChatMessageBubble
+              key={item.id}
+              message={item}
+              peerLastReadAt={panel?.conversation.customerLastReadAt ?? null}
+              onToggleReaction={(messageId, key) => {
+                void mobileApiClient
+                  .post<{ reactions?: MobileChatPanel["messages"][number]["reactions"] }>(
+                    `/leads/${encodeURIComponent(leadId)}/conversation/messages/${encodeURIComponent(messageId)}/reactions`,
+                    { key },
+                  )
+                  .then((res) => {
+                    if (!res.ok) return;
+                    const reactions = (res.data as { data?: { reactions?: unknown } }).data
+                      ?.reactions;
+                    if (!reactions) return;
+                    setPanel((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            messages: prev.messages.map((message) =>
+                              message.id === messageId
+                                ? { ...message, reactions }
+                                : message,
+                            ),
+                          }
+                        : prev,
+                    );
+                  });
+              }}
+            />
           ))
         )}
       </ScrollView>
 
       {canSend ? (
-        <View style={styles.composer}>
+        <View style={[styles.composer, fill && styles.composerFill]}>
           <View style={styles.channelRow}>
             <Chip
               label="Chat"
@@ -287,54 +335,6 @@ export function LeadConversationTab({
   );
 }
 
-function MessageBubble({ message }: { message: MobileChatMessage }) {
-  const isAgent =
-    message.senderKind === "AGENT" || message.senderKind === "SYSTEM";
-  const isDeleted = Boolean(message.deletedAt);
-  const body = isDeleted
-    ? "This message was deleted"
-    : message.body?.trim() ||
-      (message.kind === "SYSTEM_CARD" ? "Update" : "");
-
-  return (
-    <View
-      style={[
-        styles.bubbleWrap,
-        isAgent ? styles.bubbleWrapAgent : styles.bubbleWrapCustomer,
-      ]}
-    >
-      <View
-        style={[
-          styles.bubble,
-          isAgent ? styles.bubbleAgent : styles.bubbleCustomer,
-        ]}
-      >
-        {!isAgent ? (
-          <Text style={styles.bubbleSender}>{message.senderName}</Text>
-        ) : null}
-        <Text
-          style={[
-            styles.bubbleBody,
-            isAgent ? styles.bubbleBodyAgent : styles.bubbleBodyCustomer,
-            isDeleted && styles.bubbleDeleted,
-          ]}
-        >
-          {body}
-        </Text>
-        <Text
-          style={[
-            styles.bubbleMeta,
-            isAgent ? styles.bubbleMetaAgent : styles.bubbleMetaCustomer,
-          ]}
-        >
-          {message.channel === "SMS" ? "SMS · " : ""}
-          {formatChatsInboxTime(message.createdAt)}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 function Chip({
   label,
   active,
@@ -359,6 +359,7 @@ function Chip({
 
 const styles = StyleSheet.create({
   root: { minHeight: 320 },
+  rootFill: { flex: 1, minHeight: 0, backgroundColor: "#F8FAFC" },
   hint: {
     fontSize: 12,
     color: "#64748B",
@@ -371,7 +372,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   list: { maxHeight: 360 },
-  listContent: { paddingVertical: 8, gap: 4 },
+  listFill: { flex: 1 },
+  listContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 4 },
   loadOlder: { alignItems: "center", paddingVertical: 8 },
   loadOlderText: { fontSize: 12, fontWeight: "600", color: "#0F766E" },
   muted: { fontSize: 13, color: "#64748B", textAlign: "center" },
@@ -419,6 +421,11 @@ const styles = StyleSheet.create({
     borderTopColor: "#E2E8F0",
     paddingTop: 8,
     gap: 8,
+    backgroundColor: "#FFFFFF",
+  },
+  composerFill: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
   },
   locked: {
     borderTopWidth: 1,
@@ -439,7 +446,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "600", color: "#64748B" },
   chipTextActive: { color: "#0F766E" },
   smsHint: { fontSize: 11, color: "#B45309" },
-  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  composerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   input: {
     flex: 1,
     minHeight: 40,

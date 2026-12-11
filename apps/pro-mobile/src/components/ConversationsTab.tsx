@@ -545,8 +545,9 @@ export function ConversationsTab({
         </TouchableOpacity>
       ) : null}
 
+      {preview ? (
       <Modal
-        visible={Boolean(preview)}
+        visible
         animationType="slide"
         transparent
         onRequestClose={() => setPreview(null)}
@@ -616,6 +617,7 @@ export function ConversationsTab({
           </View>
         </View>
       </Modal>
+      ) : null}
     </View>
   );
 }

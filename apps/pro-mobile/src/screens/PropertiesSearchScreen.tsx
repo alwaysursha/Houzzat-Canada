@@ -35,6 +35,7 @@ import {
   PropertyListingCard,
 } from "../components/PropertyListingCard";
 import { mobileApiClient } from "../api/client";
+import { PropertyResultsMap } from "../components/PropertyResultsMap";
 import { usePropertySavedListings } from "../hooks/usePropertySavedListings";
 import {
   buildPropertiesFeedQuery,
@@ -54,6 +55,8 @@ import {
 type PropertiesSearchScreenProps = {
   onBack: () => void;
   onPlanViewings?: (mlsNumbers: string[]) => void;
+  onOpenWebTools?: () => void;
+  reloadToken?: number;
 };
 
 const SORT_OPTIONS = [
@@ -71,6 +74,8 @@ function filtersQueryKey(q: string, filters: PropertySearchFilters): string {
 export function PropertiesSearchScreen({
   onBack,
   onPlanViewings,
+  onOpenWebTools,
+  reloadToken = 0,
 }: PropertiesSearchScreenProps) {
   const { activeWorkspace } = useAuth();
   const workspaceId = activeWorkspace?.id;
@@ -84,6 +89,7 @@ export function PropertiesSearchScreen({
   const [draftFilters, setDraftFilters] =
     useState<PropertySearchFilters>(DEFAULT_PROPERTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [resultsView, setResultsView] = useState<"cards" | "map">("cards");
 
   const [listings, setListings] = useState<MobileListingCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,7 +198,7 @@ export function PropertiesSearchScreen({
       void runSearch({ q: trimmed });
     }, phase === "feed" ? 0 : 350);
     return () => clearTimeout(timer);
-  }, [workspaceId, query, filters, runSearch]);
+  }, [workspaceId, query, filters, runSearch, reloadToken]);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
@@ -406,6 +412,34 @@ export function PropertiesSearchScreen({
             </Text>
           </TouchableOpacity>
         </View>
+        <View style={styles.chipRow}>
+          {(
+            [
+              ["ACTIVE", "Active"],
+              ["SOLD", "Sold"],
+              ["LEASED", "Leased"],
+              ["SOLD_CONDITIONAL", "Conditional"],
+            ] as const
+          ).map(([status, label]) => (
+            <TouchableOpacity
+              key={status}
+              style={[
+                styles.chip,
+                filters.listingStatus === status && styles.chipActive,
+              ]}
+              onPress={() => setFilters((current) => ({ ...current, listingStatus: status }))}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  filters.listingStatus === status && styles.chipTextActive,
+                ]}
+              >
+                {label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       {statusMsg ? (
@@ -420,6 +454,35 @@ export function PropertiesSearchScreen({
         </View>
       ) : null}
 
+      <View style={styles.chipRow}>
+        <TouchableOpacity
+          style={[styles.chip, resultsView === "cards" && styles.chipActive]}
+          onPress={() => setResultsView("cards")}
+        >
+          <Text style={[styles.chipText, resultsView === "cards" && styles.chipTextActive]}>Cards</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.chip, resultsView === "map" && styles.chipActive]}
+          onPress={() => setResultsView("map")}
+        >
+          <Text style={[styles.chipText, resultsView === "map" && styles.chipTextActive]}>Map</Text>
+        </TouchableOpacity>
+        {onOpenWebTools ? (
+          <TouchableOpacity style={styles.chip} onPress={onOpenWebTools}>
+            <Text style={styles.chipText}>Draw-area search</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {resultsView === "map" ? (
+        <PropertyResultsMap
+          listings={listings}
+          onOpen={(mls) => {
+            const match = listings.find((listing) => listing.mlsNumber === mls);
+            if (match) openDetail(match);
+          }}
+        />
+      ) : (
       <FlatList
         style={styles.list}
         data={listings}
@@ -446,6 +509,7 @@ export function PropertiesSearchScreen({
         windowSize={9}
         showsVerticalScrollIndicator={false}
       />
+      )}
 
       {selected.size > 0 ? (
         <View style={styles.selectionBar}>
@@ -465,8 +529,9 @@ export function PropertiesSearchScreen({
         </View>
       ) : null}
 
+      {filtersOpen ? (
       <Modal
-        visible={filtersOpen}
+        visible
         animationType="slide"
         transparent
         onRequestClose={() => setFiltersOpen(false)}
@@ -604,6 +669,7 @@ export function PropertiesSearchScreen({
           </View>
         </View>
       </Modal>
+      ) : null}
 
       <ShortlistEmailSheet
         visible={emailOpen}

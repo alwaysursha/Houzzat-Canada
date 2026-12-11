@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { HouzzatProMark, HouzzatProWordmark } from "../components/BrandMark";
+import { forgotPasswordRequest, resetPasswordRequest } from "../lib/password-recovery";
 import { useAuth } from "../state/AuthContext";
 
 export function SignInScreen({ onBack }: { onBack?: () => void }) {
@@ -28,6 +29,10 @@ export function SignInScreen({ onBack }: { onBack?: () => void }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [accountMode, setAccountMode] = useState<"sign-in" | "forgot" | "reset">("sign-in");
+  const [resetToken, setResetToken] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
+  const [recoveryNote, setRecoveryNote] = useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useEffect(() => {
@@ -217,6 +222,81 @@ export function SignInScreen({ onBack }: { onBack?: () => void }) {
               </TouchableOpacity>
             )}
           </View>
+
+          {accountMode === "forgot" ? (
+            <TouchableOpacity
+              style={styles.signInButton}
+              onPress={() => {
+                const request = forgotPasswordRequest(email);
+                void fetch(request.url, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Accept: "application/json" },
+                  body: JSON.stringify(request.body),
+                }).then(async (response) => {
+                  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+                  setRecoveryNote(body?.error || "If an account exists, a reset email is on its way.");
+                });
+              }}
+            >
+              <Text style={styles.signInButtonText}>Email reset link</Text>
+            </TouchableOpacity>
+          ) : null}
+          {accountMode === "reset" ? (
+            <View>
+              <TextInput
+                style={styles.input}
+                placeholder="Reset token from the email"
+                placeholderTextColor="#94A3B8"
+                value={resetToken}
+                onChangeText={setResetToken}
+                autoCapitalize="none"
+              />
+              <TextInput
+                style={styles.input}
+                placeholder="New password"
+                placeholderTextColor="#94A3B8"
+                value={nextPassword}
+                onChangeText={setNextPassword}
+                secureTextEntry
+              />
+              <TouchableOpacity
+                style={styles.signInButton}
+                onPress={() => {
+                  const request = resetPasswordRequest({ token: resetToken, password: nextPassword });
+                  void fetch(request.url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Accept: "application/json" },
+                    body: JSON.stringify(request.body),
+                  }).then(async (response) => {
+                    const body = (await response.json().catch(() => null)) as { error?: string; ok?: boolean } | null;
+                    setRecoveryNote(
+                      response.ok && body?.ok
+                        ? "Password updated. Sign in with the new password."
+                        : body?.error || "This reset link is invalid or has expired.",
+                    );
+                  });
+                }}
+              >
+                <Text style={styles.signInButtonText}>Update password</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {recoveryNote ? <Text style={styles.footerNotice}>{recoveryNote}</Text> : null}
+          <TouchableOpacity
+            onPress={() =>
+              setAccountMode((mode) =>
+                mode === "sign-in" ? "forgot" : mode === "forgot" ? "reset" : "sign-in",
+              )
+            }
+          >
+            <Text style={styles.footerNotice}>
+              {accountMode === "sign-in"
+                ? "Forgot password"
+                : accountMode === "forgot"
+                  ? "I have a reset token"
+                  : "Back to sign in"}
+            </Text>
+          </TouchableOpacity>
 
           {!keyboardOpen ? (
             <Text style={styles.footerNotice}>

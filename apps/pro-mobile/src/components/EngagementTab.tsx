@@ -49,6 +49,7 @@ export type EngagementProfileSummary = {
   lastTouchAt: string;
   lastSeenAt: string | null;
   isOnline: boolean;
+  hotness: number;
   rings: {
     emailOpens: number;
     emailClicks: number;
@@ -85,6 +86,7 @@ function toProfileSummary(data: MobileLeadEngagement): EngagementProfileSummary 
     lastTouchAt: data.lastTouchAt,
     lastSeenAt: data.hot.lastSeenAt,
     isOnline: data.hot.isOnline,
+    hotness: data.hot.hotness,
     rings: data.rings,
     buyerIntent: hasIntent ? data.buyerIntent : null,
   };

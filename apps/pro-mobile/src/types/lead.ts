@@ -46,12 +46,12 @@ export interface MobileLeadCustomer {
   emailAlertsEnabled?: boolean;
   /** Email verification stamp — drives Verified / Unverified lock menu. */
   emailVerified?: boolean;
-  phoneVerification?: string | null;
-  emailVerification?: string | null;
   /** Agent requested customer to correct email (web ContactDisplayRow parity). */
   emailUpdateRequestedAt?: string | null;
   /** Agent requested customer to correct phone (web ContactDisplayRow parity). */
   phoneUpdateRequestedAt?: string | null;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
 }
 
 export interface MobileLeadAssignedAgent {
@@ -74,12 +74,14 @@ export interface MobileLeadSummary {
   isOnline?: boolean;
   customer: MobileLeadCustomer | null;
   assignedAgent: MobileLeadAssignedAgent | null;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
   engagement?: {
     views: number;
     saved: number;
     fav: number;
     inq: number;
-  };
+  } | null;
 }
 
 export interface MobileLeadActivity {
@@ -87,16 +89,18 @@ export interface MobileLeadActivity {
   type: string;
   body: string | null;
   createdAt: string;
+  /** Website timeline headline. Absent on the compact lead-detail activity log. */
+  title?: string | null;
+  mlsNumber?: string | null;
   /** Present when activity is a pinned LeadNote (canonical LeadNote.pinned). */
   pinned?: boolean;
   /** Canonical LeadNote id when this activity is a note (from activity.meta.noteId). */
   noteId?: string;
-  mlsNumber?: string;
   listing?: {
-    mlsNumber: string;
-    address: string;
+    mlsNumber: string | null;
+    address: string | null;
     imageUrl: string | null;
-  };
+  } | null;
 }
 
 export type AgentTaskType = "CALL" | "EMAIL" | "TODO";
@@ -273,16 +277,17 @@ export interface MobileLeadDetail {
   winReason: string | null;
   utmSource: string | null;
   utmCampaign: string | null;
+  phoneVerification?: string | null;
+  emailVerification?: string | null;
   acquisition?: {
-    originalSource: string;
-    channel: string;
-    campaign: string | null;
-    firstVisit: string | null;
-    registeredAt: string | null;
-    registrationPage: string | null;
-    registrationProperty: string | null;
-    latestSource: string | null;
-    recorded: boolean;
+    originalSource?: string | null;
+    channel?: string | null;
+    campaign?: string | null;
+    firstVisit?: string | null;
+    registeredAt?: string | null;
+    registrationPage?: string | null;
+    registrationProperty?: string | null;
+    latestSource?: string | null;
   } | null;
   createdAt: string;
   updatedAt: string;

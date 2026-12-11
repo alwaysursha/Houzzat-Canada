@@ -7,7 +7,13 @@ import { NativeEventEmitter, NativeModules, Platform } from "react-native";
 type FcmNative = {
   ensureProAlertsChannel(): Promise<boolean>;
   getToken(): Promise<string>;
-  getInitialNotification(): Promise<{ href?: string; type?: string } | null>;
+  getInitialNotification(): Promise<{
+    href?: string;
+    type?: string;
+    leadId?: string;
+    conversationId?: string;
+    messageId?: string;
+  } | null>;
   addListener(eventName: string): void;
   removeListeners(count: number): void;
 };
@@ -38,18 +44,36 @@ export async function getFcmToken(): Promise<string | null> {
   }
 }
 
-export async function getInitialPushNotification(): Promise<{
+export type NativePushOpen = {
   href: string;
   type: string;
-} | null> {
+  leadId: string;
+  conversationId: string;
+  messageId: string;
+};
+
+function readPushOpen(raw: unknown): NativePushOpen | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as {
+    href?: unknown;
+    type?: unknown;
+    leadId?: unknown;
+    conversationId?: unknown;
+    messageId?: unknown;
+  };
+  const href = typeof row.href === "string" ? row.href : "";
+  const type = typeof row.type === "string" ? row.type : "";
+  const leadId = typeof row.leadId === "string" ? row.leadId : "";
+  const conversationId = typeof row.conversationId === "string" ? row.conversationId : "";
+  const messageId = typeof row.messageId === "string" ? row.messageId : "";
+  if (!href && !type && !leadId) return null;
+  return { href, type, leadId, conversationId, messageId };
+}
+
+export async function getInitialPushNotification(): Promise<NativePushOpen | null> {
   if (!NativeFcm) return null;
   try {
-    const raw = await NativeFcm.getInitialNotification();
-    if (!raw || typeof raw !== "object") return null;
-    const href = typeof raw.href === "string" ? raw.href : "";
-    const type = typeof raw.type === "string" ? raw.type : "";
-    if (!href && !type) return null;
-    return { href, type };
+    return readPushOpen(await NativeFcm.getInitialNotification());
   } catch {
     return null;
   }
@@ -71,21 +95,13 @@ export function subscribeFcmTokenRefresh(
 }
 
 export function subscribeFcmOpened(
-  onOpened: (payload: { href: string; type: string }) => void,
+  onOpened: (payload: NativePushOpen) => void,
 ): () => void {
   if (!NativeFcm) return () => {};
   const emitter = new NativeEventEmitter(NativeModules.HouzzatProFcm);
   const sub = emitter.addListener("houzzatpro_fcm_opened", (event: unknown) => {
-    if (!event || typeof event !== "object") return;
-    const href =
-      typeof (event as { href?: unknown }).href === "string"
-        ? (event as { href: string }).href
-        : "";
-    const type =
-      typeof (event as { type?: unknown }).type === "string"
-        ? (event as { type: string }).type
-        : "";
-    onOpened({ href, type });
+    const payload = readPushOpen(event);
+    if (payload) onOpened(payload);
   });
   return () => sub.remove();
 }

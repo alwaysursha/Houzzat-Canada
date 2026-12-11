@@ -13,9 +13,13 @@
  */
 
 import { mobileApiClient } from "../api/client";
+import { clearAuthenticatedAvatarCache } from "../lib/authenticated-avatar";
+import { notifyAppResume } from "../lib/app-resume";
+import { logPerf } from "../lib/dev-perf";
 import { clearAllWorkspaceCaches } from "../lib/lead-tab-cache";
 import { clearLeadListCache } from "../lib/lead-list-cache";
 import { clearChatsInboxCache } from "../lib/chats-inbox-cache";
+import { clearConversationSessions } from "../lib/conversation-session";
 import { SecureStorage, SECURE_STORAGE_KEYS } from "../storage/secure-storage";
 // Hardware keystore engine is initialized from App entry — not here —
 // so Node selftests can load the controller without transforming react-native.
@@ -74,6 +78,10 @@ export class MobileAuthController {
   constructor() {
     mobileApiClient.setTokenProvider(async () => this.ensureFreshAccessToken());
     mobileApiClient.setWorkspaceIdProvider(() => this.state.activeWorkspace?.id ?? null);
+    mobileApiClient.setAccountScopeProvider(() => ({
+      accountId: this.state.user?.id ?? "",
+      role: this.state.activeMembership?.role ?? "",
+    }));
     mobileApiClient.setUnauthorizedHandler(async () => this.refreshAccessToken({ force: true }));
   }
 
@@ -108,6 +116,20 @@ export class MobileAuthController {
    * Return a usable access token, silently refreshing when near/past expiry.
    * Used by every authenticated API call via the token provider.
    */
+  /** Keeps the signed-in portrait in step with the photo just saved. */
+  public async rememberProfilePhoto(url: string | null): Promise<void> {
+    const user = this.state.user;
+    if (!user) return;
+    const next = { ...user, avatarUrl: url };
+    try {
+      await SecureStorage.setItem(SECURE_STORAGE_KEYS.USER_PROFILE, JSON.stringify(next));
+    } catch {
+      // The screen still shows the new photo for this session.
+    }
+    clearAuthenticatedAvatarCache();
+    this.updateState({ user: next });
+  }
+
   public async ensureFreshAccessToken(): Promise<string | null> {
     const tokens = this.state.tokens;
     if (!tokens?.accessToken) return null;
@@ -139,6 +161,8 @@ export class MobileAuthController {
     }
     if (!this.state.tokens?.refreshToken) return;
     await this.refreshAccessToken({ force: false });
+    logPerf("resume");
+    notifyAppResume();
   }
 
   /**
@@ -847,11 +871,15 @@ export class MobileAuthController {
    */
   public async changeWorkspace(): Promise<void> {
     const priorWs = this.state.activeWorkspace?.id;
+    await releaseNativeMedia();
+    clearAuthenticatedAvatarCache();
     await SecureStorage.removeItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID);
     // Stage 5.2 — one central clear for all workspace-scoped native caches.
+    mobileApiClient.dropInflight();
     clearAllWorkspaceCaches(priorWs);
     clearLeadListCache(priorWs);
     clearChatsInboxCache(priorWs);
+    clearConversationSessions(priorWs);
     this.updateState({
       state: "WORKSPACE_SELECTION",
       activeMembership: null,
@@ -887,6 +915,7 @@ export class MobileAuthController {
    */
   public async signOut(): Promise<void> {
     this.pendingCredentials = null;
+    await releaseNativeMedia();
     const priorUserId = this.state.user?.id ?? null;
     const priorAccess = this.state.tokens?.accessToken ?? null;
     try {
@@ -908,9 +937,12 @@ export class MobileAuthController {
       }
     } finally {
       await SecureStorage.clear();
+      clearAuthenticatedAvatarCache();
+      mobileApiClient.dropInflight();
       clearAllWorkspaceCaches();
       clearLeadListCache();
       clearChatsInboxCache();
+      clearConversationSessions();
       this.updateState({
         state: "SIGNED_OUT",
         user: null,
@@ -923,6 +955,20 @@ export class MobileAuthController {
         error: null,
       });
     }
+  }
+}
+
+/**
+ * Stops the microphone and playback when the session changes.
+ * Dynamic import keeps react-native out of the node auth tests.
+ */
+async function releaseNativeMedia(): Promise<void> {
+  try {
+    const { NativeModules } = await import("react-native");
+    const voice = NativeModules.HouzzatProVoice as { release?: () => Promise<unknown> } | undefined;
+    if (voice?.release) await voice.release();
+  } catch {
+    // The module exists only in the Android Dev and production builds.
   }
 }
 

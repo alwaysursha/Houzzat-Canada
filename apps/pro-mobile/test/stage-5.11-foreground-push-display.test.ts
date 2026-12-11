@@ -43,8 +43,10 @@ function testChannelPermissionAndTapPath() {
   assert.ok(svc.includes("POST_NOTIFICATIONS"));
   assert.ok(svc.includes("areNotificationsEnabled"));
   assert.ok(svc.includes("MainActivity::class.java"));
-  assert.ok(activity.includes("emitNotificationOpened"));
+  assert.ok(activity.includes("captureIntent"));
   assert.ok(activity.includes("onNewIntent"));
+  assert.ok(fcm.includes("fun captureIntent"));
+  assert.ok(svc.includes("putExtra(\"leadId\", leadId)"));
 }
 
 testForegroundPostsAndBackgroundDoesNot();

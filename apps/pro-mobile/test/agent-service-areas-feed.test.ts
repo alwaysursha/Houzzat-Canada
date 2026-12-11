@@ -1,7 +1,11 @@
 /**
  * HouzzatPRO agent service areas and the personalized Properties feed.
  *
- * Run: node --import tsx apps/pro-mobile/test/agent-service-areas-feed.test.ts
+ * Run from apps/pro-mobile:
+ * pnpm exec tsx --tsconfig tsconfig.runtime.json test/agent-service-areas-feed.test.ts
+ *
+ * The app typecheck pins React 18. This runtime config does not, so website
+ * modules loaded by the test keep their own React.
  */
 
 import assert from "node:assert/strict";
@@ -46,6 +50,7 @@ const SALE_FILTERS = {
   minBaths: "",
   openHouseOnly: false,
   propertyTypes: [] as string[],
+  listingStatus: "ACTIVE" as const,
 };
 
 function run() {
@@ -144,7 +149,7 @@ function run() {
   const emptyCards = [{ mlsNumber: "X13815246" }];
   const mounted = propertiesBrowsePhase("");
   assert.equal(mounted, "feed");
-  assert.equal(mounted === "short", false);
+  assert.equal(String(mounted) === "short", false);
   assert.deepEqual(
     mounted === "feed" ? emptyCards.map((card) => card.mlsNumber) : [],
     ["X13815246"],
@@ -207,7 +212,7 @@ function run() {
   assert.ok(profile.includes("/profile/service-areas"));
   assert.ok(readApp("src/screens/MoreHubScreen.tsx").includes("ServiceAreasCard"));
   const schema = readRepo("prisma/schema.prisma");
-  assert.ok(schema.includes("markets   String[]"));
+  assert.match(schema, /markets\s+String\[\]/);
   assert.ok(schema.includes("marketsCustomizedAt"));
   console.log("  -> profile: PASS\n");
 

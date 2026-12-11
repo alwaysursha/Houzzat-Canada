@@ -284,18 +284,10 @@ async function runStage48Tests() {
     const src = readFileSync(DETAIL_SCREEN, "utf8");
     assert.ok(src.includes("import { ConversationsTab }"));
     assert.ok(src.includes("<ConversationsTab"));
-    assert.ok(src.includes('import { LeadConversationTab }'));
-    assert.ok(src.includes("<LeadConversationTab"));
-    // Canonical chat Conversations tab
-    const chatIdx = src.indexOf('{tab === "conversations"');
-    assert.ok(chatIdx > 0);
-    const chatEnd = src.indexOf('{tab === "emails"', chatIdx);
-    const chatBlock = src.slice(
-      chatIdx,
-      chatEnd > chatIdx ? chatEnd : chatIdx + 250,
-    );
-    assert.ok(chatBlock.includes("LeadConversationTab"));
-    assert.equal(chatBlock.includes("ConversationsTab"), false);
+    assert.ok(src.includes("import { ChatThread }"));
+    assert.ok(src.includes("<ChatThread"));
+    assert.ok(src.includes('accessibilityLabel="Close chat"'));
+    assert.equal(src.includes('{ id: "conversations", label: "Conversations" }'), false);
     // Email log stays under Emails — not masquerading as Conversations
     const emailIdx = src.indexOf('{tab === "emails"');
     assert.ok(emailIdx > 0);
