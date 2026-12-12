@@ -15,7 +15,8 @@ import {
   View,
 } from "react-native";
 import { mobileApiClient } from "../api/client";
-import { formatListingPrice, unwrapPropertiesSearch } from "../lib/property-response";
+import { unwrapPropertiesSearch } from "../lib/property-response";
+import { ListingPriceLines } from "./ListingPriceLines";
 import type { MobileListingCard } from "../types/property";
 
 function looksLikeMls(value: string): boolean {
@@ -159,9 +160,7 @@ function ListingRow({ listing }: { listing: MobileListingCard }) {
         <View style={styles.photo} />
       )}
       <View style={styles.copy}>
-        <Text style={styles.price}>
-          {formatListingPrice(listing.listPrice, listing.transactionType)}
-        </Text>
+        <ListingPriceLines listing={listing} />
         <Text style={styles.address} numberOfLines={1}>{listing.addressLine}</Text>
         <Text style={styles.meta} numberOfLines={1}>
           {listing.city} · {listing.beds} bd · {listing.baths} ba · {listing.mlsNumber}

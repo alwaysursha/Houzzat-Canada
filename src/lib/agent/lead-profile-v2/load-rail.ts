@@ -11,6 +11,7 @@ import {
   hotnessFromSignals,
   type HotnessSnapshot,
 } from "@/lib/agent/hotness";
+import { CUSTOMER_INQUIRY_SOURCES } from "@/lib/agent/inquiry-sources";
 import { v2CanAccessLead } from "@/lib/agent/lead-profile-v2/access";
 import { V2_RAIL_VIEW_GROUP_TAKE } from "@/lib/agent/lead-profile-v2/rail-query";
 import type { LeadProfileV2RailPanel } from "@/lib/agent/lead-profile-v2/types";
@@ -112,14 +113,7 @@ export async function loadLeadProfileV2Rail(
       ? prisma.lead.count({
           where: {
             customerId,
-            source: {
-              in: [
-                "PROPERTY_INQUIRY",
-                "SHOWING_REQUEST",
-                "VIRTUAL_VIEWING",
-                "HOME_VALUATION",
-              ],
-            },
+            source: { in: [...CUSTOMER_INQUIRY_SOURCES] },
           },
         })
       : Promise.resolve(0),

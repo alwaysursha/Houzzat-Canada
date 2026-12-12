@@ -14,7 +14,7 @@ export function engagementMatchToListingCard(
     transactionType: match.transactionType,
     propertyType: match.propertyType,
     listPrice: match.listPrice ?? 0,
-    soldPrice: null,
+    soldPrice: match.soldPrice,
     beds: match.beds,
     bedsLabel: match.bedsLabel,
     baths: match.baths,

@@ -14,6 +14,10 @@ function mapMatchRow(r: Record<string, unknown>): MobileLeadEngagementMatch {
       typeof r.listPrice === "number" && Number.isFinite(r.listPrice)
         ? r.listPrice
         : null,
+    soldPrice:
+      typeof r.soldPrice === "number" && Number.isFinite(r.soldPrice) && r.soldPrice > 0
+        ? r.soldPrice
+        : null,
     bedsLabel:
       typeof r.bedsLabel === "string"
         ? r.bedsLabel
@@ -178,6 +182,10 @@ export function unwrapEngagement(data: unknown): MobileLeadEngagement | null {
       alerts: num(stats.alerts),
       emails: num(stats.emails),
       savedSearchCount: num(stats.savedSearchCount),
+      inquiries:
+        typeof stats.inquiries === "number" && Number.isFinite(stats.inquiries)
+          ? stats.inquiries
+          : null,
     },
     lastTouchAt: str(engagement.lastTouchAt),
     rings: {

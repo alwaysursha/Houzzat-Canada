@@ -7,8 +7,8 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import {
   formatListingAddress,
   formatListingBeds,
-  formatListingPrice,
 } from "../lib/property-response";
+import { ListingPriceLines } from "./ListingPriceLines";
 import type { MobileListingCard } from "../types/property";
 import { ShortlistButton } from "./ShortlistButton";
 
@@ -55,9 +55,7 @@ export const PropertyListingCard = memo(function PropertyListingCard({
           <Text style={styles.cardAddress} numberOfLines={1}>
             {formatListingAddress(listing)}
           </Text>
-          <Text style={styles.cardPrice}>
-            {formatListingPrice(listing.listPrice, listing.transactionType)}
-          </Text>
+          <ListingPriceLines listing={listing} />
           <Text style={styles.cardMeta}>
             {formatListingBeds(listing)} bed · {listing.baths} bath · MLS{" "}
             {listing.mlsNumber}
@@ -115,9 +113,7 @@ export const PropertyListingCard = memo(function PropertyListingCard({
         <Text style={styles.cardAddress} numberOfLines={2}>
           {formatListingAddress(listing)}
         </Text>
-        <Text style={styles.cardPrice}>
-          {formatListingPrice(listing.listPrice, listing.transactionType)}
-        </Text>
+        <ListingPriceLines listing={listing} />
         <Text style={styles.cardMeta}>
           {formatListingBeds(listing)} bed · {listing.baths} bath · MLS{" "}
           {listing.mlsNumber}

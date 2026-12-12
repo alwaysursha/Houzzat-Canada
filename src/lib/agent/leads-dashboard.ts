@@ -1,3 +1,4 @@
+import { CUSTOMER_INQUIRY_SOURCES } from "@/lib/agent/inquiry-sources";
 import { prisma } from "@/lib/prisma";
 import { excludeStagingSnapshotWhere } from "@/lib/tenancy/templates/high-octane-staging-snapshot";
 
@@ -64,14 +65,7 @@ export async function loadLeadsDashboardEngagement(
       by: ["customerId"],
       where: {
         customerId: { in: uniqueCustomers },
-        source: {
-          in: [
-            "PROPERTY_INQUIRY",
-            "SHOWING_REQUEST",
-            "VIRTUAL_VIEWING",
-            "HOME_VALUATION",
-          ],
-        },
+        source: { in: [...CUSTOMER_INQUIRY_SOURCES] },
       },
       _count: { _all: true },
     }),

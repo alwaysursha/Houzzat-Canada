@@ -39,6 +39,20 @@ function asActivity(value: unknown): MobileLeadActivity | null {
             mlsNumber: typeof listing.mlsNumber === "string" ? listing.mlsNumber : null,
             address: typeof listing.address === "string" ? listing.address : null,
             imageUrl: typeof listing.imageUrl === "string" ? listing.imageUrl : null,
+            status: typeof listing.status === "string" ? listing.status : null,
+            transactionType:
+              typeof listing.transactionType === "string" ? listing.transactionType : null,
+            listPrice:
+              typeof listing.listPrice === "number" && Number.isFinite(listing.listPrice)
+                ? listing.listPrice
+                : null,
+            soldPrice:
+              typeof listing.soldPrice === "number" &&
+              Number.isFinite(listing.soldPrice) &&
+              listing.soldPrice > 0
+                ? listing.soldPrice
+                : null,
+            soldAt: typeof listing.soldAt === "string" ? listing.soldAt : null,
           },
         }
       : {}),

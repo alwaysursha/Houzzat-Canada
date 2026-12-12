@@ -43,6 +43,11 @@ export async function createPrimarySavedSearch(input: {
   applyToHomepage?: boolean;
   /** Defaults true for Save Search / CaptureIntent resume compatibility. */
   asPrimary?: boolean;
+  /**
+   * Search alerts are a separate consent from saving the criteria.
+   * Omitted means off so a save cannot resubscribe email.
+   */
+  emailAlerts?: boolean;
 }): Promise<PrimarySaveOutcome> {
   const res = await fetch("/api/saved-searches", {
     method: "POST",
@@ -50,7 +55,7 @@ export async function createPrimarySavedSearch(input: {
     body: JSON.stringify({
       name: input.name,
       query: input.query,
-      emailAlerts: true,
+      emailAlerts: input.emailAlerts === true,
       asPrimary: input.asPrimary ?? true,
       applyToHomepage: input.applyToHomepage ?? false,
     }),

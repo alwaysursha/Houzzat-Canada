@@ -23,6 +23,7 @@ import { PropertyDetailModal } from "./PropertyDetailModal";
 import { ShortlistButton } from "./ShortlistButton";
 import { mobileApiClient } from "../api/client";
 import { engagementMatchToListingCard } from "../lib/engagement-match";
+import { ListingPriceLines } from "./ListingPriceLines";
 import { unwrapEngagement } from "../lib/engagement-response";
 import { isLeadEmailEligible } from "../lib/lead-email-eligibility";
 import { unwrapShortlistEmail } from "../lib/property-response";
@@ -46,6 +47,8 @@ export type EngagementProfileSummary = {
   alerts: number;
   emails: number;
   savedSearchCount: number;
+  /** Null until the engagement payload includes the authoritative count. */
+  inquiries: number | null;
   lastTouchAt: string;
   lastSeenAt: string | null;
   isOnline: boolean;
@@ -67,12 +70,7 @@ export type EngagementProfileSummary = {
 /** Max remote photos decoded at once — remaining matches are text rows. */
 const MATCH_IMAGE_LIMIT = 6;
 
-function formatPrice(value: number | null): string {
-  if (value == null) return "—";
-  return `$${value.toLocaleString("en-CA")}`;
-}
-
-function toProfileSummary(data: MobileLeadEngagement): EngagementProfileSummary {
+export function toProfileSummary(data: MobileLeadEngagement): EngagementProfileSummary {
   const hasIntent =
     data.buyerIntent.summary.trim().length > 0 ||
     data.buyerIntent.chips.length > 0 ||
@@ -83,6 +81,7 @@ function toProfileSummary(data: MobileLeadEngagement): EngagementProfileSummary 
     alerts: data.stats.alerts,
     emails: data.stats.emails,
     savedSearchCount: data.stats.savedSearchCount,
+    inquiries: data.stats.inquiries,
     lastTouchAt: data.lastTouchAt,
     lastSeenAt: data.hot.lastSeenAt,
     isOnline: data.hot.isOnline,
@@ -170,7 +169,7 @@ const MatchCard = memo(function MatchCard({
           </Text>
         </TouchableOpacity>
         <View style={styles.matchCompactBody}>
-          <Text style={styles.matchPrice}>{formatPrice(match.listPrice)}</Text>
+          <ListingPriceLines listing={match} />
           <Text style={styles.matchAddress} numberOfLines={1}>
             {match.address}
           </Text>
@@ -230,7 +229,7 @@ const MatchCard = memo(function MatchCard({
           />
         </View>
       </View>
-      <Text style={styles.matchPrice}>{formatPrice(match.listPrice)}</Text>
+      <ListingPriceLines listing={match} />
       <Text style={styles.matchAddress} numberOfLines={2}>
         {match.address}
       </Text>

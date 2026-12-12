@@ -35,7 +35,7 @@ assert.equal(gradle.includes('versionName "2.0.3"'), true);
 assert.equal(gradle.includes('versionCode 20019'), false);
 assert.equal(gradle.includes('versionCode 20018'), false);
 assert.equal(gradle.includes('versionCode 20015'), true);
-assert.equal(gradle.includes('versionCode 30049'), true);
+assert.equal(gradle.includes('versionCode 30050'), true);
 assert.equal(gradle.includes('versionCode 30047'), false);
 assert.equal(gradle.includes('versionCode 30046'), false);
 assert.equal(gradle.includes('versionCode 30042'), false);

@@ -328,6 +328,11 @@ export type AuthorizedListingPreview = {
   mlsNumber: string;
   address: string;
   imageUrl: string | null;
+  status: string;
+  transactionType: string;
+  listPrice: number | null;
+  soldPrice: number | null;
+  soldAt: string | null;
 };
 
 /** Authorized listing card data shared by desktop and native activity. */
@@ -349,6 +354,10 @@ export async function loadAuthorizedListingPreviews(
       province: true,
       postalCode: true,
       listPrice: true,
+      soldPrice: true,
+      status: true,
+      transactionType: true,
+      soldAt: true,
       propertyType: true,
       media: {
         orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }],
@@ -362,6 +371,11 @@ export async function loadAuthorizedListingPreviews(
       mlsNumber: listing.mlsNumber,
       address: formatListingAddress(listing),
       imageUrl: pickCoverUrl(listing.media),
+      status: listing.status,
+      transactionType: listing.transactionType,
+      listPrice: listing.listPrice,
+      soldPrice: listing.soldPrice,
+      soldAt: listing.soldAt ? listing.soldAt.toISOString() : null,
     });
   }
   return previews;

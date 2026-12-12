@@ -102,6 +102,11 @@ export interface MobileLeadActivity {
     mlsNumber: string | null;
     address: string | null;
     imageUrl: string | null;
+    status?: string | null;
+    transactionType?: string | null;
+    listPrice?: number | null;
+    soldPrice?: number | null;
+    soldAt?: string | null;
   } | null;
 }
 
@@ -324,6 +329,7 @@ export interface MobileLeadEngagementMatch {
   mlsNumber: string;
   address: string;
   listPrice: number | null;
+  soldPrice: number | null;
   bedsLabel: string | null;
   imageUrl: string | null;
   primaryImageUrl: string | null;
@@ -356,6 +362,7 @@ export interface MobileLeadEngagement {
     alerts: number;
     emails: number;
     savedSearchCount: number;
+    inquiries: number | null;
   };
   lastTouchAt: string;
   rings: {

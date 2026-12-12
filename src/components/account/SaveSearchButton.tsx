@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Bookmark } from "lucide-react";
 import { useAuthModal } from "@/components/auth/AuthModalProvider";
 import { useClientToolsVerification } from "@/components/auth/ClientToolsVerificationProvider";
 import { browserCaptureIntentStore } from "@/components/auth/capture-intent-browser";
@@ -13,9 +14,9 @@ import {
   clearSavedSearchConfirm,
   readSavedSearchConfirm,
   reportSaveSearchContinuationIfPending,
+  findMatchingSavedSearch,
   retainSaveSearchIntentHandler,
   SAVED_SEARCH_NEEDS_CONFIRM_EVENT,
-  stableSavedSearchQueryKey,
   withSaveAsNewCaptureFlag,
 } from "@/lib/auth/save-search-intent";
 import {
@@ -35,16 +36,12 @@ type SavedSearchItem = {
   isPrimary?: boolean;
 };
 
-function normalizeQuery(query: Record<string, unknown>): string {
-  return stableSavedSearchQueryKey(query);
-}
-
 export function SaveSearchButton({
   query,
   signedIn,
   callbackPath,
   className,
-  label = "Saved Search",
+  label = "Save Search",
   /** Prefer “Save as new” confirm copy (never silently overwrite a saved row). */
   saveAsNew = false,
 }: {
@@ -60,51 +57,46 @@ export function SaveSearchButton({
   const { openAuth } = useAuthModal();
   const { openClientToolsVerification } = useClientToolsVerification();
   const { toast } = useSiteAlert();
-  const [savedBaselineKey, setSavedBaselineKey] = useState<string | null>(null);
-  const [sessionBaselineKey, setSessionBaselineKey] = useState<string | null>(
-    null,
-  );
+  const [savedItems, setSavedItems] = useState<SavedSearchItem[] | null>(null);
   const [pending, setPending] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(readSavedSearchConfirm);
 
-  const currentKey = useMemo(() => normalizeQuery(query), [query]);
+  const currentMatch = useMemo(
+    () => (savedItems ? findMatchingSavedSearch(savedItems, query) : null),
+    [query, savedItems],
+  );
+  const alreadySaved = currentMatch != null;
 
-  // Initial page criteria count as "already current" until something changes.
-  useEffect(() => {
-    setSessionBaselineKey((prev) => prev ?? currentKey);
-  }, [currentKey]);
-
-  const refreshSavedBaseline = useCallback(async () => {
+  const refreshSavedItems = useCallback(async () => {
     if (!signedIn) {
-      setSavedBaselineKey(null);
+      setSavedItems(null);
       return;
     }
     const res = await fetch("/api/saved-searches");
+    if (res.status === 401) {
+      setSavedItems(null);
+      return;
+    }
     if (!res.ok) {
-      setSavedBaselineKey(null);
+      setSavedItems([]);
       return;
     }
     const data = (await res.json()) as { items?: SavedSearchItem[] };
-    const items = data.items ?? [];
-    const primary =
-      items.find((item) => item.isPrimary) ?? items[0] ?? null;
-    setSavedBaselineKey(
-      primary ? normalizeQuery(primary.query ?? {}) : null,
-    );
+    setSavedItems(data.items ?? []);
   }, [signedIn]);
 
   useEffect(() => {
-    void refreshSavedBaseline();
-  }, [refreshSavedBaseline]);
+    void refreshSavedItems();
+  }, [refreshSavedItems]);
 
   useEffect(() => {
     function onChanged() {
-      void refreshSavedBaseline();
+      void refreshSavedItems();
     }
     window.addEventListener("houzzat:saved-searches-changed", onChanged);
     return () =>
       window.removeEventListener("houzzat:saved-searches-changed", onChanged);
-  }, [refreshSavedBaseline]);
+  }, [refreshSavedItems]);
 
   useEffect(() => {
     if (readSavedSearchConfirm()) setConfirmOpen(true);
@@ -142,12 +134,8 @@ export function SaveSearchButton({
     });
   }, [toast, openClientToolsVerification, callbackPath]);
 
-  const baselineKey = savedBaselineKey ?? sessionBaselineKey;
-  const criteriaChanged =
-    baselineKey != null && currentKey !== baselineKey;
-  const disabled = !criteriaChanged || pending;
-
   async function persist(confirmReplace: boolean) {
+    if (alreadySaved) return;
     if (!signedIn) {
       const guestCallback = saveAsNew
         ? withSaveAsNewCaptureFlag(callbackPath)
@@ -163,6 +151,13 @@ export function SaveSearchButton({
         openAuth({ mode: "sign-in", callbackUrl: guestCallback });
       }
       return;
+    }
+    const listed = await fetch("/api/saved-searches");
+    if (listed.ok) {
+      const data = (await listed.json()) as { items?: SavedSearchItem[] };
+      const items = data.items ?? [];
+      setSavedItems(items);
+      if (findMatchingSavedSearch(items, query)) return;
     }
     setPending(true);
     const name = savedSearchDisplayNameFromQuery(query);
@@ -193,8 +188,7 @@ export function SaveSearchButton({
       return;
     }
 
-    setSavedBaselineKey(currentKey);
-    setSessionBaselineKey(currentKey);
+    await refreshSavedItems();
     // Only fires when confirm originated from capture-intent resume (session flag).
     reportSaveSearchContinuationIfPending();
     clearSavedSearchConfirm();
@@ -213,20 +207,28 @@ export function SaveSearchButton({
     <>
       <Button
         type="button"
-        variant="secondary"
+        variant={alreadySaved ? "secondary" : "default"}
         size="sm"
-        disabled={disabled}
+        disabled={pending}
+        aria-pressed={alreadySaved}
         title={
-          disabled
-            ? "No new search criteria to save"
+          alreadySaved
+            ? "This search is already saved"
             : saveAsNew
               ? "Save as a new search (does not overwrite existing)"
               : "Save this search to your buyer profile"
         }
         onClick={() => void persist(false)}
-        className={cn("h-8 rounded-full px-2.5", disabled && "border-line/70 text-ink/35", className)}
+        className={cn(
+          "h-9 rounded-full px-3",
+          alreadySaved && "border-canopy/40 bg-canopy/10 text-canopy hover:bg-canopy/15",
+          className,
+        )}
       >
-        {pending ? "Saving…" : label}
+        {alreadySaved ? (
+          <Bookmark className="size-3.5 fill-current" aria-hidden />
+        ) : null}
+        {pending ? "Saving…" : alreadySaved ? "Saved Search" : label}
       </Button>
       <UpdateSavedSearchDialog
         open={confirmOpen}

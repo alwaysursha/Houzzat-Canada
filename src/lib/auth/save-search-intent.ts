@@ -124,6 +124,19 @@ export function stableSavedSearchQueryKey(query: Record<string, unknown>): strin
   return JSON.stringify(cleaned);
 }
 
+/** Identical criteria already stored. View, pagination, and result count are not part of the key. */
+export function findMatchingSavedSearch<
+  T extends { query?: Record<string, unknown> | null },
+>(items: readonly T[], query: Record<string, unknown>): T | null {
+  const key = stableSavedSearchQueryKey(query);
+  if (!key || key === "{}") return null;
+  return (
+    items.find(
+      (item) => stableSavedSearchQueryKey(item.query ?? {}) === key,
+    ) ?? null
+  );
+}
+
 /**
  * Rebuild the existing SavedSearch name and query from the search page URL.
  * View, map bounds, and free-text `q` stay on the URL and are not copied
@@ -144,9 +157,20 @@ export function savedSearchPayloadFromCallback(callbackPath: string): {
     filters.city,
   );
   const placeExtras = { cities };
+  const query = searchFiltersToSavedQuery(filters, placeExtras);
+  const communities = (params.get("communities") ?? "")
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (communities.length === 1) {
+    query.community = communities[0];
+  } else if (communities.length > 1) {
+    delete query.community;
+    query.communities = communities;
+  }
   return {
     name: savedSearchDisplayName(filters, placeExtras),
-    query: searchFiltersToSavedQuery(filters, placeExtras),
+    query,
   };
 }
 

@@ -94,7 +94,7 @@ export async function POST(request: Request) {
           userId: user!.id,
           name: parsed.data.name,
           query: parsed.data.query as Prisma.InputJsonValue,
-          emailAlerts: parsed.data.emailAlerts ?? true,
+          emailAlerts: parsed.data.emailAlerts === true,
           isHomepageActive: applyToHomepage,
           isPrimary: asPrimary,
         },

@@ -96,7 +96,7 @@ requireText(messaging, "putExtra(\"leadId\", leadId)", "notification payload");
 const gradle = read("android/app/build.gradle");
 requireText(gradle, 'applicationId "com.houzzat.pro"', "production flavor");
 requireText(gradle, 'applicationId "com.houzzat.pro.dev"', "dev flavor");
-requireText(gradle, "versionCode 30049", "dev version");
+requireText(gradle, "versionCode 30050", "dev version");
 requireText(gradle, 'versionName "3.0.0-dev"', "dev version");
 requireText(gradle, "versionCode 20020", "production flavor");
 requireText(gradle, 'versionName "2.0.3"', "production flavor");
