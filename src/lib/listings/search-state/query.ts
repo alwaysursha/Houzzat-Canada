@@ -95,5 +95,13 @@ export function buildSavedSearchQuery(
   const filters = committedToSearchFilters(committed, {
     singleCityOnFilters: false,
   });
-  return searchFiltersToSavedQuery(filters, { cities: committed.cities });
+  const query = searchFiltersToSavedQuery(filters, { cities: committed.cities });
+  // Multi-community searches are criteria. Map bounds stay session-only.
+  if (committed.communities.length === 1) {
+    query.community = committed.communities[0];
+  } else if (committed.communities.length > 1) {
+    delete query.community;
+    query.communities = [...committed.communities];
+  }
+  return query;
 }

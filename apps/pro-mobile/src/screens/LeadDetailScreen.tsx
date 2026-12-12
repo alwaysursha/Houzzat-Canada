@@ -46,8 +46,10 @@ import { WebWorkflowSheet } from "../components/WebWorkflowSheet";
 import { contactSmsHref, contactTelHref, resolveCommunicationsE164 } from "../lib/contact-e164";
 import {
   EngagementTab,
+  toProfileSummary,
   type EngagementProfileSummary,
 } from "../components/EngagementTab";
+import { ListingPriceLines } from "../components/ListingPriceLines";
 import {
   ContactBellIcon,
   ContactChatIcon,
@@ -660,14 +662,22 @@ function activityPreviewCard(
   mlsNumber: string,
   address: string | null,
   imageUrl: string | null,
+  listing?: {
+    status?: string | null;
+    transactionType?: string | null;
+    listPrice?: number | null;
+    soldPrice?: number | null;
+    soldAt?: string | null;
+  } | null,
 ): MobileListingCard {
+  const transactionType = listing?.transactionType === "LEASE" ? "LEASE" : "SALE";
   return {
     mlsNumber,
-    status: "ACTIVE",
-    transactionType: "SALE",
+    status: listing?.status?.trim() || "ACTIVE",
+    transactionType,
     propertyType: "",
-    listPrice: 0,
-    soldPrice: null,
+    listPrice: listing?.listPrice && listing.listPrice > 0 ? listing.listPrice : 0,
+    soldPrice: listing?.soldPrice && listing.soldPrice > 0 ? listing.soldPrice : null,
     beds: 0,
     baths: 0,
     sqft: null,
@@ -678,7 +688,7 @@ function activityPreviewCard(
     primaryImageUrl: imageUrl,
     daysOnMarket: 0,
     listedAt: new Date(0).toISOString(),
-    soldAt: null,
+    soldAt: listing?.soldAt ?? null,
   };
 }
 
@@ -834,27 +844,11 @@ export function LeadDetailScreen({
 
   const [lead, setLead] = useState<MobileLeadDetail | null>(cachedEntry?.data || null);
   const [engagementProfile, setEngagementProfile] =
-    useState<EngagementProfileSummary | null>(() => {
-      const e = cachedEngagement?.engagement;
-      if (!e) return null;
-      const hasIntent =
-        e.buyerIntent.summary.trim().length > 0 ||
-        e.buyerIntent.chips.length > 0 ||
-        Boolean(e.buyerIntent.headline);
-      return {
-        views24h: e.hot.views24h,
-        saves: e.stats.saves,
-        alerts: e.stats.alerts,
-        emails: e.stats.emails,
-        savedSearchCount: e.stats.savedSearchCount,
-        lastTouchAt: e.lastTouchAt,
-        lastSeenAt: e.hot.lastSeenAt,
-        isOnline: e.hot.isOnline,
-        hotness: e.hot.hotness,
-        rings: e.rings,
-        buyerIntent: hasIntent ? e.buyerIntent : null,
-      };
-    });
+    useState<EngagementProfileSummary | null>(() =>
+      cachedEngagement?.engagement
+        ? toProfileSummary(cachedEngagement.engagement)
+        : null,
+    );
   const [isLoading, setIsLoading] = useState(!cachedEntry);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const callFlowRef = useRef<CallOutcomeFlow>({ status: "idle" });
@@ -1778,23 +1772,7 @@ export function LeadDetailScreen({
                 engagement,
                 timestamp: Date.now(),
               });
-              const hasIntent =
-                engagement.buyerIntent.summary.trim().length > 0 ||
-                engagement.buyerIntent.chips.length > 0 ||
-                Boolean(engagement.buyerIntent.headline);
-              setEngagementProfile({
-                views24h: engagement.hot.views24h,
-                saves: engagement.stats.saves,
-                alerts: engagement.stats.alerts,
-                emails: engagement.stats.emails,
-                savedSearchCount: engagement.stats.savedSearchCount,
-                lastTouchAt: engagement.lastTouchAt,
-                lastSeenAt: engagement.hot.lastSeenAt,
-                isOnline: engagement.hot.isOnline,
-                hotness: engagement.hot.hotness,
-                rings: engagement.rings,
-                buyerIntent: hasIntent ? engagement.buyerIntent : null,
-              });
+              setEngagementProfile(toProfileSummary(engagement));
             })
             .catch(() => {
               /* profile already usable without engagement */
@@ -1802,23 +1780,7 @@ export function LeadDetailScreen({
         } else if (engagementCacheKey) {
           const cached = engagementCache.get(engagementCacheKey)?.engagement;
           if (cached) {
-            const hasIntent =
-              cached.buyerIntent.summary.trim().length > 0 ||
-              cached.buyerIntent.chips.length > 0 ||
-              Boolean(cached.buyerIntent.headline);
-            setEngagementProfile({
-              views24h: cached.hot.views24h,
-              saves: cached.stats.saves,
-              alerts: cached.stats.alerts,
-              emails: cached.stats.emails,
-              savedSearchCount: cached.stats.savedSearchCount,
-              lastTouchAt: cached.lastTouchAt,
-              lastSeenAt: cached.hot.lastSeenAt,
-              isOnline: cached.hot.isOnline,
-              hotness: cached.hot.hotness,
-              rings: cached.rings,
-              buyerIntent: hasIntent ? cached.buyerIntent : null,
-            });
+            setEngagementProfile(toProfileSummary(cached));
           }
         }
       } catch (err: unknown) {
@@ -1846,28 +1808,7 @@ export function LeadDetailScreen({
       ? engagementCache.get(engagementCacheKey)
       : undefined;
     const e = nextEngagement?.engagement;
-    setEngagementProfile(
-      e
-        ? {
-            views24h: e.hot.views24h,
-            saves: e.stats.saves,
-            alerts: e.stats.alerts,
-            emails: e.stats.emails,
-            savedSearchCount: e.stats.savedSearchCount,
-            lastTouchAt: e.lastTouchAt,
-            lastSeenAt: e.hot.lastSeenAt,
-            isOnline: e.hot.isOnline,
-            hotness: e.hot.hotness,
-            rings: e.rings,
-            buyerIntent:
-              e.buyerIntent.summary.trim().length > 0 ||
-              e.buyerIntent.chips.length > 0 ||
-              Boolean(e.buyerIntent.headline)
-                ? e.buyerIntent
-                : null,
-          }
-        : null,
-    );
+    setEngagementProfile(e ? toProfileSummary(e) : null);
     fetchLeadDetail();
   }, [fetchLeadDetail, cacheKey, engagementCacheKey]);
 
@@ -1881,6 +1822,7 @@ export function LeadDetailScreen({
           prev.alerts === summary.alerts &&
           prev.emails === summary.emails &&
           prev.savedSearchCount === summary.savedSearchCount &&
+          prev.inquiries === summary.inquiries &&
           prev.lastTouchAt === summary.lastTouchAt &&
           prev.lastSeenAt === summary.lastSeenAt &&
           prev.isOnline === summary.isOnline &&
@@ -2016,22 +1958,14 @@ export function LeadDetailScreen({
   const isSeller =
     lead?.customer?.isSeller ?? (lead?.intent === "SELLER");
   const banner = lead ? pipelineBanner(lead.status) : null;
-  const listedEngagement = leadCacheStore?.leads.find((row) => row.id === leadId)?.engagement;
-  const profileCounts = listedEngagement
+  const profileCounts = engagementProfile
     ? {
-        Views: listedEngagement.views,
-        Saved: listedEngagement.saved,
-        Fav: listedEngagement.fav,
-        Inq: listedEngagement.inq,
+        Views: engagementProfile.views24h,
+        Saved: engagementProfile.savedSearchCount,
+        Fav: engagementProfile.saves,
+        Inq: engagementProfile.inquiries,
       }
-    : engagementProfile
-      ? {
-          Views: engagementProfile.views24h,
-          Saved: engagementProfile.savedSearchCount,
-          Fav: engagementProfile.saves,
-          Inq: null as number | null,
-        }
-      : null;
+    : null;
   const tagStyle = lead?.inquiryTag ? inquiryTagStyle(lead.inquiryTag) : null;
 
   const firstName = lead?.customer?.name?.split(/\s+/)[0] || null;
@@ -2888,6 +2822,7 @@ export function LeadDetailScreen({
                                             mls,
                                             act.listing?.address ?? null,
                                             act.listing?.imageUrl ?? null,
+                                            act.listing,
                                           ),
                                         );
                                       }}
@@ -2910,6 +2845,18 @@ export function LeadDetailScreen({
                                           <Text style={styles.listingMls}>
                                             MLS {act.listing.mlsNumber}
                                           </Text>
+                                        ) : null}
+                                        {act.listing.listPrice != null ||
+                                        act.listing.soldPrice != null ? (
+                                          <ListingPriceLines
+                                            listing={{
+                                              status: act.listing.status,
+                                              transactionType: act.listing.transactionType,
+                                              listPrice: act.listing.listPrice,
+                                              soldPrice: act.listing.soldPrice,
+                                              soldAt: act.listing.soldAt,
+                                            }}
+                                          />
                                         ) : null}
                                       </View>
                                       {activityListingMls(act.type, act.listing.mlsNumber ?? act.mlsNumber) ? (

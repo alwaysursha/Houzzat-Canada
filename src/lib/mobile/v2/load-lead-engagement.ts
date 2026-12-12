@@ -7,6 +7,7 @@
 
 import type { PropertyType } from "@prisma/client";
 import { loadBuyerIntent } from "@/lib/agent/buyer-intent";
+import { CUSTOMER_INQUIRY_SOURCES } from "@/lib/agent/inquiry-sources";
 import { computeHotness } from "@/lib/agent/hotness";
 import {
   hasUsableSearchCriteria,
@@ -29,6 +30,7 @@ export type MobileLeadEngagementMatch = {
   listPrice: number | null;
   bedsLabel: string | null;
   imageUrl: string | null;
+  soldPrice: number | null;
   primaryImageUrl: string | null;
   beds: number;
   baths: number;
@@ -59,6 +61,8 @@ export type MobileLeadEngagementPayload = {
     alerts: number;
     emails: number;
     savedSearchCount: number;
+    /** Customer inquiry-lead count. Zero when the lead has no consumer account. */
+    inquiries: number;
   };
   lastTouchAt: string;
   rings: {
@@ -181,6 +185,7 @@ async function loadMatchingListings(
         mlsNumber: enriched.mlsNumber,
         address: formatListingAddressOneLine(enriched),
         listPrice: enriched.listPrice ?? null,
+        soldPrice: enriched.soldPrice ?? null,
         bedsLabel: formatListingBedsLabel(enriched) || null,
         imageUrl: index < 6 ? (enriched.primaryImageUrl ?? null) : null,
         primaryImageUrl: enriched.primaryImageUrl ?? null,
@@ -230,6 +235,15 @@ export async function loadLeadEngagement(
   });
 
   if (!lead) return null;
+
+  const inquiryCountPromise = lead.customerId
+    ? prisma.lead.count({
+        where: {
+          customerId: lead.customerId,
+          source: { in: [...CUSTOMER_INQUIRY_SOURCES] },
+        },
+      })
+    : Promise.resolve(0);
 
   const hot = await computeHotness({
     leadId: lead.id,
@@ -331,6 +345,7 @@ export async function loadLeadEngagement(
     savedSearches,
   });
 
+  const inquiryCount = await inquiryCountPromise;
   const emailCount = lead.emailLogs.length;
   const alertCount = alerts.length;
   const saveCount = savedListings.length;
@@ -361,6 +376,7 @@ export async function loadLeadEngagement(
       alerts: alertCount,
       emails: emailCount,
       savedSearchCount: savedSearches.length,
+      inquiries: inquiryCount,
     },
     lastTouchAt: lastTouch.toISOString(),
     rings: {

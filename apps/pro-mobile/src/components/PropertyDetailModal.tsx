@@ -21,9 +21,9 @@ import { pushAndroidBackHandler } from "../lib/android-back-stack";
 import {
   formatListingAddress,
   formatListingBeds,
-  formatListingPrice,
   unwrapPropertyDetail,
 } from "../lib/property-response";
+import { ListingPriceLines } from "./ListingPriceLines";
 import {
   listingShareInputFromCard,
   listingShareInputFromDetail,
@@ -59,6 +59,8 @@ function cardToPreviewDetail(card: MobileListingCard): Partial<MobilePropertyDet
   return {
     mlsNumber: card.mlsNumber,
     listPrice: card.listPrice,
+    soldPrice: card.soldPrice,
+    soldAt: card.soldAt,
     transactionType: card.transactionType,
     addressLine: card.addressLine,
     unitNumber: card.unitNumber,
@@ -319,14 +321,16 @@ export function PropertyDetailModal({
 
           <View style={styles.summaryCard}>
             <View style={styles.priceRow}>
-              {(display?.listPrice ?? card.listPrice) > 0 ? (
-                <Text style={styles.price}>
-                  {formatListingPrice(
-                    display?.listPrice ?? card.listPrice,
-                    display?.transactionType ?? card.transactionType,
-                  )}
-                </Text>
-              ) : null}
+              <ListingPriceLines
+                detail
+                listing={{
+                  status: display?.status ?? card.status,
+                  transactionType: display?.transactionType ?? card.transactionType,
+                  listPrice: display?.listPrice ?? card.listPrice,
+                  soldPrice: display?.soldPrice ?? card.soldPrice,
+                  soldAt: display?.soldAt ?? card.soldAt,
+                }}
+              />
               {(display?.timingLabel || card.timingLabel) ? (
                 <Text style={styles.timing}>
                   {display?.timingLabel || card.timingLabel}
