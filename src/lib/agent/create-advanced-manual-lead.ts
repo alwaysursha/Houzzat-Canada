@@ -25,6 +25,7 @@ import type { AdvancedLeadRequest } from "@/lib/agent/advanced-lead-request";
 import { LEAD_CONTACT_ATTESTATION } from "@/lib/agent/advanced-lead-request";
 import { assertUserMayBeLeadCustomer } from "@/lib/agent/lead-customer-workspace-guard";
 import { createCallNewLeadTask } from "@/lib/agent/lead-intake";
+import { createPhoneOnlyProspectLead } from "@/lib/agent/create-phone-only-lead";
 import { normalizeLeadEmail } from "@/lib/agent/lead-identity";
 import { upsertBuyerConfirmedPreference } from "@/lib/auth/buyer-confirmed-preference";
 import {
@@ -55,7 +56,7 @@ export type AddressResolver = (
 
 export type AdvancedLeadCreateResult = {
   leadId: string;
-  customerId: string;
+  customerId: string | null;
   created: true;
   profiles: { buyer: boolean; seller: boolean };
   savedSearch: "created" | "updated" | "skipped";
@@ -182,7 +183,9 @@ export async function createAdvancedManualLead(input: {
   const workspaceId = input.workspaceId.trim();
   if (!workspaceId) throw new Error("Workspace required.");
   const email = normalizeLeadEmail(input.request.email);
-  if (!email) throw new Error("Check the name, email, and lead details.");
+  if (!email) {
+    return createPhoneOnlyProspectLead(input);
+  }
   const phoneRaw = input.request.phone?.trim() || null;
   const parsedPhone = parsePhoneColumnsForWrite(phoneRaw);
   if (!parsedPhone.ok) throw new InvalidContactPhoneError(parsedPhone.error);
@@ -217,7 +220,33 @@ export async function createAdvancedManualLead(input: {
         })),
       ),
     });
-    if (matches.length > 0) throw new LeadAlreadyExistsError(matches);
+    const prospectRows = await tx.lead.findMany({
+      where: {
+        workspaceId,
+        OR: [
+          { prospectEmail: email },
+          ...(phoneE164 ? [{ prospectPhoneE164: phoneE164 }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        assignedAgentId: true,
+        prospectEmail: true,
+        prospectPhoneE164: true,
+      },
+    });
+    const prospectMatches = matchWorkspaceLeadDuplicates({
+      email,
+      phoneE164,
+      rows: prospectRows.map((lead) => ({
+        leadId: lead.id,
+        assignedAgentId: lead.assignedAgentId,
+        email: lead.prospectEmail,
+        phoneE164: lead.prospectPhoneE164,
+      })),
+    });
+    const combined = [...matches, ...prospectMatches];
+    if (combined.length > 0) throw new LeadAlreadyExistsError(combined);
 
     const existing = await tx.user.findFirst({
       where: { email, workspaceId },

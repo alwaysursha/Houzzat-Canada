@@ -839,6 +839,7 @@ function LeadProfileV2HostContent({
           phone={data.lead.customer?.phone}
           phoneE164={data.lead.customer?.phoneE164}
           email={data.lead.customer?.email}
+          chatDisabled={data.lead.customer?.accountLinked === false}
           onCall={beginCallOutcome}
           onComposeEmail={onComposeEmail}
           onOpenCrmSms={onOpenCrmSms}

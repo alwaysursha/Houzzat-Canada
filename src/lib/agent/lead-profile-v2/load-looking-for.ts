@@ -26,6 +26,8 @@ export const V2_LOOKING_FOR_ACCESS_SELECT = {
   workspaceId: true,
   assignedAgentId: true,
   customerId: true,
+  captureContext: true,
+  prospectName: true,
   customer: { select: { name: true } },
 } as const;
 
@@ -40,6 +42,52 @@ const LOOKING_FOR_SEARCH_ORDER_BY = [
   { isPrimary: "desc" as const },
   { updatedAt: "desc" as const },
 ];
+
+function manualBuyerSearch(capture: unknown): {
+  label: string;
+  search: { name: string; query: Record<string, unknown> };
+} | null {
+  if (!capture || typeof capture !== "object" || Array.isArray(capture)) return null;
+  const search = (capture as { manualBuyerSearch?: unknown }).manualBuyerSearch;
+  if (!search || typeof search !== "object" || Array.isArray(search)) return null;
+  const row = search as {
+    cities?: unknown;
+    minPrice?: unknown;
+    maxPrice?: unknown;
+    minBeds?: unknown;
+    propertyTypes?: unknown;
+    transactionType?: unknown;
+  };
+  const cities = Array.isArray(row.cities)
+    ? row.cities.filter((city): city is string => typeof city === "string" && city.trim().length > 0)
+    : [];
+  const minPrice = typeof row.minPrice === "number" ? row.minPrice : null;
+  const maxPrice = typeof row.maxPrice === "number" ? row.maxPrice : null;
+  const minBeds = typeof row.minBeds === "number" ? row.minBeds : null;
+  if (!cities.length && minPrice == null && maxPrice == null && minBeds == null) {
+    return null;
+  }
+  const bits = [
+    cities[0] ?? null,
+    maxPrice != null ? `Up to $${maxPrice.toLocaleString("en-CA")}` : null,
+    minBeds != null ? `${minBeds}+ beds` : null,
+  ].filter(Boolean);
+  return {
+    label: bits.join(" · ") || "Manual criteria",
+    search: {
+      name: "Manual criteria",
+      query: {
+        city: cities[0],
+        cities,
+        priceMin: minPrice,
+        priceMax: maxPrice,
+        bedsMin: minBeds,
+        propertyTypes: Array.isArray(row.propertyTypes) ? row.propertyTypes : undefined,
+        transactionType: typeof row.transactionType === "string" ? row.transactionType : undefined,
+      },
+    },
+  };
+}
 
 if (V2_ENGAGEMENT_MATCHBOARD_CANDIDATE_TAKE !== 10) {
   throw new Error(
@@ -58,13 +106,22 @@ export async function loadLeadProfileV2LookingFor(
   if (!lead || !v2CanAccessLead(ctx, lead)) return null;
 
   if (!lead.customerId) {
-    return toV2LookingForPanel(
-      await loadBuyerIntent({
-        customerId: null,
-        customerName: null,
-      }),
-      null,
-    );
+    const manual = manualBuyerSearch(lead.captureContext);
+    if (!manual) {
+      return toV2LookingForPanel(
+        await loadBuyerIntent({
+          customerId: null,
+          customerName: lead.prospectName,
+        }),
+        null,
+      );
+    }
+    const panel = await loadBuyerIntent({
+      customerId: null,
+      customerName: lead.prospectName,
+      savedSearches: [manual.search],
+    });
+    return toV2LookingForPanel(panel, manual.label);
   }
 
   const confirmed = await prisma.buyerConfirmedPreference.findUnique({

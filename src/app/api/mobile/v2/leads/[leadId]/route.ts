@@ -19,6 +19,11 @@
 import { NextResponse } from "next/server";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { phoneVerificationTag } from "@/lib/crm/contact-verification";
+import {
+  prospectEmailLabel,
+  prospectHasContact,
+  prospectPhoneLabel,
+} from "@/lib/agent/lead-prospect";
 import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
 import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
 import { loadAuthorizedListingPreviews } from "@/lib/agent/customer-timeline";
@@ -125,6 +130,17 @@ export async function GET(
         utmMedium: true,
         utmCampaign: true,
         captureContext: true,
+        prospectName: true,
+        prospectEmail: true,
+        prospectPhone: true,
+        prospectPhoneE164: true,
+        prospectHomeAddress: true,
+        prospectPhoneVerificationOverride: true,
+        prospectPhoneVerificationOverrideAt: true,
+        prospectPhoneVerificationOverrideValue: true,
+        prospectEmailVerificationOverride: true,
+        prospectEmailVerificationOverrideAt: true,
+        prospectEmailVerificationOverrideValue: true,
         createdAt: true,
         updatedAt: true,
         customer: {
@@ -239,7 +255,7 @@ export async function GET(
             overrideAt: lead.customer.emailVerificationOverrideAt,
             overrideValue: lead.customer.emailVerificationOverrideValue,
           })
-        : Promise.resolve("Unverified" as const),
+        : Promise.resolve(undefined),
     ]);
     const listingPreviews = await loadAuthorizedListingPreviews(
       journey.flatMap((item) => (item.mlsNumber ? [item.mlsNumber] : [])),
@@ -272,6 +288,7 @@ export async function GET(
       customer: lead.customer
         ? {
             id: lead.customer.id,
+            accountLinked: true,
             name: lead.customer.name,
             email: lead.customer.email,
             phone: lead.customer.phone,
@@ -301,7 +318,28 @@ export async function GET(
               ? lead.customer.phoneUpdateRequestedAt.toISOString()
               : null,
           }
-        : null,
+        : prospectHasContact(lead)
+          ? {
+              id: `prospect:${lead.id}`,
+              accountLinked: false as const,
+              name: lead.prospectName,
+              email: lead.prospectEmail,
+              phone: lead.prospectPhone,
+              phoneE164: lead.prospectPhoneE164,
+              ...displayedCrmClassification(lead),
+              homeAddress: lead.prospectHomeAddress,
+              createdAt: lead.createdAt.toISOString(),
+              caslConsentAt: null,
+              emailAlertsEnabled: false,
+              emailVerified: false,
+              ...(prospectPhoneLabel(lead)
+                ? { phoneVerification: prospectPhoneLabel(lead) }
+                : {}),
+              ...(prospectEmailLabel(lead)
+                ? { emailVerification: prospectEmailLabel(lead) }
+                : {}),
+            }
+          : null,
       assignedAgent: lead.assignedAgent
         ? {
             id: lead.assignedAgent.id,

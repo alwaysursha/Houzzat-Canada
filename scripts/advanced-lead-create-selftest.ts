@@ -481,7 +481,7 @@ async function testWelcomeEmail() {
   const createdAt = route.indexOf("createAdvancedManualLead");
   const welcomeAt = route.indexOf("sendAdvancedLeadWelcomeEmail({");
   assert.ok(createdAt > 0 && welcomeAt > createdAt);
-  const duplicate = route.slice(route.indexOf("if (isLeadAlreadyExistsError"));
+  const duplicate = route.slice(route.lastIndexOf("if (isLeadAlreadyExistsError"));
   assert.equal(duplicate.includes("sendAdvancedLeadWelcomeEmail"), false);
 
   const sender = readFileSync(

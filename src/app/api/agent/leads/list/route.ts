@@ -127,9 +127,23 @@ export async function GET(request: Request) {
       customer: lead.customer
         ? {
             ...lead.customer,
+            accountLinked: true,
             ...displayedCrmClassification(lead),
           }
-        : null,
+        : lead.prospectName || lead.prospectEmail || lead.prospectPhone
+          ? {
+              id: `prospect:${lead.id}`,
+              accountLinked: false,
+              name: lead.prospectName,
+              email: lead.prospectEmail,
+              phone: lead.prospectPhone,
+              createdAt: lead.createdAt,
+              emailVerified: null,
+              phoneVerifiedAt: null,
+              purchaseTimeframe: null,
+              ...displayedCrmClassification(lead),
+            }
+          : null,
       assignedAgent: lead.assignedAgent,
       nextTaskDueAt: lead.tasks[0]?.dueAt.toISOString() ?? null,
       hotness: hot?.hotness ?? lead.score,

@@ -203,6 +203,7 @@ export function LeadProfileV2Rail({
       icon: MessageSquare,
       className: "bg-[#0ea5e9]",
       label: "Chat",
+      disabled: data.lead.customer?.accountLinked === false,
       onClick: () => onOpenCrmSms(),
     },
     {
@@ -277,7 +278,10 @@ export function LeadProfileV2Rail({
               updateRequested={Boolean(
                 data.lead.customer?.phoneUpdateRequestedAt,
               )}
-              canRequestUpdate={Boolean(data.lead.customer)}
+              canRequestUpdate={
+                Boolean(data.lead.customer) &&
+                data.lead.customer?.accountLinked !== false
+              }
               onRequestUpdate={() => onRequestUpdate("phone")}
               requestLabel="Email and notify the client to confirm phone"
               requestPending={reminderPending === "phone"}
@@ -307,10 +311,14 @@ export function LeadProfileV2Rail({
               onVerified={onVerified}
               onEdit={() => onEditContact("email")}
               editLabel="Edit email"
+              emptyLabel="Add Email"
               updateRequested={Boolean(
                 data.lead.customer?.emailUpdateRequestedAt,
               )}
-              canRequestUpdate={Boolean(data.lead.customer)}
+              canRequestUpdate={
+                Boolean(data.lead.customer) &&
+                data.lead.customer?.accountLinked !== false
+              }
               onRequestUpdate={() => onRequestUpdate("email")}
               requestLabel="Email and notify the client to confirm email"
               requestPending={reminderPending === "email"}
@@ -640,6 +648,7 @@ export function LeadProfileV2ActionRail({
   onCall,
   onComposeEmail,
   onOpenCrmSms,
+  chatDisabled = false,
 }: {
   phone: string | null | undefined;
   phoneE164: string | null | undefined;
@@ -647,6 +656,7 @@ export function LeadProfileV2ActionRail({
   onCall: (target: HTMLElement) => void;
   onComposeEmail: () => void;
   onOpenCrmSms: () => void;
+  chatDisabled?: boolean;
 }) {
   const actions: ActionItem[] = [
     {
@@ -660,6 +670,7 @@ export function LeadProfileV2ActionRail({
       icon: MessageSquare,
       className: "bg-[#0ea5e9]",
       label: "Chat",
+      disabled: chatDisabled,
       onClick: () => onOpenCrmSms(),
     },
     {

@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { applyAgentContactVerification } from "@/lib/crm/agent-contact-verification";
 import { applyVerificationOverride } from "@/lib/crm/apply-verification-override";
+import { applyProspectVerification } from "@/lib/agent/lead-prospect";
 import { authorizeMobileLeadAccess } from "@/lib/mobile/v2/lead-access";
 import { prisma } from "@/lib/prisma";
 
@@ -66,10 +67,30 @@ export async function POST(
     });
 
     if (!lead?.customerId) {
-      return NextResponse.json(
-        { ok: false, code: "LEAD_NOT_FOUND", message: "Lead not found" },
-        { status: 404 },
-      );
+      const action =
+        parsed.data.action ??
+        (parsed.data.verified === true ? "verified" : "unverified");
+      try {
+        const result = await applyProspectVerification({
+          leadId: lead?.id ?? access.lead.id,
+          agentId: access.userId,
+          channel: parsed.data.channel,
+          action,
+          reason: parsed.data.reason,
+        });
+        return NextResponse.json({ ok: true, ...result });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Lead not found";
+        const missing = message === "Lead not found";
+        return NextResponse.json(
+          {
+            ok: false,
+            code: missing ? "LEAD_NOT_FOUND" : "VALIDATION_ERROR",
+            message,
+          },
+          { status: missing ? 404 : 400 },
+        );
+      }
     }
 
     if (parsed.data.action) {

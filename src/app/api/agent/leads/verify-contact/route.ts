@@ -3,6 +3,7 @@ import { z } from "zod";
 import { canAccessLead, requireAgentContextFromRequest } from "@/lib/agent";
 import { applyAgentContactVerification } from "@/lib/crm/agent-contact-verification";
 import { applyVerificationOverride } from "@/lib/crm/apply-verification-override";
+import { applyProspectVerification } from "@/lib/agent/lead-prospect";
 import { prisma } from "@/lib/prisma";
 
 const schema = z
@@ -38,8 +39,28 @@ export async function POST(request: Request) {
     },
   });
 
-  if (!lead || !canAccessLead(ctx, lead) || !lead.customerId) {
+  if (!lead || !canAccessLead(ctx, lead)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  if (!lead.customerId) {
+    const action =
+      parsed.data.action ??
+      (parsed.data.verified === true ? "verified" : "unverified");
+    try {
+      const result = await applyProspectVerification({
+        leadId: lead.id,
+        agentId: ctx.user.id,
+        channel: parsed.data.channel,
+        action,
+        reason: parsed.data.reason,
+      });
+      return NextResponse.json({ ok: true, ...result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Not found";
+      const status = message === "Lead not found" ? 404 : 400;
+      return NextResponse.json({ error: message }, { status });
+    }
   }
 
   if (parsed.data.action) {

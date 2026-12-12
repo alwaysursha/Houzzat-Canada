@@ -367,7 +367,9 @@ export type LeadProfileV2TeamMember = {
 export type LeadProfileV2Customer = {
   id: string;
   name: string | null;
-  email: string;
+  email: string | null;
+  /** False for a CRM prospect with no consumer account. */
+  accountLinked?: boolean;
   phone: string | null;
   phoneE164: string | null;
   isBuyer: boolean;

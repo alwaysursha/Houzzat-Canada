@@ -88,7 +88,10 @@ export function LeadProfileV2InfoPanel({
               label="Last name"
               value={data.lead.customer?.name?.split(/\s+/).slice(1).join(" ")}
             />
-            <InfoRow label="Email" value={data.lead.customer?.email} />
+            <InfoRow
+              label="Email"
+              value={data.lead.customer?.email || "Add Email"}
+            />
             <InfoRow
               label="Phone"
               value={formatPhoneDisplay(data.lead.customer?.phone)}

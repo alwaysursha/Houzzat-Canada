@@ -50,14 +50,14 @@ export function workspaceLeadDuplicateUserWhere(
 }
 
 export function matchWorkspaceLeadDuplicates(input: {
-  email: string;
+  email: string | null;
   phoneE164: string | null;
   rows: WorkspaceIdentityRow[];
 }): DuplicateMatch[] {
   const matches: DuplicateMatch[] = [];
   const seen = new Set<string>();
   for (const row of input.rows) {
-    if (row.email === input.email) {
+    if (input.email && row.email === input.email) {
       const key = `email:${row.leadId}`;
       if (!seen.has(key)) {
         seen.add(key);
@@ -96,10 +96,11 @@ export function visibleDuplicateMatches(
 
 export function advisoryLockKeys(
   workspaceId: string,
-  email: string,
+  email: string | null,
   phoneE164: string | null,
 ): string[] {
-  const keys = [`${workspaceId}:e:${email}`];
+  const keys: string[] = [];
+  if (email) keys.push(`${workspaceId}:e:${email}`);
   if (phoneE164) keys.push(`${workspaceId}:p:${phoneE164}`);
   keys.sort();
   return keys;

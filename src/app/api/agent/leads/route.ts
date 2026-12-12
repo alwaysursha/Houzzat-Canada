@@ -13,6 +13,8 @@ import {
   isLeadAlreadyExistsError,
   visibleDuplicateMatches,
 } from "@/lib/agent/advanced-lead-duplicates";
+import { createPhoneOnlyProspectLead } from "@/lib/agent/create-phone-only-lead";
+import { LEAD_CONTACT_ATTESTATION } from "@/lib/agent/advanced-lead-request";
 import { createManualLead } from "@/lib/agent/create-manual-lead";
 import { resolveLeadImportOwnership } from "@/lib/agent/lead-import-ownership";
 import { CALL_NEW_LEAD_TASK_TITLE } from "@/lib/agent/lead-intake";
@@ -40,11 +42,36 @@ const patchSchema = z.object({
   unsubscribeReason: z.string().max(200).optional(),
 });
 
-const createSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  email: z.string().trim().email().max(200),
-  phone: z.string().trim().max(40).optional(),
-});
+const createSchema = z
+  .object({
+    name: z.string().trim().min(1, "Enter a first name.").max(120),
+    email: z.string().trim().max(200).optional(),
+    phone: z.string().trim().max(40).optional(),
+    attestation: z
+      .object({
+        confirmed: z.literal(true),
+        statement: z.literal(LEAD_CONTACT_ATTESTATION),
+      })
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    const email = value.email?.trim() ?? "";
+    const phone = value.phone?.trim() ?? "";
+    if (email && !z.string().email().safeParse(email).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "Enter a valid email address.",
+      });
+    }
+    if (!email && !phone) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "Enter a valid email address or phone number.",
+      });
+    }
+  });
 
 export async function POST(request: Request) {
   const ctx = await requireAgentContextFromRequest(request);
@@ -76,13 +103,38 @@ export async function POST(request: Request) {
   if (!advancedLeadV2EnabledForAgent(ctx.user.email)) {
     const parsed = createSchema.safeParse(json);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+      const message = parsed.error.issues[0]?.message || "Invalid payload";
+      return NextResponse.json({ error: message }, { status: 400 });
     }
 
     try {
+      const email = parsed.data.email?.trim() || "";
+      if (!email) {
+        if (!ownership.workspaceId) {
+          return NextResponse.json({ error: "Workspace required." }, { status: 403 });
+        }
+        if (!parsed.data.attestation) {
+          return NextResponse.json(
+            { error: "Confirm that you have documented permission to contact this lead." },
+            { status: 400 },
+          );
+        }
+        const created = await createPhoneOnlyProspectLead({
+          organizationId: ownership.organizationId,
+          workspaceId: ownership.workspaceId,
+          agentId: ctx.user.id,
+          request: {
+            name: parsed.data.name,
+            phone: parsed.data.phone,
+            attestation: parsed.data.attestation,
+            profiles: { buyer: true, seller: false },
+          },
+        });
+        return NextResponse.json({ ok: true, leadId: created.leadId });
+      }
       const { leadId } = await createManualLead({
         name: parsed.data.name,
-        email: parsed.data.email,
+        email,
         phone: parsed.data.phone,
         organizationId: ownership.organizationId,
         workspaceId: ownership.workspaceId,
@@ -93,6 +145,16 @@ export async function POST(request: Request) {
     } catch (error) {
       if (isInvalidContactPhoneError(error)) {
         return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      if (isLeadAlreadyExistsError(error)) {
+        const matches = visibleDuplicateMatches(error.matches, (match) =>
+          canAccessLead(ctx, {
+            organizationId: ownership.organizationId,
+            workspaceId: ownership.workspaceId,
+            assignedAgentId: match.assignedAgentId,
+          }),
+        );
+        return NextResponse.json(duplicateResponse(matches), { status: 409 });
       }
       if (isAmbiguousLeadIdentityError(error)) {
         return NextResponse.json({ error: error.message }, { status: 409 });
@@ -122,18 +184,21 @@ export async function POST(request: Request) {
       agentId: ctx.user.id,
       request: parsed.value,
     });
-    const welcomeEmail = await sendAdvancedLeadWelcomeEmail({
-      requested: parsed.value.sendWelcomeEmail === true,
-      email: parsed.value.email,
-      name: parsed.value.name,
-      attestationConfirmed: parsed.value.attestation.confirmed,
-      profiles: result.profiles,
-      workspaceId: ownership.workspaceId,
-      leadId: result.leadId,
-      customerId: result.customerId,
-      agentId: ctx.user.id,
-      organizationId: ownership.organizationId,
-    });
+    const welcomeEmail =
+      parsed.value.email && result.customerId
+        ? await sendAdvancedLeadWelcomeEmail({
+            requested: parsed.value.sendWelcomeEmail === true,
+            email: parsed.value.email,
+            name: parsed.value.name,
+            attestationConfirmed: parsed.value.attestation.confirmed,
+            profiles: result.profiles,
+            workspaceId: ownership.workspaceId,
+            leadId: result.leadId,
+            customerId: result.customerId,
+            agentId: ctx.user.id,
+            organizationId: ownership.organizationId,
+          })
+        : "skipped";
     return NextResponse.json({ ok: true, ...result, welcomeEmail });
   } catch (error) {
     if (isInvalidContactPhoneError(error)) {

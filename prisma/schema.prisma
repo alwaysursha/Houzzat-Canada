@@ -1474,6 +1474,23 @@ model Lead {
   notes            String?     @db.Text
   listingMls       String?
   customerId       String?
+  /**
+   * CRM contact for a manually created lead with no consumer account.
+   * Null when the lead is linked to a User. These columns are not
+   * authentication credentials. A later website signup with the same
+   * phone does not attach this lead.
+   */
+  prospectName                            String?
+  prospectEmail                           String?
+  prospectPhone                           String?
+  prospectPhoneE164                       String?
+  prospectHomeAddress                     String?
+  prospectPhoneVerificationOverride       String?
+  prospectPhoneVerificationOverrideAt     DateTime?
+  prospectPhoneVerificationOverrideValue  String?
+  prospectEmailVerificationOverride       String?
+  prospectEmailVerificationOverrideAt     DateTime?
+  prospectEmailVerificationOverrideValue  String?
   assignedAgentId  String?
   /**
    * Tenant boundary for team / solo agent CRM.

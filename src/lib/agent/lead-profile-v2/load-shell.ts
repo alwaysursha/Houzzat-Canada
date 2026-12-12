@@ -9,6 +9,11 @@ import { v2CanAccessLead } from "@/lib/agent/lead-profile-v2/access";
 import type { LeadProfileV2Shell } from "@/lib/agent/lead-profile-v2/types";
 import { loadLeadAcquisition } from "@/lib/crm/load-lead-acquisition";
 import { phoneVerificationTag } from "@/lib/crm/contact-verification";
+import {
+  prospectEmailLabel,
+  prospectHasContact,
+  prospectPhoneLabel,
+} from "@/lib/agent/lead-prospect";
 import { resolveEmailVerificationLabel } from "@/lib/crm/resolve-email-verification";
 import { prisma } from "@/lib/prisma";
 
@@ -35,6 +40,17 @@ export const LEAD_PROFILE_V2_SHELL_SELECT = {
   utmCampaign: true,
   utmContent: true,
   captureContext: true,
+  prospectName: true,
+  prospectEmail: true,
+  prospectPhone: true,
+  prospectPhoneE164: true,
+  prospectHomeAddress: true,
+  prospectPhoneVerificationOverride: true,
+  prospectPhoneVerificationOverrideAt: true,
+  prospectPhoneVerificationOverrideValue: true,
+  prospectEmailVerificationOverride: true,
+  prospectEmailVerificationOverrideAt: true,
+  prospectEmailVerificationOverrideValue: true,
   isBuyer: true,
   isSeller: true,
   intent: true,
@@ -146,6 +162,7 @@ export async function loadLeadProfileV2Shell(
       customer: lead.customer
         ? {
             id: lead.customer.id,
+            accountLinked: true,
             name: lead.customer.name,
             email: lead.customer.email,
             phone: lead.customer.phone,
@@ -179,7 +196,39 @@ export async function loadLeadProfileV2Shell(
               overrideValue: lead.customer.phoneVerificationOverrideValue,
             }),
           }
-        : null,
+        : prospectHasContact(lead)
+          ? {
+              id: `prospect:${lead.id}`,
+              accountLinked: false as const,
+              name: lead.prospectName,
+              email: lead.prospectEmail,
+              phone: lead.prospectPhone,
+              phoneE164: lead.prospectPhoneE164,
+              ...displayedCrmClassification(lead),
+              purchaseTimeframe: null,
+              ownsHome: null,
+              mortgageFinancing: null,
+              emailVerified: null,
+              emailSystemVerifiedAt: null,
+              emailVerificationMethod: null,
+              phoneVerified: false,
+              phoneOtpVerified: false,
+              createdAt: lead.createdAt.toISOString(),
+              caslConsentAt: null,
+              termsAcceptedAt: null,
+              vowAcceptedAt: null,
+              homeAddress: lead.prospectHomeAddress,
+              homeUnit: null,
+              emailUpdateRequestedAt: null,
+              phoneUpdateRequestedAt: null,
+              ...(prospectEmailLabel(lead)
+                ? { emailVerificationLabel: prospectEmailLabel(lead) }
+                : {}),
+              ...(prospectPhoneLabel(lead)
+                ? { phoneVerificationLabel: prospectPhoneLabel(lead) }
+                : {}),
+            }
+          : null,
       assignedAgent: lead.assignedAgent,
       adCampaign: lead.adCampaign,
     },

@@ -256,6 +256,7 @@ export function LeadsTableClient({
   const [addName, setAddName] = useState("");
   const [addEmail, setAddEmail] = useState("");
   const [addPhone, setAddPhone] = useState("");
+  const [addAttested, setAddAttested] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [patchError, setPatchError] = useState<string | null>(null);
   const {
@@ -602,6 +603,28 @@ export function LeadsTableClient({
   async function createLead(e: FormEvent) {
     e.preventDefault();
     setAddError(null);
+    const emailValue = addEmail.trim();
+    const phoneValue = addPhone.trim();
+    if (!addName.trim()) {
+      setAddError("Enter a first name.");
+      return;
+    }
+    if (emailValue && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+      setAddError("Enter a valid email address.");
+      return;
+    }
+    if (phoneValue && phoneValue.replace(/\D/g, "").length < 10) {
+      setAddError("Enter a valid phone number.");
+      return;
+    }
+    if (!emailValue && !phoneValue) {
+      setAddError("Enter a valid email address or phone number.");
+      return;
+    }
+    if (!emailValue && !addAttested) {
+      setAddError("Confirm that you have documented permission to contact this lead.");
+      return;
+    }
     setPending(true);
     try {
       const res = await fetch("/api/agent/leads", {
@@ -609,8 +632,17 @@ export function LeadsTableClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: addName.trim(),
-          email: addEmail.trim(),
-          phone: addPhone.trim() || undefined,
+          email: emailValue || undefined,
+          phone: phoneValue || undefined,
+          ...(!emailValue && addAttested
+            ? {
+                attestation: {
+                  confirmed: true,
+                  statement:
+                    "I confirm I have documented the applicable permission or lawful basis to contact this lead.",
+                },
+              }
+            : {}),
         }),
       });
       const json = (await res.json()) as { error?: string; leadId?: string };
@@ -622,6 +654,7 @@ export function LeadsTableClient({
       setAddName("");
       setAddEmail("");
       setAddPhone("");
+      setAddAttested(false);
       router.refresh();
       if (json.leadId) openLead(json.leadId);
     } finally {
@@ -1611,12 +1644,14 @@ export function LeadsTableClient({
               required
               className="w-full rounded-md border border-[#d8dee6] px-3 py-2 text-sm"
             />
+            <p className="text-xs text-[#64748b]">
+              Enter an email, a phone number, or both.
+            </p>
             <input
               type="email"
               value={addEmail}
               onChange={(e) => setAddEmail(e.target.value)}
-              placeholder="Email"
-              required
+              placeholder="Email — optional with a phone number"
               className="w-full rounded-md border border-[#d8dee6] px-3 py-2 text-sm"
             />
             <input
@@ -1626,6 +1661,19 @@ export function LeadsTableClient({
               inputMode="tel"
               className="w-full rounded-md border border-[#d8dee6] px-3 py-2 text-sm"
             />
+            {!addEmail.trim() ? (
+              <label className="flex items-start gap-2 text-xs text-[#334155]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={addAttested}
+                  onChange={(e) => setAddAttested(e.target.checked)}
+                />
+                <span>
+                  I confirm I have documented the applicable permission or lawful basis to contact this lead.
+                </span>
+              </label>
+            ) : null}
             {addError ? (
               <p className="text-xs text-[#e11d48]">{addError}</p>
             ) : null}

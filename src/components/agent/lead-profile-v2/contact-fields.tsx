@@ -29,6 +29,7 @@ export function ContactDisplayRow({
   verifyChannel,
   onVerified,
   onTelClick: _onTelClick,
+  emptyLabel = "N/A",
 }: {
   icon: LucideIcon;
   value: string | null | undefined;
@@ -51,6 +52,7 @@ export function ContactDisplayRow({
   onVerified?: () => void;
   /** CRM customer Call only — starts the shared Call Outcome session. */
   onTelClick?: (event: { currentTarget: HTMLElement }) => void;
+  emptyLabel?: string;
 }) {
   const shown =
     Icon === Phone || href?.startsWith("tel:")
@@ -125,7 +127,7 @@ export function ContactDisplayRow({
           )}
         >
           <Icon className="size-3.5 shrink-0" />
-          <span className={valueClass}>{shown || "N/A"}</span>
+          <span className={valueClass}>{shown || emptyLabel}</span>
         </button>
         {verificationChip}
         {updateRequested ? (
