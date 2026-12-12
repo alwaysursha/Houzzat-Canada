@@ -5,6 +5,10 @@
  * Neon-safe: flat sequential writes only (no interactive transactions).
  */
 import { randomBytes } from "crypto";
+import type { AgentOrgContext } from "@/lib/agent";
+import { sendAgentLeadChatMessage } from "@/lib/conversations/agent-conversation-send";
+import { SITE_URL } from "@/lib/constants";
+import { sendAndLogClientEmail } from "@/lib/email/client-send";
 import { computeDriveRoute } from "@/lib/google/routes";
 import { prisma } from "@/lib/prisma";
 import {
@@ -622,7 +626,14 @@ export function buildViewingShareMessage(input: {
 export async function logViewingShareActivity(input: {
   leadId: string;
   agentId: string;
-  channel: "email" | "whatsapp" | "sms" | "copy_link" | "native_share";
+  channel:
+    | "email"
+    | "whatsapp"
+    | "sms"
+    | "copy_link"
+    | "native_share"
+    | "crm_email"
+    | "crm_chat";
 }) {
   const bodyByChannel: Record<typeof input.channel, string> = {
     email: "Viewing plan opened for sharing by email",
@@ -630,6 +641,8 @@ export async function logViewingShareActivity(input: {
     sms: "Viewing plan opened for sharing via message",
     copy_link: "Viewing plan link copied",
     native_share: "Viewing plan opened for native share",
+    crm_email: "Viewing plan emailed through HouzzatPRO",
+    crm_chat: "Viewing plan sent in HouzzatPRO chat",
   };
   await prisma.leadActivity.create({
     data: {
@@ -639,4 +652,124 @@ export async function logViewingShareActivity(input: {
       body: bodyByChannel[input.channel],
     },
   });
+}
+
+function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function firstName(label: string | null | undefined): string {
+  const part = label?.trim().split(/\s+/)[0];
+  return part || "there";
+}
+
+export async function deliverViewingPlanShare(input: {
+  plannerLeadId: string;
+  targetLeadId: string;
+  workspaceId: string;
+  agentId: string;
+  channel: "crm_email" | "crm_chat";
+  ctx: AgentOrgContext;
+}): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
+  const tour = await prisma.viewingTour.findFirst({
+    where: {
+      leadId: input.plannerLeadId,
+      workspaceId: input.workspaceId,
+      isActive: true,
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, shareToken: true },
+  });
+  if (!tour?.shareToken) {
+    return {
+      ok: false,
+      status: 409,
+      message: "Save the viewing plan before sharing it.",
+    };
+  }
+
+  const target = await prisma.lead.findFirst({
+    where: { id: input.targetLeadId, workspaceId: input.workspaceId },
+    select: {
+      id: true,
+      customerId: true,
+      prospectEmail: true,
+      organizationId: true,
+      customer: { select: { id: true, email: true, name: true } },
+    },
+  });
+  if (!target) {
+    return { ok: false, status: 404, message: "Lead not found." };
+  }
+
+  const payload = await buildProTourResponse(tour.id);
+  const shareUrl = `${SITE_URL.replace(/\/$/, "")}${payload.sharePath ?? ""}`;
+  const message = buildViewingShareMessage({
+    tenantDisplayName: payload.brand?.displayName ?? "HouzzatPRO",
+    agentFirstName: firstName(payload.agent?.name),
+    clientFirstName: firstName(target.customer?.name),
+    viewingDateLabel: payload.viewingDate
+      ? payload.viewingDate.slice(0, 10)
+      : "your selected day",
+    stopCount: payload.summary.stopCount,
+    shareUrl,
+  });
+
+  if (input.channel === "crm_chat") {
+    if (!target.customerId) {
+      return {
+        ok: false,
+        status: 409,
+        message: "In-system messaging is unavailable for this lead.",
+      };
+    }
+    const sent = await sendAgentLeadChatMessage(
+      prisma,
+      input.ctx,
+      target.id,
+      message,
+    );
+    if (!sent.ok) {
+      return {
+        ok: false,
+        status: 409,
+        message: "In-system messaging is unavailable for this lead.",
+      };
+    }
+    return { ok: true };
+  }
+
+  const email = (target.customer?.email || target.prospectEmail || "").trim();
+  if (!email) {
+    return {
+      ok: false,
+      status: 400,
+      message: "This lead has no email address.",
+    };
+  }
+  const rendered = {
+    subject: "Your viewing schedule",
+    text: message,
+    html: `<p>${escapeEmailHtml(message).replace(/\n/g, "<br>")}</p>`,
+    kind: "agent_message",
+  };
+  const sent = await sendAndLogClientEmail({
+    to: email,
+    rendered,
+    customerId: target.customerId,
+    leadId: target.id,
+    sentById: input.agentId,
+    organizationId: target.organizationId,
+  });
+  if (!sent.ok || sent.status !== "sent") {
+    return {
+      ok: false,
+      status: 409,
+      message: "This lead is not eligible for email.",
+    };
+  }
+  return { ok: true };
 }

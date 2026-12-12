@@ -24,6 +24,7 @@ import {
 import { mobileApiClient } from "../api/client";
 import { NativeDateTimeField } from "../components/NativeDateTimeField";
 import { PropertyDetailModal } from "../components/PropertyDetailModal";
+import { ViewingPlanShareSheet } from "../components/ViewingPlanShareSheet";
 import {
   buildPropertiesSearchQuery,
   buildShortlistListQuery,
@@ -200,6 +201,7 @@ export function ViewingsPlannerScreen({
   const [detailListing, setDetailListing] = useState<MobileListingCard | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [planShare, setPlanShare] = useState<"crm_email" | "crm_chat" | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [shortlistPickerOpen, setShortlistPickerOpen] = useState(false);
   const [shortlistItems, setShortlistItems] = useState<MobileListingCard[]>([]);
@@ -703,22 +705,17 @@ export function ViewingsPlannerScreen({
 
       try {
         switch (channel) {
-          case "email": {
-            const subject = encodeURIComponent("Your viewing schedule");
-            const body = encodeURIComponent(shareMessage);
-            await Linking.openURL(`mailto:?subject=${subject}&body=${body}`);
-            break;
-          }
+          case "email":
+            setPlanShare("crm_email");
+            return;
           case "whatsapp": {
             const text = encodeURIComponent(shareMessage);
             await Linking.openURL(`https://wa.me/?text=${text}`);
             break;
           }
-          case "sms": {
-            const body = encodeURIComponent(shareMessage);
-            await Linking.openURL(`sms:?body=${body}`);
-            break;
-          }
+          case "sms":
+            setPlanShare("crm_chat");
+            return;
           case "copy_link":
             Clipboard.setString(shareUrl);
             setStatusMsg("Link copied to clipboard");
@@ -1177,7 +1174,7 @@ export function ViewingsPlannerScreen({
               [
                 { channel: "email" as const, label: "Email" },
                 { channel: "whatsapp" as const, label: "WhatsApp" },
-                { channel: "sms" as const, label: "SMS" },
+                { channel: "sms" as const, label: "Message" },
                 { channel: "copy_link" as const, label: "Copy link" },
                 { channel: "native_share" as const, label: "More options…" },
               ] as const
@@ -1200,6 +1197,13 @@ export function ViewingsPlannerScreen({
         </View>
       </Modal>
       ) : null}
+
+      <ViewingPlanShareSheet
+        visible={planShare != null}
+        plannerLeadId={leadId}
+        channel={planShare ?? "crm_email"}
+        onClose={() => setPlanShare(null)}
+      />
 
       {shortlistPickerOpen ? (
       <Modal

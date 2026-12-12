@@ -234,6 +234,7 @@ export function scheduleNewLeadStaffEmail(input: {
           smsText,
           workspaceId,
           smsClass: "staff",
+          transactional: true,
           whatsappText: input.whatsappText,
           preferWhatsApp: input.preferWhatsApp,
         });
@@ -306,6 +307,7 @@ export function scheduleStaffNotificationEmail(input: {
         smsText: input.smsText,
         workspaceId: input.workspaceId,
         smsClass: "staff",
+        transactional: true,
         whatsappText: input.whatsappText,
         preferWhatsApp: input.preferWhatsApp,
       });

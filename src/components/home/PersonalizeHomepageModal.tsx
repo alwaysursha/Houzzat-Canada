@@ -386,7 +386,6 @@ export function PersonalizeHomepageModal({
               name: searchName,
               query,
               applyToHomepage: true,
-              emailAlerts: true,
             }),
           });
 

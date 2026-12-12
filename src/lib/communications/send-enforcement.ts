@@ -121,7 +121,7 @@ export async function evaluateOptionalEmailSuppression(input: {
   }
   if (!input.workspaceId) {
     return {
-      blocked: false,
+      blocked: true,
       reason: "workspace_unknown",
       lookupStatus: "not_applicable",
     };
@@ -135,6 +135,22 @@ export async function evaluateOptionalEmailSuppression(input: {
       userId: input.userId,
     },
   );
+
+  if (lookup.status === "suppressed") {
+    return {
+      blocked: true,
+      reason: "email_suppressed",
+      lookupStatus: "suppressed",
+    };
+  }
+  if (lookup.status === "unavailable") {
+    console.error("[email:suppression-lookup]", lookup.error);
+    return {
+      blocked: true,
+      reason: "lookup_failed",
+      lookupStatus: "unavailable",
+    };
+  }
 
   if (input.userId) {
     const marked = await defaultPrisma.user.findUnique({
@@ -164,22 +180,6 @@ export async function evaluateOptionalEmailSuppression(input: {
     }
   }
 
-  if (lookup.status === "suppressed") {
-    return {
-      blocked: true,
-      reason: "email_suppressed",
-      lookupStatus: "suppressed",
-    };
-  }
-  if (lookup.status === "unavailable") {
-    console.error("[email:suppression-lookup]", lookup.error);
-    return {
-      blocked: false,
-      reason: "lookup_failed",
-      lookupStatus: "unavailable",
-    };
-  }
-
   const category = resolveOptionalEmailCategory({
     kind: input.kind,
     category: input.category,
@@ -205,6 +205,11 @@ export async function evaluateOptionalEmailSuppression(input: {
       }
     } catch (error) {
       console.error("[email:category-preference-lookup]", error);
+      return {
+        blocked: true,
+        reason: "lookup_failed",
+        lookupStatus: "unavailable",
+      };
     }
   }
 

@@ -30,13 +30,13 @@ android {
     productFlavors {
         production {
             dimension "environment"
-            versionCode 20020
-            versionName "2.0.3"
+            versionCode 20021
+            versionName "2.0.4"
         }
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30050
+            versionCode 30051
             versionName "3.0.0-dev"
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"

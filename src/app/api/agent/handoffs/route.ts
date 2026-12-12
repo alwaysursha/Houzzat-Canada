@@ -103,6 +103,7 @@ export async function POST(request: Request) {
   const portalUrl = `${SITE_URL}/partners/portal/${partner.portalToken}`;
 
   void sendNotification({
+    transactional: true,
     toEmail: partner.email,
     toPhone: partner.phone,
     subject: `Houzzat referral handoff — ${customerName ?? "client"}`,

@@ -25,6 +25,11 @@ type NotifyPayload = {
   preferWhatsApp?: boolean;
   /** Overrides the workspace email identity Reply-To. */
   replyTo?: string | null;
+  /**
+   * Requested account, security, or appointment mail.
+   * Optional mail stays on the marketing suppression gate and fails closed.
+   */
+  transactional?: boolean;
 };
 
 async function resolveWorkspaceReplyTo(workspaceId: string): Promise<string | null> {
@@ -45,7 +50,7 @@ export async function sendNotification(payload: NotifyPayload) {
   };
 
   let optionalEmailBlocked = false;
-  if (payload.toEmail) {
+  if (payload.toEmail && !payload.transactional) {
     try {
       const recipient = payload.workspaceId
         ? await prisma.user.findFirst({
@@ -62,9 +67,11 @@ export async function sendNotification(payload: NotifyPayload) {
         workspaceId: payload.workspaceId ?? null,
         userId: recipient?.id ?? null,
       });
-      optionalEmailBlocked = decision.blocked;
+      optionalEmailBlocked =
+        decision.blocked || decision.reason === "lookup_failed";
     } catch (error) {
       console.error("[email:notification-suppression]", error);
+      optionalEmailBlocked = true;
     }
     if (optionalEmailBlocked) results.email = "skipped";
   }

@@ -1,11 +1,11 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Appearance,
   Modal,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  useColorScheme,
   View,
 } from "react-native";
 import {
@@ -40,6 +40,19 @@ const INDICATOR = {
   cross: { glyph: "×", color: "#BC3541" },
 } as const;
 
+function useAppearanceScheme() {
+  const [scheme, setScheme] = useState(Appearance.getColorScheme());
+  useEffect(() => {
+    const subscription = Appearance.addChangeListener(
+      (preferences: { colorScheme: "light" | "dark" | null | undefined }) => {
+        setScheme(preferences.colorScheme);
+      },
+    );
+    return () => subscription.remove();
+  }, []);
+  return scheme;
+}
+
 export function VerificationTag({
   label,
   onPress,
@@ -47,7 +60,7 @@ export function VerificationTag({
   label: string | null | undefined;
   onPress: () => void;
 }) {
-  const scheme = useColorScheme();
+  const scheme = useAppearanceScheme();
   if (!label) return null;
   const palette = scheme === "dark" ? TAG_COLORS_DARK : TAG_COLORS;
   const colors = palette[label] ?? palette.Unverified;

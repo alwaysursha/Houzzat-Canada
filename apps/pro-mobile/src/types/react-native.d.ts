@@ -60,6 +60,15 @@ declare module "react-native" {
     ScrollView: React.ComponentType<any>;
   };
 
+  export type ColorSchemeName = "light" | "dark" | null | undefined;
+
+  export const Appearance: {
+    getColorScheme(): ColorSchemeName;
+    addChangeListener(
+      listener: (preferences: { colorScheme: ColorSchemeName }) => void,
+    ): { remove(): void };
+  };
+
   export function useWindowDimensions(): {
     width: number;
     height: number;

@@ -682,6 +682,7 @@ async function deliverStaffLeadUpdateNotify(input: {
           text: content.text,
           html: content.html,
           workspaceId: lead.workspaceId,
+          transactional: true,
         });
         await finishQualificationNotifyChannel(emailDispatchId, result.email);
         emailNotice =

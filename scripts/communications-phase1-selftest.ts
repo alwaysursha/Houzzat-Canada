@@ -634,7 +634,7 @@ async function testSuppressionLookupTriState() {
     userId: "user_1",
     store: explodingSuppressionStore(),
   });
-  assert.equal(sendUnavailable.blocked, false);
+  assert.equal(sendUnavailable.blocked, true);
   assert.equal(sendUnavailable.reason, "lookup_failed");
   assert.equal(sendUnavailable.lookupStatus, "unavailable");
 
