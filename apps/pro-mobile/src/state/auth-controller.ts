@@ -382,7 +382,14 @@ export class MobileAuthController {
       try {
         await this.signOut();
       } catch {
-        // A Keychain failure must not leave the navigator on the boot splash.
+        // A Keychain failure must not leave the navigator on the boot splash
+        // or keep a previous workspace's cached records reachable.
+        clearAuthenticatedAvatarCache();
+        mobileApiClient.dropInflight();
+        clearAllWorkspaceCaches();
+        clearLeadListCache();
+        clearChatsInboxCache();
+        clearConversationSessions();
         this.updateState({
           state: "SIGNED_OUT",
           user: null,
@@ -951,7 +958,13 @@ export class MobileAuthController {
         }).catch(() => {});
       }
     } finally {
-      await SecureStorage.clear();
+      let storageCleared = true;
+      try {
+        await SecureStorage.clear();
+      } catch {
+        // Keep the signed-out transition. A failed clear must not leave the CRM open.
+        storageCleared = false;
+      }
       clearAuthenticatedAvatarCache();
       mobileApiClient.dropInflight();
       clearAllWorkspaceCaches();
@@ -967,7 +980,9 @@ export class MobileAuthController {
         activeMembership: null,
         activeWorkspace: null,
         isLoading: false,
-        error: null,
+        error: storageCleared
+          ? null
+          : "Secure storage is unavailable on this device.",
       });
     }
   }
