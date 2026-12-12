@@ -271,6 +271,7 @@ async function ensureOwnerCustomer(opts: {
 
   scheduleWorkerSideEffect(
     sendNotification({
+      transactional: true,
       toEmail: email,
       subject: `Your ${SITE_NAME} owner account is ready`,
       text: [

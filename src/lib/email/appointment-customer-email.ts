@@ -394,6 +394,7 @@ export async function sendAppointmentCustomerEmail(input: {
     replyTo: brand.replyTo,
     workspaceId: input.workspaceId,
     smsClass: "transactional",
+    transactional: true,
     smsText: confirmed
       ? `Houzzat: ${appointmentTypeLabel(input.type)} confirmed${
           input.startsAt ? ` ${formatAppointmentWhen(input.startsAt, null, APPOINTMENT_EMAIL_TIME_ZONE)}` : ""
@@ -432,5 +433,6 @@ export async function sendLeadRequestAcknowledgement(input: {
     html: rendered.html,
     replyTo: brand.replyTo,
     workspaceId: input.workspaceId,
+    transactional: true,
   });
 }

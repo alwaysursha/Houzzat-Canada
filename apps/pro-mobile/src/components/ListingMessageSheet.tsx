@@ -130,7 +130,9 @@ export function ListingMessageSheet({
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {leadsLoading ? (
-          <ActivityIndicator color="#0F766E" style={styles.loader} />
+          <View style={styles.loader}>
+            <ActivityIndicator color="#0F766E" />
+          </View>
         ) : (
           <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
             {leads.length === 0 ? (
@@ -228,6 +230,7 @@ const styles = StyleSheet.create({
   },
   loader: {
     marginVertical: 24,
+    alignItems: "center",
   },
   list: {
     maxHeight: 280,

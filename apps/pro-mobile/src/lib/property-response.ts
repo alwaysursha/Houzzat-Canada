@@ -70,7 +70,7 @@ export function buildPropertiesFeedQuery(input: {
   };
 }): string {
   return withQuery("/properties/search", {
-    mode: input.filters.listingStatus === "ACTIVE" ? "feed" : undefined,
+    mode: "feed",
     transactionType: input.filters.transactionType,
     sort: input.filters.sort,
     limit: "60",

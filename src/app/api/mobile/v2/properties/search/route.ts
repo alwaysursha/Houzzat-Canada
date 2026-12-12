@@ -12,7 +12,16 @@
  */
 
 import { NextResponse } from "next/server";
-import { feedCitiesForMarkets } from "@/lib/agent/service-areas";
+import {
+  canonicalServiceArea,
+  expandServiceAreasToCities,
+  feedCitiesForMarkets,
+} from "@/lib/agent/service-areas";
+import {
+  browseStatusesForSearch,
+  isClosedBrowseStatus,
+  searchStatusCompatibleWithTransaction,
+} from "@/lib/listings/browse-status";
 import { loadAgentServiceAreas } from "@/lib/agent/service-areas-store";
 import { getListingProvider } from "@/lib/listings/provider";
 import { prisma } from "@/lib/prisma";
@@ -62,9 +71,26 @@ export async function GET(request: Request) {
         params.transactionType === "SALE" || params.transactionType === "LEASE"
           ? params.transactionType
           : "SALE";
+      const requestedStatus = params.statuses?.[0] ?? params.status ?? null;
+      if (!searchStatusCompatibleWithTransaction(transaction, requestedStatus)) {
+        return NextResponse.json({
+          ok: true,
+          data: {
+            listings: [],
+            total: 0,
+            nextCursor: null,
+            limit: Math.min(params.limit ?? 60, MAX_LIMIT),
+            serviceAreaSource: explicitCities.length > 0 ? "filter" : feed.source,
+          },
+        });
+      }
       const cards = await findFeedListings({
         cities,
         transactionType: transaction,
+        statuses: browseStatusesForSearch({
+          status: requestedStatus,
+          transactionType: transaction,
+        }),
         limit: Math.min(params.limit ?? 60, MAX_LIMIT),
         minPrice: params.minPrice,
         maxPrice: params.maxPrice,
@@ -128,22 +154,69 @@ export async function GET(request: Request) {
     }
 
     if (mode === "address" || (qParam.length >= 3 && !mode)) {
-      const transaction = url.searchParams.get("transactionType");
-      const cards = await findListingsByPreciseAddress(
-        qParam,
-        transaction === "SALE" || transaction === "LEASE" ? transaction : null,
-      );
-      const listings = cards.map((card) => enrichListingCardForMobile(card));
-      return NextResponse.json({
-        ok: true,
-        data: {
-          listings,
-          notFound: [],
-          total: listings.length,
-          nextCursor: null,
-          limit: listings.length,
-        },
-      });
+      const transactionRaw = url.searchParams.get("transactionType");
+      const transaction =
+        transactionRaw === "SALE" || transactionRaw === "LEASE" ? transactionRaw : null;
+      const status = url.searchParams.get("status");
+      const area = /\d/.test(qParam) ? null : canonicalServiceArea(qParam);
+      const areaCities = area ? expandServiceAreasToCities([area]) : [];
+      if (areaCities.length > 0) {
+        if (!searchStatusCompatibleWithTransaction(transaction, status)) {
+          return NextResponse.json({
+            ok: true,
+            data: {
+              listings: [],
+              notFound: [],
+              total: 0,
+              nextCursor: null,
+              limit: 0,
+            },
+          });
+        }
+        const areaParams = parseListingSearchQueryParams(url.searchParams, {
+          defaultLimit: 60,
+          includeMapBounds: false,
+        });
+        const cards = await findFeedListings({
+          cities: areaCities,
+          transactionType: transaction,
+          statuses: browseStatusesForSearch({
+            status,
+            transactionType: transaction,
+          }),
+          limit: MAX_LIMIT,
+          minPrice: areaParams.minPrice,
+          maxPrice: areaParams.maxPrice,
+          minBeds: areaParams.minBeds,
+          minBaths: areaParams.minBaths,
+          propertyTypes: areaParams.propertyTypes,
+        });
+        const listings = cards.map((card) => enrichListingCardForMobile(card));
+        return NextResponse.json({
+          ok: true,
+          data: {
+            listings,
+            notFound: [],
+            total: listings.length,
+            nextCursor: null,
+            limit: listings.length,
+          },
+        });
+      }
+      if (!isClosedBrowseStatus(status)) {
+        const cards = await findListingsByPreciseAddress(qParam, transaction);
+        const listings = cards.map((card) => enrichListingCardForMobile(card));
+        return NextResponse.json({
+          ok: true,
+          data: {
+            listings,
+            notFound: [],
+            total: listings.length,
+            nextCursor: null,
+            limit: listings.length,
+          },
+        });
+      }
     }
 
     if (qParam.length > 0 && qParam.length < 3) {

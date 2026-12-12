@@ -43,6 +43,12 @@ import {
   unwrapPropertiesSearch,
 } from "../lib/property-response";
 import { propertySearchCache } from "../lib/lead-tab-cache";
+import {
+  STATUS_TAGS,
+  statusForTransaction,
+  statusTagEnabled,
+  statusTagSelected,
+} from "../lib/listing-status-compat";
 import { useAuth } from "../state/AuthContext";
 import {
   DEFAULT_PROPERTY_FILTERS,
@@ -67,8 +73,12 @@ const SORT_OPTIONS = [
 
 export { LISTING_IMAGE_LIMIT };
 
-function filtersQueryKey(q: string, filters: PropertySearchFilters): string {
-  return JSON.stringify({ q: q.trim(), ...filters });
+function filtersQueryKey(
+  q: string,
+  filters: PropertySearchFilters,
+  areaKey: string,
+): string {
+  return JSON.stringify({ q: q.trim(), areas: areaKey, ...filters });
 }
 
 export function PropertiesSearchScreen({
@@ -91,6 +101,7 @@ export function PropertiesSearchScreen({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [resultsView, setResultsView] = useState<"cards" | "map">("cards");
 
+  const [areaKey, setAreaKey] = useState("");
   const [listings, setListings] = useState<MobileListingCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -128,10 +139,13 @@ export function PropertiesSearchScreen({
       const gen = ++fetchGenRef.current;
       const q = opts?.q ?? submittedQuery;
       const f = opts?.f ?? filters;
-      const key = filtersQueryKey(q, f);
+      const key = filtersQueryKey(q, f, areaKey);
 
-      if (!opts?.background) setLoading(true);
-      else setRefreshing(true);
+      if (!opts?.background) {
+        setListings([]);
+        setMissingMls([]);
+        setLoading(true);
+      } else setRefreshing(true);
       setError(null);
 
       try {
@@ -176,8 +190,25 @@ export function PropertiesSearchScreen({
         }
       }
     },
-    [submittedQuery, filters, persistCache],
+    [submittedQuery, filters, persistCache, areaKey],
   );
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    void mobileApiClient.get<unknown>("/profile/service-areas").then((res) => {
+      if (cancelled || !res.ok || !res.data || typeof res.data !== "object") return;
+      const envelope = res.data as { data?: { serviceAreas?: unknown }; serviceAreas?: unknown };
+      const raw = envelope.data?.serviceAreas ?? envelope.serviceAreas;
+      const labels = Array.isArray(raw)
+        ? raw.filter((area): area is string => typeof area === "string")
+        : [];
+      setAreaKey(labels.join("|"));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId, reloadToken]);
 
   useEffect(() => {
     const phase = propertiesBrowsePhase(query);
@@ -198,7 +229,7 @@ export function PropertiesSearchScreen({
       void runSearch({ q: trimmed });
     }, phase === "feed" ? 0 : 350);
     return () => clearTimeout(timer);
-  }, [workspaceId, query, filters, runSearch, reloadToken]);
+  }, [workspaceId, query, filters, runSearch, reloadToken, areaKey]);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
@@ -370,7 +401,11 @@ export function PropertiesSearchScreen({
               filters.transactionType === "SALE" && styles.chipActive,
             ]}
             onPress={() =>
-              setFilters((f) => ({ ...f, transactionType: "SALE" }))
+              setFilters((f) => ({
+                ...f,
+                transactionType: "SALE",
+                listingStatus: statusForTransaction("SALE", f.listingStatus),
+              }))
             }
           >
             <Text
@@ -388,7 +423,11 @@ export function PropertiesSearchScreen({
               filters.transactionType === "LEASE" && styles.chipActive,
             ]}
             onPress={() =>
-              setFilters((f) => ({ ...f, transactionType: "LEASE" }))
+              setFilters((f) => ({
+                ...f,
+                transactionType: "LEASE",
+                listingStatus: statusForTransaction("LEASE", f.listingStatus),
+              }))
             }
           >
             <Text
@@ -413,32 +452,46 @@ export function PropertiesSearchScreen({
           </TouchableOpacity>
         </View>
         <View style={styles.chipRow}>
-          {(
-            [
-              ["ACTIVE", "Active"],
-              ["SOLD", "Sold"],
-              ["LEASED", "Leased"],
-              ["SOLD_CONDITIONAL", "Conditional"],
-            ] as const
-          ).map(([status, label]) => (
-            <TouchableOpacity
-              key={status}
-              style={[
-                styles.chip,
-                filters.listingStatus === status && styles.chipActive,
-              ]}
-              onPress={() => setFilters((current) => ({ ...current, listingStatus: status }))}
-            >
-              <Text
+          {STATUS_TAGS.map((tag) => {
+            const enabled = statusTagEnabled(filters.transactionType, tag);
+            const selected = statusTagSelected(
+              filters.transactionType,
+              filters.listingStatus,
+              tag,
+            );
+            return (
+              <TouchableOpacity
+                key={tag.key}
                 style={[
-                  styles.chipText,
-                  filters.listingStatus === status && styles.chipTextActive,
+                  styles.chip,
+                  selected && styles.chipActive,
+                  !enabled && styles.chipDisabled,
                 ]}
+                disabled={!enabled}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !enabled, selected }}
+                accessibilityLabel={tag.label}
+                onPress={() => {
+                  if (!enabled) return;
+                  setFilters((current) => ({
+                    ...current,
+                    transactionType: tag.transactionType,
+                    listingStatus: tag.listingStatus,
+                  }));
+                }}
               >
-                {label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.chipText,
+                    selected && styles.chipTextActive,
+                    !enabled && styles.chipTextDisabled,
+                  ]}
+                >
+                  {tag.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 
@@ -797,6 +850,12 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: "#1E40AF",
+  },
+  chipDisabled: {
+    opacity: 0.45,
+  },
+  chipTextDisabled: {
+    color: "#94A3B8",
   },
   filterChip: {
     marginLeft: 4,

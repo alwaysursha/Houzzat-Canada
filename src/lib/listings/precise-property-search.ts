@@ -3,7 +3,7 @@
  * MLS modes never use the broad address/city/typo candidate query.
  */
 
-import type { Prisma, PropertyType } from "@prisma/client";
+import type { ListingStatus, Prisma, PropertyType } from "@prisma/client";
 import { ON_MARKET_LISTING_STATUSES } from "@/lib/listings/constants";
 import { prisma } from "@/lib/prisma";
 import { toCard } from "@/lib/listings/provider";
@@ -109,6 +109,7 @@ export function listingCityInServiceAreas(listingCity: string, cities: readonly 
 export async function findFeedListings(input: {
   cities: string[];
   transactionType?: "SALE" | "LEASE" | null;
+  statuses?: ListingStatus[];
   limit?: number;
   minPrice?: number;
   maxPrice?: number;
@@ -119,7 +120,13 @@ export async function findFeedListings(input: {
   if (input.cities.length === 0) return [];
   const and: Prisma.ListingWhereInput[] = [
     serviceAreaCityWhere(input.cities),
-    { status: { in: [...ON_MARKET_LISTING_STATUSES] } },
+    {
+      status: {
+        in: input.statuses?.length
+          ? input.statuses
+          : [...ON_MARKET_LISTING_STATUSES],
+      },
+    },
     { segment: { in: ["RESIDENTIAL", "COMMERCIAL"] } },
     excludeStagingSnapshotWhere(),
   ];
