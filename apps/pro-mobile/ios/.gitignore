@@ -1,0 +1,9 @@
+Pods/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.xcode.env.local
+._*
+*.jsbundle
+HouzzatPro/assets/

@@ -1,0 +1,46 @@
+#import <React/RCTBridgeModule.h>
+#import <WebKit/WebKit.h>
+
+static NSString *const HouzzatInstallDefaults = @"houzzat_pro_rn_install";
+static NSString *const HouzzatWebViewJarReset = @"webview_jar_reset";
+
+@interface HouzzatProVariant : NSObject <RCTBridgeModule>
+@end
+
+@implementation HouzzatProVariant
+
+RCT_EXPORT_MODULE();
+
++ (BOOL)requiresMainQueueSetup
+{
+  return YES;
+}
+
+- (NSDictionary *)constantsToExport
+{
+  return @{
+    @"devFlavor": @YES,
+    @"perfLogs": @YES,
+    @"appName": @"HouzzatPRO",
+    @"stagingWebOrigin": @"",
+  };
+}
+
+RCT_EXPORT_METHOD(consumeLegacyWebSessionReset:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  if ([defaults boolForKey:HouzzatWebViewJarReset]) {
+    resolve(@NO);
+    return;
+  }
+  NSSet *types = [WKWebsiteDataStore allWebsiteDataTypes];
+  [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:types
+                                             modifiedSince:[NSDate dateWithTimeIntervalSince1970:0]
+                                         completionHandler:^{
+    [defaults setBool:YES forKey:HouzzatWebViewJarReset];
+    resolve(@YES);
+  }];
+}
+
+@end

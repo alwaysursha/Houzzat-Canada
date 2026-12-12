@@ -1,0 +1,102 @@
+ENV['RCT_NEW_ARCH_ENABLED'] = '0'
+
+# Resolve react_native_pods.rb with node to allow for hoisting
+require Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native/scripts/react_native_pods.rb",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip
+
+# React Native 0.76 generates an unquoted codegen shell command. This checkout
+# lives under a path with spaces, so reload the path-quoting patch before
+# CocoaPods records the script phase. post_install repeats the patch after a
+# fresh pnpm install restores node_modules.
+def apply_ios_path_quoting_patch(react_native_path)
+  script_phases = File.join(react_native_path, 'scripts/react_native_pods_utils/script_phases.rb')
+  return unless File.exist?(script_phases)
+
+  contents = File.read(script_phases)
+  patched = contents
+    .sub(
+      '/bin/sh -c "$WITH_ENVIRONMENT $SCRIPT_PHASES_SCRIPT"',
+      '/bin/sh -c "\\"$WITH_ENVIRONMENT\\" \\"$SCRIPT_PHASES_SCRIPT\\""'
+    )
+    .sub(
+      %q{'RCT_SCRIPT_RN_DIR' => "$RCT_SCRIPT_POD_INSTALLATION_ROOT/#{options[:react_native_path]}"},
+      %q{'RCT_SCRIPT_RN_DIR' => "\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/#{options[:react_native_path]}\""}
+    )
+    .sub(
+      %q{'RCT_SCRIPT_APP_PATH' => "$RCT_SCRIPT_POD_INSTALLATION_ROOT/#{options[:relative_app_root]}"},
+      %q{'RCT_SCRIPT_APP_PATH' => "\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/#{options[:relative_app_root]}\""}
+    )
+    .sub(
+      %q{'RCT_SCRIPT_OUTPUT_DIR' => "$RCT_SCRIPT_POD_INSTALLATION_ROOT"},
+      %q{'RCT_SCRIPT_OUTPUT_DIR' => "\"$RCT_SCRIPT_POD_INSTALLATION_ROOT\""}
+    )
+  File.write(script_phases, patched) if patched != contents
+  load script_phases
+
+  env_script = File.join(react_native_path, 'scripts/xcode/with-environment.sh')
+  if File.exist?(env_script)
+    env = File.read(env_script)
+    env_patched = env.sub(/^  \$1$/, '  "$@"')
+    File.write(env_script, env_patched) if env_patched != env
+  end
+end
+
+rn_ios_path = Pod::Executable.execute_command('node', ['-p',
+  'require("path").dirname(require.resolve("react-native/package.json", {paths:[process.argv[1]]}))',
+  __dir__]).strip
+apply_ios_path_quoting_patch(rn_ios_path)
+
+platform :ios, min_ios_version_supported
+prepare_react_native_project!
+
+linkage = ENV['USE_FRAMEWORKS']
+if linkage != nil
+  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
+  use_frameworks! :linkage => linkage.to_sym
+end
+
+target 'HouzzatPro' do
+  config = use_native_modules!
+
+  pod 'HouzzatProNative', :path => './HouzzatProNative'
+
+  use_react_native!(
+    :path => config[:reactNativePath],
+    # An absolute path to your application root.
+    :app_path => "#{Pod::Config.instance.installation_root}/.."
+  )
+
+  target 'HouzzatProTests' do
+    inherit! :complete
+    # Pods for testing
+  end
+
+  post_install do |installer|
+    # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false,
+      # :ccache_enabled => true
+    )
+
+    apply_ios_path_quoting_patch(config[:reactNativePath])
+
+    installer.aggregate_targets.each do |aggregate_target|
+      project = aggregate_target.user_project
+      project.native_targets.each do |native_target|
+        native_target.shell_script_build_phases.each do |phase|
+          next unless phase.shell_script&.include?('/bin/sh -c "$WITH_ENVIRONMENT $REACT_NATIVE_XCODE"')
+          phase.shell_script = phase.shell_script.sub(
+            '/bin/sh -c "$WITH_ENVIRONMENT $REACT_NATIVE_XCODE"',
+            '/bin/sh -c "\"$WITH_ENVIRONMENT\" \"$REACT_NATIVE_XCODE\""'
+          )
+        end
+      end
+      project.save
+    end
+  end
+end
