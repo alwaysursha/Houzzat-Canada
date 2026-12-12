@@ -379,7 +379,22 @@ export class MobileAuthController {
         });
         return;
       }
-      await this.signOut();
+      try {
+        await this.signOut();
+      } catch {
+        // A Keychain failure must not leave the navigator on the boot splash.
+        this.updateState({
+          state: "SIGNED_OUT",
+          user: null,
+          tokens: null,
+          memberships: [],
+          identityChoices: [],
+          activeMembership: null,
+          activeWorkspace: null,
+          isLoading: false,
+          error: "Secure storage is unavailable on this device.",
+        });
+      }
     }
   }
 
@@ -958,14 +973,24 @@ export class MobileAuthController {
   }
 }
 
+type VoiceNativeModule = {
+  release?: () => Promise<unknown>;
+};
+
 /**
  * Stops the microphone and playback when the session changes.
- * Dynamic import keeps react-native out of the node auth tests.
+ * require() stays inside the function so Node auth tests never load react-native.
+ * import("react-native") is unsafe here: it evaluates every export, including
+ * PushNotificationIOS, and Metro reports that missing iOS module as a fatal error
+ * even when the caller catches it.
  */
 async function releaseNativeMedia(): Promise<void> {
   try {
-    const { NativeModules } = await import("react-native");
-    const voice = NativeModules.HouzzatProVoice as { release?: () => Promise<unknown> } | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const reactNative = require("react-native") as {
+      NativeModules: { HouzzatProVoice?: VoiceNativeModule };
+    };
+    const voice = reactNative.NativeModules.HouzzatProVoice;
     if (voice?.release) await voice.release();
   } catch {
     // The module exists only in the Android Dev and production builds.

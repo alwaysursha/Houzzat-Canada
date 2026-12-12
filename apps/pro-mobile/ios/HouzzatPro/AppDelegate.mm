@@ -48,10 +48,12 @@
 - (NSURL *)bundleURL
 {
 #if DEBUG
-  return [[RCTBundleURLProvider sharedSettings] jsBundleURLForBundleRoot:@"index"];
-#else
-  return [[NSBundle mainBundle] URLForResource:@"main" withExtension:@"jsbundle"];
+  // Metro is optional. Set USE_METRO=1 (simctl: SIMCTL_CHILD_USE_METRO=1) to load from the packager.
+  if ([NSProcessInfo.processInfo.environment[@"USE_METRO"] isEqualToString:@"1"]) {
+    return [[RCTBundleURLProvider sharedSettings] jsBundleURLForBundleRoot:@"index"];
+  }
 #endif
+  return [[NSBundle mainBundle] URLForResource:@"main" withExtension:@"jsbundle"];
 }
 
 @end

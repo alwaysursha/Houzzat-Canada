@@ -16,6 +16,12 @@ RCT_EXPORT_MODULE();
   return YES;
 }
 
+- (dispatch_queue_t)methodQueue
+{
+  // WKWebsiteDataStore initialization traps when it runs off the main thread.
+  return dispatch_get_main_queue();
+}
+
 - (NSDictionary *)constantsToExport
 {
   return @{

@@ -16,3 +16,27 @@ Both flavors run `assertRedesignBaseline` before assemble. That check requires t
 From `apps/pro-mobile`, generate the JavaScript bundle, then assemble the production release flavor with the existing signing config. Do not create a new signing key. Do not publish the APK to Google Play from this process. Keep the development APKs.
 
 The production package can upgrade the installed `com.houzzat.pro` app when the versionCode is higher and the signing certificate matches.
+
+## iOS development
+
+The shared application is the same `apps/pro-mobile` tree. The native project is `apps/pro-mobile/ios` (Xcode workspace `HouzzatPro.xcworkspace`, scheme `HouzzatPro`). Debug bundle id `com.houzzat.pro.dev`, release bundle id `com.houzzat.pro`, display name HouzzatPRO. Hermes is on and the new architecture is off. Do not build the Capacitor projects in `ios` or `ios-pro`.
+
+This Mac cannot keep Metro and the iPhone simulator resident together. The Debug build loads an embedded JavaScript bundle by default. `__DEV__` stays enabled, so JavaScript errors still surface in the app. Metro remains available when requested.
+
+From `apps/pro-mobile`, with the simulator shut down:
+
+```
+pnpm bundle:ios
+```
+
+That writes `ios/HouzzatPro/main.jsbundle` and `ios/HouzzatPro/assets`. Both are gitignored. The Xcode phase "Embed prebuilt iOS JavaScript" copies them into the app and fails the build if the bundle is missing.
+
+Then compile the existing iPhone simulator destination, for example:
+
+```
+xcodebuild -workspace ios/HouzzatPro.xcworkspace -scheme HouzzatPro -configuration Debug -sdk iphonesimulator -destination 'platform=iOS Simulator,id=SIMULATOR_UDID' -derivedDataPath "$HOME/Library/Caches/houzzat-ios-foundation" build
+```
+
+The simulator build is ad-hoc signed (`CODE_SIGN_IDENTITY` `-` for the simulator SDK) and includes `HouzzatPro/HouzzatPro.entitlements`. Keychain reads fail with `errSecMissingEntitlement` (-34018) when that signature is stripped, and startup then stays on the splash. Do not pass `CODE_SIGNING_ALLOWED=NO`.
+
+Install and launch that product. To use a live packager instead, launch with `SIMCTL_CHILD_USE_METRO=1` after Metro is already running and the simulator is the only heavy process.
