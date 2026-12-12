@@ -1,3 +1,5 @@
+import { buildQueryString } from "./query-string";
+
 /** Unwrap helpers for mobile v2 Conversation chat APIs (not LeadEmailLog). */
 
 export type MobileChatsInboxRow = {
@@ -158,12 +160,11 @@ export function buildChatsInboxQuery(input: {
   filter?: "all" | "unread";
   cursor?: string | null;
 }): string {
-  const params = new URLSearchParams();
-  const q = input.q?.trim();
-  if (q) params.set("q", q);
-  if (input.filter && input.filter !== "all") params.set("filter", input.filter);
-  if (input.cursor) params.set("cursor", input.cursor);
-  const qs = params.toString();
+  const qs = buildQueryString({
+    q: input.q?.trim(),
+    filter: input.filter && input.filter !== "all" ? input.filter : undefined,
+    cursor: input.cursor,
+  });
   return qs ? `?${qs}` : "";
 }
 

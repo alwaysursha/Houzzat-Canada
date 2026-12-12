@@ -3,6 +3,8 @@
  * Absolute URLs / hostnames rejected — native only.
  */
 
+import { readQueryParam } from "./query-string";
+
 const MAX_HREF_LEN = 512;
 
 export function sanitizePushHref(raw: unknown): string | null {
@@ -47,8 +49,24 @@ export type PushNavTarget =
   | { kind: "tasks" }
   | { kind: "home" };
 
+function leadIdFromHrefQuery(href: string): string | null {
+  const queryStart = href.indexOf("?");
+  if (queryStart < 0) return null;
+  const lead = readQueryParam(href.slice(queryStart + 1), "lead");
+  if (!lead) return null;
+  return cleanPushId(lead);
+}
+
 /** Map canonical staff push href → native destination. */
 export function resolvePushNavTarget(rawHref: unknown): PushNavTarget {
+  try {
+    return resolvePushNavTargetInner(rawHref);
+  } catch {
+    return { kind: "home" };
+  }
+}
+
+function resolvePushNavTargetInner(rawHref: unknown): PushNavTarget {
   const href = sanitizePushHref(rawHref);
   if (!href) return { kind: "home" };
 
@@ -63,9 +81,8 @@ export function resolvePushNavTarget(rawHref: unknown): PushNavTarget {
   }
 
   if (pathOnly === "/agent/leads" || pathOnly.startsWith("/agent/leads/")) {
-    const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
-    const lead = new URLSearchParams(query.split("#")[0]).get("lead");
-    if (lead && lead.trim()) return { kind: "lead", leadId: lead.trim() };
+    const leadId = leadIdFromHrefQuery(href);
+    if (leadId) return { kind: "lead", leadId };
   }
 
   if (pathOnly === "/agent/tasks" || pathOnly.startsWith("/agent/tasks/")) {
@@ -73,9 +90,8 @@ export function resolvePushNavTarget(rawHref: unknown): PushNavTarget {
   }
 
   if (pathOnly === "/agent/chats" || pathOnly.startsWith("/agent/chats/")) {
-    const query = href.includes("?") ? href.slice(href.indexOf("?") + 1) : "";
-    const lead = new URLSearchParams(query.split("#")[0]).get("lead");
-    if (lead && lead.trim()) return { kind: "chat", leadId: lead.trim() };
+    const leadId = leadIdFromHrefQuery(href);
+    if (leadId) return { kind: "chat", leadId };
     return { kind: "chats" };
   }
 
@@ -100,17 +116,22 @@ export function resolveStaffPushTarget(input: {
   type?: unknown;
   leadId?: unknown;
 }): PushNavTarget {
-  const fromHref = resolvePushNavTarget(input.href);
-  if (fromHref.kind === "chat" || fromHref.kind === "lead" || fromHref.kind === "tasks") {
+  try {
+    const fromHref = resolvePushNavTarget(input.href);
+    // A specific href destination wins over a conflicting explicit leadId.
+    if (fromHref.kind === "chat" || fromHref.kind === "lead" || fromHref.kind === "tasks") {
+      return fromHref;
+    }
+    const leadId = cleanPushId(input.leadId);
+    const type = typeof input.type === "string" ? input.type.trim() : "";
+    if (leadId && (type === "chat_message" || fromHref.kind === "chats")) {
+      return { kind: "chat", leadId };
+    }
+    if (type === "chat_message") return { kind: "chat-unavailable" };
     return fromHref;
+  } catch {
+    return { kind: "home" };
   }
-  const leadId = cleanPushId(input.leadId);
-  const type = typeof input.type === "string" ? input.type.trim() : "";
-  if (leadId && (type === "chat_message" || fromHref.kind === "chats")) {
-    return { kind: "chat", leadId };
-  }
-  if (type === "chat_message") return { kind: "chat-unavailable" };
-  return fromHref;
 }
 
 export type NotificationPresence = "foreground" | "background" | "cold-start";

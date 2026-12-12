@@ -1,5 +1,6 @@
 import { mobileApiClient } from "../api/client";
 import type { MobileLeadActivity } from "../types/lead";
+import { buildQueryString } from "./query-string";
 
 export type LeadTimelineScope = "recent" | "history";
 
@@ -48,10 +49,9 @@ export async function fetchLeadTimeline(
   leadId: string,
   input: { scope: LeadTimelineScope; before?: string | null },
 ): Promise<LeadTimelinePage | null> {
-  const params = new URLSearchParams({ scope: input.scope });
-  if (input.before) params.set("before", input.before);
+  const qs = buildQueryString({ scope: input.scope, before: input.before });
   const res = await mobileApiClient.get(
-    `/leads/${encodeURIComponent(leadId)}/timeline?${params.toString()}`,
+    `/leads/${encodeURIComponent(leadId)}/timeline?${qs}`,
   );
   if (!res.ok) return null;
   const payload = asRecord(res.data);

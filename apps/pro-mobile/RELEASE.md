@@ -7,7 +7,7 @@ The accepted Dev-UI-044 baseline is git tag `native-agent-approved-dev-ui-044` (
 ## Flavors
 
 - Development: `com.houzzat.pro.dev`, versionName `3.0.0-dev`, versionCode `30048`, push disabled.
-- Production: `com.houzzat.pro`, versionName `2.0.3`, versionCode `20019`, push enabled for the existing `com.houzzat.pro` Firebase client.
+- Production: `com.houzzat.pro`, versionName `2.0.3`, versionCode `20020`, push enabled for the existing `com.houzzat.pro` Firebase client.
 
 Both flavors run `assertRedesignBaseline` before assemble. That check requires the redesigned source files, the shared conversation session, the shared keyboard frame, notification intent capture, and the current version codes. A checkout of the older native app fails the build.
 
