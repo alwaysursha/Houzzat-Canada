@@ -19,7 +19,7 @@ def apply_ios_path_quoting_patch(react_native_path)
   patched = contents
     .sub(
       '/bin/sh -c "$WITH_ENVIRONMENT $SCRIPT_PHASES_SCRIPT"',
-      '/bin/sh -c "\\"$WITH_ENVIRONMENT\\" \\"$SCRIPT_PHASES_SCRIPT\\""'
+      '/bin/sh -c "\\\\\"$WITH_ENVIRONMENT\\\\\" \\\\\"$SCRIPT_PHASES_SCRIPT\\\\\""'
     )
     .sub(
       %q{'RCT_SCRIPT_RN_DIR' => "$RCT_SCRIPT_POD_INSTALLATION_ROOT/#{options[:react_native_path]}"},

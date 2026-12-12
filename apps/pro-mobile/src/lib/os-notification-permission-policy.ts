@@ -1,3 +1,20 @@
+export type IosNotificationAuthorization =
+  | "notDetermined"
+  | "denied"
+  | "authorized"
+  | "provisional"
+  | "ephemeral";
+
+/**
+ * Ask iOS only while the system still says the user has not chosen.
+ * A denial stays denied until the user changes it in Settings.
+ */
+export function shouldRequestIosNotificationPermission(
+  status: IosNotificationAuthorization,
+): boolean {
+  return status === "notDetermined";
+}
+
 /** Android 13+ (API 33) requires a runtime POST_NOTIFICATIONS prompt. */
 export const ANDROID_POST_NOTIFICATIONS_API = 33;
 

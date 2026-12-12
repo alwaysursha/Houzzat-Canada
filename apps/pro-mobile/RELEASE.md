@@ -40,3 +40,9 @@ xcodebuild -workspace ios/HouzzatPro.xcworkspace -scheme HouzzatPro -configurati
 The simulator build is ad-hoc signed (`CODE_SIGN_IDENTITY` `-` for the simulator SDK) and includes `HouzzatPro/HouzzatPro.entitlements`. Keychain reads fail with `errSecMissingEntitlement` (-34018) when that signature is stripped, and startup then stays on the splash. Do not pass `CODE_SIGNING_ALLOWED=NO`.
 
 Install and launch that product. To use a live packager instead, launch with `SIMCTL_CHILD_USE_METRO=1` after Metro is already running and the simulator is the only heavy process.
+
+iOS-Dev-003 is version 1.0.0, build 3, still `com.houzzat.pro.dev`. After the simulator boots, open its window with `open "devices://device/open?id=SIMULATOR_UDID"`. Native adapters live in `ios/HouzzatProNative` and are compiled through the local pod, so run `pod install` in `ios` after adding a `.m` file. Use one Metro worker: `pnpm bundle:ios -- --max-workers 1`.
+
+Push, voice, PDF, AirPrint, and the system photo picker share the existing JavaScript contracts (`HouzzatProFcm`, `HouzzatProVoice`, `HouzzatProPdf`, `HouzzatProPrint`, `HouzzatProPhoto`). Play in-app updates do not run on iOS. There is no App Store listing, so the app does not send anyone to a store URL.
+
+Remote push is not configured. Firebase project `houzzat-aa1b0` has iOS apps for `com.houzzat.app` and `com.houzzat.pro`, and no GoogleService-Info.plist for `com.houzzat.pro.dev`. Until that development app, an APNs authentication key, and a development provisioning profile exist, `getToken` rejects `PUSH_UNCONFIGURED` and no device token is posted. Do not copy either Capacitor plist into this target. Do not commit an APNs key.

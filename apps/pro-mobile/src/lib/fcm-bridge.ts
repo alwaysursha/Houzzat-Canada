@@ -21,7 +21,8 @@ type FcmNative = {
 const NativeFcm = NativeModules.HouzzatProFcm as FcmNative | undefined;
 
 export function isFcmBridgeAvailable(): boolean {
-  return Platform.OS === "android" && Boolean(NativeFcm);
+  if (!NativeFcm) return false;
+  return Platform.OS === "android" || Platform.OS === "ios";
 }
 
 export async function ensureProAlertsChannel(): Promise<void> {

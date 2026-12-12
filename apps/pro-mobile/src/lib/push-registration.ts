@@ -4,6 +4,7 @@
  * Shell always houzzatpro. No second device model. Prefs unchanged (Stage 5.10).
  */
 
+import { Platform } from "react-native";
 import { mobileApiClient } from "../api/client";
 import { SecureStorage, SECURE_STORAGE_KEYS } from "../storage/secure-storage";
 import {
@@ -67,7 +68,7 @@ export async function registerHouzzatProPush(userId: string): Promise<void> {
       shell?: string;
     }>("/push/register", {
       token,
-      platform: "android",
+      platform: Platform.OS === "ios" ? "ios" : "android",
       shell: "houzzatpro",
     });
 
@@ -91,7 +92,7 @@ export async function onFcmTokenRefresh(
   if (!userId || !token || token.length < 16) return;
   const res = await mobileApiClient.post("/push/register", {
     token,
-    platform: "android",
+    platform: Platform.OS === "ios" ? "ios" : "android",
     shell: "houzzatpro",
   });
   if (res.ok) {

@@ -1,6 +1,16 @@
 #import "AppDelegate.h"
 
 #import <React/RCTBundleURLProvider.h>
+#import <UserNotifications/UserNotifications.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void HouzzatProPushInstall(void);
+void HouzzatProPushCaptureUserInfo(NSDictionary *userInfo);
+#ifdef __cplusplus
+}
+#endif
 
 @implementation AppDelegate
 
@@ -13,6 +23,11 @@
   self.launchOptions = launchOptions;
   // iOS 26+ requires a UIScene. The window is attached in the scene delegate below.
   self.automaticallyLoadReactNativeWindow = NO;
+  HouzzatProPushInstall();
+  NSDictionary *launchPush = launchOptions[UIApplicationLaunchOptionsRemoteNotificationKey];
+  if ([launchPush isKindOfClass:[NSDictionary class]]) {
+    HouzzatProPushCaptureUserInfo(launchPush);
+  }
 
   return [super application:application didFinishLaunchingWithOptions:launchOptions];
 }
@@ -38,6 +53,20 @@
   rootViewController.view = rootView;
   appDelegate.window.rootViewController = rootViewController;
   [appDelegate.window makeKeyAndVisible];
+  if (connectionOptions.notificationResponse) {
+    HouzzatProPushCaptureUserInfo(connectionOptions.notificationResponse.notification.request.content.userInfo);
+  }
+}
+
+- (void)application:(UIApplication *)application
+    didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)deviceToken
+{
+  // The APNs token stays on the device. It is not an FCM token and is not posted.
+}
+
+- (void)application:(UIApplication *)application
+    didFailToRegisterForRemoteNotificationsWithError:(NSError *)error
+{
 }
 
 - (NSURL *)sourceURLForBridge:(RCTBridge *)bridge

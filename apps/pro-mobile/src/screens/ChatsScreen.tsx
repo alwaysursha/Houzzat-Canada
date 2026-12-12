@@ -1090,7 +1090,12 @@ export function ChatThread({
       );
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) return;
     }
-    await native.startRecording();
+    try {
+      await native.startRecording();
+    } catch {
+      setSendError("Microphone access is needed to record a voice note.");
+      return;
+    }
     setRecording(true);
   };
 

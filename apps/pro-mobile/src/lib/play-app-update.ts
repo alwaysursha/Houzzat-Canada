@@ -1,4 +1,4 @@
-import { NativeModules } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import {
   planPlayAppUpdate,
   type PlayUpdatePrompt,
@@ -46,6 +46,7 @@ function onPlayUpdateIdle(listener: () => void): () => void {
 }
 
 export async function promptPlayAppUpdate(): Promise<PlayUpdatePrompt> {
+  if (Platform.OS === "ios") return "none";
   const native = nativePlay();
   if (!native || prompting) return "none";
   prompting = true;
