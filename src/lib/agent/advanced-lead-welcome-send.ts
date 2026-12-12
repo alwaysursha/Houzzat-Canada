@@ -34,6 +34,7 @@ export async function sendAdvancedLeadWelcomeEmail(input: {
   organizationId: string;
 }): Promise<WelcomeEmailStatus> {
   if (!input.requested) return "skipped";
+  if (!input.email.trim() || !input.customerId.trim()) return "skipped";
   try {
     const [user, suppression, existing, origin, chrome, workspace] =
       await Promise.all([

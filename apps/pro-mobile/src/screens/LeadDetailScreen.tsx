@@ -2300,7 +2300,7 @@ export function LeadDetailScreen({
                     label: "Chat",
                     bg: "#0284C7",
                     icon: <ContactChatIcon color="#FFFFFF" size={16} />,
-                    enabled: true,
+                    enabled: lead.customer?.accountLinked !== false,
                     onPress: () => {
                       setPlusOpen(false);
                       setEmailOpen(false);
@@ -2331,7 +2331,9 @@ export function LeadDetailScreen({
                   value={phone}
                   muted={!phone}
                   showEdit={Boolean(lead.customer)}
-                  showBell={Boolean(lead.customer)}
+                  showBell={
+                    Boolean(lead.customer) && lead.customer?.accountLinked !== false
+                  }
                   updateRequested={Boolean(lead.customer?.phoneUpdateRequestedAt)}
                   pendingCopy={contactUpdatePendingCopy(
                     "phone",
@@ -2348,17 +2350,21 @@ export function LeadDetailScreen({
                 />
                 <ContactActionRow
                   icon={<ContactMailIcon color="#2B6CB0" />}
-                  value={email}
+                  value={email || "Add Email"}
                   muted={!email}
                   showEdit={Boolean(lead.customer)}
-                  showBell={Boolean(lead.customer)}
+                  showBell={
+                    Boolean(lead.customer) && lead.customer?.accountLinked !== false
+                  }
                   updateRequested={Boolean(lead.customer?.emailUpdateRequestedAt)}
                   pendingCopy={contactUpdatePendingCopy(
                     "email",
                     lead.customer?.emailUpdateRequestedAt,
                   )}
                   verification={
-                    lead.emailVerification ?? lead.customer?.emailVerification
+                    email
+                      ? (lead.emailVerification ?? lead.customer?.emailVerification)
+                      : null
                   }
                   onEdit={() => openContactEditor("email")}
                   onVerify={() => setVerifyChannel("email")}

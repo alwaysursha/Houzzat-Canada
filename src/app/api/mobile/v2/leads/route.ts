@@ -26,6 +26,11 @@ import { loadLeadsDashboardEngagement } from "@/lib/agent/leads-dashboard";
 import { phoneVerificationTag } from "@/lib/crm/contact-verification";
 import { resolveEmailVerificationLabels } from "@/lib/crm/resolve-email-verification";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
+import {
+  prospectEmailLabel,
+  prospectHasContact,
+  prospectPhoneLabel,
+} from "@/lib/agent/lead-prospect";
 import { selectPrimaryLeadsByCustomer } from "@/lib/agent/select-primary-leads-by-customer";
 import { handleMobileAdvancedLeadCreate } from "@/lib/mobile/v2/create-manual-lead";
 import { authorizeMobileWorkspaceAccess } from "@/lib/mobile/v2/workspace-access";
@@ -194,6 +199,9 @@ export async function GET(request: Request) {
         { customer: { name: { contains: searchQuery, mode: "insensitive" } } },
         { customer: { email: { contains: searchQuery, mode: "insensitive" } } },
         { customer: { phone: { contains: searchQuery, mode: "insensitive" } } },
+        { prospectName: { contains: searchQuery, mode: "insensitive" } },
+        { prospectEmail: { contains: searchQuery, mode: "insensitive" } },
+        { prospectPhone: { contains: searchQuery, mode: "insensitive" } },
       ];
 
       if (whereConditions.OR) {
@@ -241,6 +249,16 @@ export async function GET(request: Request) {
           isSeller: true,
           score: true,
           customerId: true,
+          prospectName: true,
+          prospectEmail: true,
+          prospectPhone: true,
+          prospectPhoneE164: true,
+          prospectPhoneVerificationOverride: true,
+          prospectPhoneVerificationOverrideAt: true,
+          prospectPhoneVerificationOverrideValue: true,
+          prospectEmailVerificationOverride: true,
+          prospectEmailVerificationOverrideAt: true,
+          prospectEmailVerificationOverrideValue: true,
           createdAt: true,
           updatedAt: true,
           statusChangedAt: true,
@@ -368,6 +386,7 @@ export async function GET(request: Request) {
         customer: lead.customer
           ? {
               id: lead.customer.id,
+              accountLinked: true,
               name: lead.customer.name,
               email: lead.customer.email,
               phone: lead.customer.phone,
@@ -385,7 +404,25 @@ export async function GET(request: Request) {
               }),
               emailVerification: emailLabels.get(lead.id) ?? "Unverified",
             }
-          : null,
+          : prospectHasContact(lead)
+            ? {
+                id: `prospect:${lead.id}`,
+                accountLinked: false as const,
+                name: lead.prospectName,
+                email: lead.prospectEmail,
+                phone: lead.prospectPhone,
+                phoneE164: lead.prospectPhoneE164,
+                ...displayedCrmClassification(lead),
+                createdAt: lead.createdAt.toISOString(),
+                emailVerified: false,
+                ...(prospectPhoneLabel(lead)
+                  ? { phoneVerification: prospectPhoneLabel(lead) }
+                  : {}),
+                ...(prospectEmailLabel(lead)
+                  ? { emailVerification: prospectEmailLabel(lead) }
+                  : {}),
+              }
+            : null,
         assignedAgent: lead.assignedAgent
           ? {
               id: lead.assignedAgent.id,
@@ -404,6 +441,8 @@ export async function GET(request: Request) {
         _sortName: (
           lead.customer?.name ||
           lead.customer?.email ||
+          lead.prospectName ||
+          lead.prospectPhone ||
           lead.source
         ).toLowerCase(),
       };

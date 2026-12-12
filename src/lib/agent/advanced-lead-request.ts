@@ -13,8 +13,17 @@ const count = z.number().int().min(0).max(20).nullable().optional();
 
 export const advancedLeadRequestSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
-    email: z.string().trim().email().max(200),
+    name: z.string().trim().min(1, "Enter a first name.").max(120),
+    email: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .transform((value) => {
+        const trimmed = value?.trim() ?? "";
+        return trimmed.length ? trimmed : undefined;
+      })
+      .pipe(z.string().email("Enter a valid email address.").optional()),
     phone: z.string().trim().max(40).optional(),
     notes: z.string().trim().max(2000).optional(),
     manualSource: z
@@ -92,6 +101,15 @@ export const advancedLeadRequestSchema = z
         message: "Select a buyer profile, a seller profile, or both.",
       });
     }
+    const email = value.email?.trim();
+    const phone = value.phone?.trim();
+    if (!email && !phone) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "Enter a valid email address or phone number.",
+      });
+    }
     const min = value.buyerSearch?.minPrice;
     const max = value.buyerSearch?.maxPrice;
     if (min != null && max != null && min > max) {
@@ -135,10 +153,16 @@ export function parseAdvancedLeadRequest(input: unknown): AdvancedLeadParse {
   if (priceIssue?.message && priceIssue.path.includes("maxPrice")) {
     return { ok: false, status: 400, message: priceIssue.message };
   }
+  const contact = parsed.error.issues.find(
+    (issue) => issue.path[0] === "email" || issue.path[0] === "phone" || issue.path[0] === "name",
+  );
+  if (contact?.message) {
+    return { ok: false, status: 400, message: contact.message };
+  }
   return {
     ok: false,
     status: 400,
-    message: "Check the name, email, and lead details.",
+    message: "Enter a name and at least one valid email address or phone number.",
   };
 }
 

@@ -14,6 +14,10 @@ import { isInvalidContactPhoneError, parsePhoneColumnsForWrite } from "@/lib/sms
 import { scheduleCustomerIntroductionIfFirstValidE164 } from "@/lib/sms/automations";
 import { emailAddressChangeVerificationPatch } from "@/lib/auth/verify-email-nudge";
 import { recordContactVerificationReset } from "@/lib/crm/verification-activity";
+import {
+  prospectHasContact,
+  updateProspectLeadContact,
+} from "@/lib/agent/lead-prospect";
 
 export const runtime = "nodejs";
 
@@ -82,17 +86,51 @@ export async function PATCH(
         id: true,
         workspaceId: true,
         customerId: true,
+        prospectName: true,
+        prospectEmail: true,
+        prospectPhone: true,
+        prospectPhoneE164: true,
+        prospectHomeAddress: true,
         customer: {
           select: { id: true, email: true, phone: true, phoneE164: true, homeAddress: true },
         },
       },
     });
 
-    if (!lead?.customer) {
+    if (!lead) {
       return NextResponse.json(
         { ok: false, code: "LEAD_NOT_FOUND", message: "Lead not found" },
         { status: 404 },
       );
+    }
+
+    if (!lead.customer) {
+      if (!prospectHasContact(lead)) {
+        return NextResponse.json(
+          { ok: false, code: "LEAD_NOT_FOUND", message: "Lead not found" },
+          { status: 404 },
+        );
+      }
+      const updated = await updateProspectLeadContact({
+        lead,
+        actorUserId: access.userId,
+        email: parsed.data.email?.toLowerCase(),
+        phone: parsed.data.phone,
+        address: parsed.data.address,
+      });
+      if (!updated.ok) {
+        return NextResponse.json(
+          { ok: false, code: "VALIDATION_ERROR", message: updated.message },
+          { status: updated.status },
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        email: updated.email,
+        phone: updated.phone,
+        phoneE164: updated.phoneE164,
+        address: updated.address,
+      });
     }
 
     const nextEmail =

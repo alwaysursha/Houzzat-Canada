@@ -52,6 +52,8 @@ export interface MobileLeadCustomer {
   phoneUpdateRequestedAt?: string | null;
   phoneVerification?: string | null;
   emailVerification?: string | null;
+  /** False when the CRM lead has no consumer account. */
+  accountLinked?: boolean;
 }
 
 export interface MobileLeadAssignedAgent {

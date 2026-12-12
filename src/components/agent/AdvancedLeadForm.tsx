@@ -53,6 +53,28 @@ export function AdvancedLeadForm({
       setError("Select a buyer profile, a seller profile, or both.");
       return;
     }
+    const emailValue = email.trim();
+    const phoneValue = phone.trim();
+    if (!name.trim()) {
+      setError("Enter a first name.");
+      return;
+    }
+    if (emailValue && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (phoneValue && phoneValue.replace(/\D/g, "").length < 10) {
+      setError("Enter a valid phone number.");
+      return;
+    }
+    if (!emailValue && !phoneValue) {
+      setError("Enter a valid email address or phone number.");
+      return;
+    }
+    if (!emailValue && (sendWelcomeEmail || buyerAlerts || weeklyReports)) {
+      setError("Add an email address before sending email.");
+      return;
+    }
     const scope = [
       buyerScope ? "buyer_digest" : null,
       sellerScope ? "seller_report" : null,
@@ -86,8 +108,8 @@ export function AdvancedLeadForm({
     };
     const body: Record<string, unknown> = {
       name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim() || undefined,
+      email: emailValue || undefined,
+      phone: phoneValue || undefined,
       attestation: { confirmed: true, statement: LEAD_CONTACT_ATTESTATION },
       sendWelcomeEmail,
       profiles: { buyer, seller },
@@ -134,19 +156,21 @@ export function AdvancedLeadForm({
             className={`${fieldClass} mt-1`}
           />
         </label>
+        <p className="text-xs text-[#64748b]">
+          Enter an email, a phone number, or both. Last name is optional.
+        </p>
         <label className="block text-xs font-semibold text-[#334155]">
-          Email
+          Email — optional when a phone number is entered
           <input
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            required
             autoComplete="email"
             className={`${fieldClass} mt-1`}
           />
         </label>
         <label className="block text-xs font-semibold text-[#334155]">
-          Phone (optional)
+          Phone — optional when an email address is entered
           <input
             value={phone}
             onChange={(event) => setPhone(formatPhoneAsYouType(event.target.value))}

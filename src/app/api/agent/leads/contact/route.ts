@@ -6,6 +6,10 @@ import { parsePhoneColumnsForWrite } from "@/lib/sms/e164";
 import { scheduleCustomerIntroductionIfFirstValidE164 } from "@/lib/sms/automations";
 import { emailAddressChangeVerificationPatch } from "@/lib/auth/verify-email-nudge";
 import { recordContactVerificationReset } from "@/lib/crm/verification-activity";
+import {
+  prospectHasContact,
+  updateProspectLeadContact,
+} from "@/lib/agent/lead-prospect";
 
 const nullableText = (max: number) =>
   z
@@ -48,14 +52,42 @@ export async function PATCH(request: Request) {
       workspaceId: true,
       assignedAgentId: true,
       customerId: true,
+      prospectName: true,
+      prospectEmail: true,
+      prospectPhone: true,
+      prospectPhoneE164: true,
+      prospectHomeAddress: true,
       customer: {
         select: { id: true, email: true, phone: true, phoneE164: true, homeAddress: true },
       },
     },
   });
 
-  if (!lead || !canAccessLead(ctx, lead) || !lead.customer) {
+  if (!lead || !canAccessLead(ctx, lead)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  if (!lead.customer) {
+    if (!prospectHasContact(lead)) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    const updated = await updateProspectLeadContact({
+      lead,
+      actorUserId: ctx.user.id,
+      email: parsed.data.email?.toLowerCase(),
+      phone: parsed.data.phone,
+      address: parsed.data.address,
+    });
+    if (!updated.ok) {
+      return NextResponse.json({ error: updated.message }, { status: updated.status });
+    }
+    return NextResponse.json({
+      ok: true,
+      email: updated.email,
+      phone: updated.phone,
+      phoneE164: updated.phoneE164,
+      address: updated.address,
+    });
   }
 
   const nextEmail =

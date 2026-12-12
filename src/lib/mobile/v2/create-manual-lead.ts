@@ -55,7 +55,7 @@ export type MobileLeadHttpResult = {
         ok: true;
         message: typeof MOBILE_LEAD_CREATED_MESSAGE;
         leadId: string;
-        customerId: string;
+        customerId: string | null;
         created: true;
         profiles: { buyer: boolean; seller: boolean };
         savedSearch: AdvancedLeadCreateResult["savedSearch"];
@@ -191,21 +191,23 @@ export async function handleMobileAdvancedLeadCreate(input: {
       request: parsed.value,
     });
     let welcomeEmail: WelcomeEmailStatus = "skipped";
-    try {
-      welcomeEmail = await input.sendWelcome({
-        requested: parsed.value.sendWelcomeEmail === true,
-        email: parsed.value.email,
-        name: parsed.value.name,
-        attestationConfirmed: parsed.value.attestation.confirmed,
-        profiles: result.profiles,
-        workspaceId: access.workspaceId,
-        leadId: result.leadId,
-        customerId: result.customerId,
-        agentId: access.userId,
-        organizationId,
-      });
-    } catch {
-      welcomeEmail = "failed";
+    if (parsed.value.email && result.customerId) {
+      try {
+        welcomeEmail = await input.sendWelcome({
+          requested: parsed.value.sendWelcomeEmail === true,
+          email: parsed.value.email,
+          name: parsed.value.name,
+          attestationConfirmed: parsed.value.attestation.confirmed,
+          profiles: result.profiles,
+          workspaceId: access.workspaceId,
+          leadId: result.leadId,
+          customerId: result.customerId,
+          agentId: access.userId,
+          organizationId,
+        });
+      } catch {
+        welcomeEmail = "failed";
+      }
     }
     return {
       status: 200,

@@ -29,10 +29,22 @@ export async function POST(request: Request) {
       workspaceId: true,
       assignedAgentId: true,
       customerId: true,
+      prospectEmail: true,
+      prospectPhone: true,
     },
   });
 
-  if (!lead || !canAccessLead(ctx, lead) || !lead.customerId) {
+  if (!lead || !canAccessLead(ctx, lead)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  if (!lead.customerId) {
+    if (lead.prospectEmail || lead.prospectPhone) {
+      return NextResponse.json(
+        { error: "This lead has no website account, so an update request cannot be sent." },
+        { status: 400 },
+      );
+    }
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

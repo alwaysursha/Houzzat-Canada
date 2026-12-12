@@ -43,6 +43,8 @@ export function AddLeadSheet({
       setEmail("");
       setPhone("");
       setError(null);
+      setEmailError(null);
+      setPhoneError(null);
       setAttested(false);
     }
     wasVisible.current = visible;
@@ -68,6 +70,8 @@ export function AddLeadSheet({
   const [buyerScope, setBuyerScope] = useState(false);
   const [sellerScope, setSellerScope] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
 
   const price = (value: string) => {
     const trimmed = value.trim();
@@ -77,12 +81,36 @@ export function AddLeadSheet({
   };
 
   const save = () => {
+    if (saving) return;
+    setError(null);
+    setEmailError(null);
+    setPhoneError(null);
+    if (!name.trim()) {
+      setError("Enter a first name.");
+      return;
+    }
     if (!buyer && !seller) {
       setError("Select a buyer profile, a seller profile, or both.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError("Email is required. Phone-only leads are not supported by the current API.");
+    const emailValue = email.trim();
+    const phoneValue = phone.trim();
+    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue);
+    if (emailValue && !emailOk) {
+      setEmailError("Enter a valid email address.");
+      return;
+    }
+    if (phoneValue && phoneValue.replace(/\D/g, "").length < 10) {
+      setPhoneError("Enter a valid phone number.");
+      return;
+    }
+    if (!emailValue && !phoneValue) {
+      setEmailError("Enter a valid email address or phone number.");
+      setPhoneError("Enter a valid email address or phone number.");
+      return;
+    }
+    if (!emailValue && (sendWelcome || buyerAlerts || weeklyReports)) {
+      setEmailError("Add an email address before sending email.");
       return;
     }
     const scope = [
@@ -91,8 +119,8 @@ export function AddLeadSheet({
     ].filter((item): item is string => Boolean(item));
     void onSubmit({
       name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim() || undefined,
+      email: emailValue || undefined,
+      phone: phoneValue || undefined,
       attestation: attested
         ? { confirmed: true, statement: LEAD_CONTACT_ATTESTATION }
         : undefined,
@@ -143,16 +171,19 @@ export function AddLeadSheet({
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled">
             <Text style={styles.title}>Add Lead</Text>
+            <Text style={styles.hint}>Enter an email, a phone number, or both.</Text>
             <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Name" placeholderTextColor="#94A3B8" />
-            <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor="#94A3B8" autoCapitalize="none" keyboardType="email-address" />
+            <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="Email — optional with a phone number" placeholderTextColor="#94A3B8" autoCapitalize="none" keyboardType="email-address" />
+            {emailError ? <Text style={styles.error}>{emailError}</Text> : null}
             <TextInput
               style={styles.input}
               value={phone}
               onChangeText={(next) => setPhone(formatPhoneAsYouType(next))}
-              placeholder="(123) 456 - 7890"
+              placeholder="(123) 456 - 7890 — optional with an email"
               placeholderTextColor="#94A3B8"
               keyboardType="phone-pad"
             />
+            {phoneError ? <Text style={styles.error}>{phoneError}</Text> : null}
             <Pressable style={styles.checkRow} onPress={() => setAttested((value) => !value)}>
               <View style={[styles.box, attested && styles.boxOn]}>
                 {attested ? <Text style={styles.mark}>✓</Text> : null}
@@ -331,6 +362,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   chipOn: { backgroundColor: "#0F6B4C", color: "#FFFFFF", borderColor: "#0F6B4C" },
+  hint: { color: "#64748B", fontSize: 13, marginBottom: 8, lineHeight: 18 },
   error: { color: "#E11D48", fontSize: 13, marginVertical: 6 },
   save: {
     backgroundColor: "#0F6B4C",

@@ -59,10 +59,20 @@ export async function POST(
 
     const lead = await prisma.lead.findUnique({
       where: { id: access.lead.id },
-      select: { id: true, customerId: true },
+      select: { id: true, customerId: true, prospectEmail: true, prospectPhone: true },
     });
 
     if (!lead?.customerId) {
+      if (lead?.prospectEmail || lead?.prospectPhone) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "VALIDATION_ERROR",
+            message: "This lead has no website account, so an update request cannot be sent.",
+          },
+          { status: 400 },
+        );
+      }
       return NextResponse.json(
         { ok: false, code: "LEAD_NOT_FOUND", message: "Lead not found" },
         { status: 404 },
