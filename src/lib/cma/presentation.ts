@@ -286,7 +286,7 @@ function comparisonRows(
     label: "Sold / list",
     subject: subject.listPrice != null ? money(subject.listPrice) : "—",
     pick: (c) =>
-      c.soldPrice != null ? money(c.soldPrice) : money(c.listPrice),
+      c.soldPrice != null ? money(c.soldPrice) : "Sold price unavailable",
   });
   return labels.map((row) => ({
     label: row.label,

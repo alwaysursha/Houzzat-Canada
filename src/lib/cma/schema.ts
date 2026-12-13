@@ -40,6 +40,7 @@ export const cmaSubjectSnapshotSchema = z.object({
   architecturalStyle: z.array(z.string()).optional(),
   origin: z.enum(["MLS", "HISTORICAL", "MANUAL"]).optional(),
   province: z.string().optional(),
+  coverImageUrl: z.string().optional(),
 });
 
 export type CmaSubjectSnapshot = z.infer<typeof cmaSubjectSnapshotSchema>;
@@ -81,6 +82,8 @@ export const cmaSelectedCompSchema = z.object({
   outlier: z.boolean().default(false),
   outlierReason: z.string().nullable().optional(),
   distanceKm: z.number(),
+  adjustmentAmount: z.number().int().optional(),
+  adjustmentReason: z.string().max(400).optional(),
   property: cmaCompPropertySnapshotSchema,
 });
 

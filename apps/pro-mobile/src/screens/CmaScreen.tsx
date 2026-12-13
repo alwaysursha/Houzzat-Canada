@@ -97,6 +97,10 @@ export function CmaScreen({ onBack }: Props) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const pdfInFlight = useRef(false);
   const [leadId, setLeadId] = useState("");
+  const [manualAddress, setManualAddress] = useState("");
+  const [manualCity, setManualCity] = useState("");
+  const [manualLat, setManualLat] = useState("");
+  const [manualLng, setManualLng] = useState("");
 
   const loadList = useCallback(async (soft?: boolean) => {
     if (!soft) setLoading(true);
@@ -167,6 +171,49 @@ export function CmaScreen({ onBack }: Props) {
       setSubjectMls("");
       await loadList(true);
       if (id) await openDetail(id);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const createManual = async () => {
+    const lat = Number(manualLat);
+    const lng = Number(manualLng);
+    if (
+      manualAddress.trim().length < 4 ||
+      manualCity.trim().length < 2 ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng)
+    ) {
+      Alert.alert(
+        "Location required",
+        "Enter the street, city, and the confirmed latitude and longitude. Address text alone is not a location.",
+      );
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await mobileApiClient.post<{ id?: string }>("/cma/draft", {
+        subject: {
+          origin: "MANUAL",
+          addressLine: manualAddress.trim(),
+          city: manualCity.trim(),
+          propertyType: "DETACHED",
+          beds: null,
+          baths: null,
+          lat,
+          lng,
+        },
+      });
+      if (!res.ok) {
+        Alert.alert("Couldn't save draft", res.message || "Try again");
+        return;
+      }
+      const body = res.data as { data?: { id?: string } };
+      setManualAddress("");
+      setManualCity("");
+      await loadList(true);
+      if (body.data?.id) await openDetail(body.data.id);
     } finally {
       setCreating(false);
     }
@@ -397,9 +444,11 @@ export function CmaScreen({ onBack }: Props) {
               <Text style={styles.meta}>
                 {c.source === "AGENT" ? "AGENT SELECTED · " : ""}
                 {c.role} · {c.distanceKm} km ·{" "}
-                {c.property.soldPrice
-                  ? money(c.property.soldPrice)
-                  : money(c.property.listPrice)}
+                {c.role === "SOLD"
+                  ? c.property.soldPrice
+                    ? `Sold ${money(c.property.soldPrice)}`
+                    : "Sold price unavailable"
+                  : `Asking ${money(c.property.listPrice)}`}
                 {c.outlier ? " · POSSIBLE OUTLIER" : ""}
               </Text>
               <Text style={styles.meta}>{c.reasons.slice(0, 3).join(" · ")}</Text>
@@ -564,6 +613,50 @@ export function CmaScreen({ onBack }: Props) {
               <Text style={styles.primaryBtnText}>
                 {creating ? "Finding comps…" : "Find Best Comparables"}
               </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Unlisted property</Text>
+            <Text style={styles.meta}>
+              Saved on this CMA only. It is not added to the MLS inventory.
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Street address"
+              value={manualAddress}
+              onChangeText={setManualAddress}
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="City"
+              value={manualCity}
+              onChangeText={setManualCity}
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Latitude"
+              value={manualLat}
+              onChangeText={setManualLat}
+              keyboardType="numbers-and-punctuation"
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Longitude"
+              value={manualLng}
+              onChangeText={setManualLng}
+              keyboardType="numbers-and-punctuation"
+              placeholderTextColor="#94A3B8"
+            />
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => void createManual()}
+              disabled={creating}
+            >
+              <Text style={styles.primaryBtnText}>Save manual draft</Text>
             </TouchableOpacity>
           </View>
 

@@ -1,0 +1,221 @@
+/**
+ * Workspace CMA Studio report: reload, comparable search, and saved edits.
+ * Does not accept a client-supplied workspace id.
+ */
+
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import { requireAgentContextForRequest } from "@/lib/agent";
+import {
+  assertLeadInWorkspace,
+  canAccessCmaInWorkspace,
+  findWorkspaceCma,
+} from "@/lib/cma/access";
+import {
+  analyzeSelectedComps,
+  findAdvancedComps,
+  findAdvancedCompsFromSubject,
+} from "@/lib/cma/engine";
+import {
+  CMA_JSON_VERSION,
+  cmaSelectedCompSchema,
+  parseSelectedComps,
+  parseSubjectSnapshot,
+} from "@/lib/cma/schema";
+import { prisma } from "@/lib/prisma";
+import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
+
+export const runtime = "nodejs";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+const criteriaSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  radiusKm: z.number().min(0.5).max(12).default(1.5),
+  soldAgeDays: z.number().int().min(30).max(365).default(90),
+  expand: z.boolean().default(true),
+});
+
+const patchSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  leadId: z.string().trim().min(1).max(128).nullable().optional(),
+  selectedComps: z.array(cmaSelectedCompSchema).optional(),
+  recommendedListPrice: z.number().int().positive().nullable().optional(),
+  recommendationNote: z.string().max(4000).nullable().optional(),
+  narrative: z.string().max(8000).nullable().optional(),
+});
+
+async function loadOwned(request: Request, id: string) {
+  const agent = await requireAgentContextForRequest(request);
+  if (!agent?.workspaceId || !agent.workspaceRole) return { error: "Unauthorized" as const, status: 401 };
+  const report = await findWorkspaceCma({ id, workspaceId: agent.workspaceId });
+  if (
+    !report ||
+    !canAccessCmaInWorkspace({
+      role: agent.workspaceRole,
+      cmaAgentId: report.agentId,
+      userId: agent.user.id,
+    })
+  ) {
+    return { error: "CMA not found" as const, status: 404 };
+  }
+  return { agent, report };
+}
+
+function revisionConflict(updatedAt: Date, expected: string): boolean {
+  const parsed = Date.parse(expected);
+  return !Number.isFinite(parsed) || parsed !== updatedAt.getTime();
+}
+
+export async function GET(request: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  const loaded = await loadOwned(request, id);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  const report = loaded.report;
+  const brand = await resolveWorkspaceBrand(loaded.agent.workspaceId!);
+  return NextResponse.json({
+    brand: {
+      displayName: brand.displayName,
+      logoUrl: brand.logoUrl,
+      primaryColor: brand.colors.primary,
+      secondaryColor: brand.colors.secondary,
+    },
+    id: report.id,
+    token: report.token,
+    updatedAt: report.updatedAt.toISOString(),
+    subjectAddress: report.subjectAddress,
+    city: report.city,
+    subjectMls: report.subjectMls,
+    leadId: report.leadId,
+    summary: report.summary,
+    recommendedListPrice: report.recommendedListPrice,
+    recommendationNote: report.recommendationNote,
+    narrative: report.narrative,
+    subject: parseSubjectSnapshot(report.subjectSnapshot),
+    selectedComps: parseSelectedComps(report.selectedComps),
+    analysis: report.analysis,
+  });
+}
+
+export async function POST(request: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  const loaded = await loadOwned(request, id);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  const parsed = criteriaSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid search criteria" }, { status: 400 });
+  }
+  if (revisionConflict(loaded.report.updatedAt, parsed.data.expectedUpdatedAt)) {
+    return NextResponse.json({ error: "Report revision changed." }, { status: 409 });
+  }
+  const snapshot = parseSubjectSnapshot(loaded.report.subjectSnapshot);
+  const subjectMls = loaded.report.subjectMls ?? loaded.report.listingMls;
+  const criteria = {
+    radiusKm: parsed.data.radiusKm,
+    soldAgeDays: parsed.data.soldAgeDays,
+    expand: parsed.data.expand,
+  };
+  const found = snapshot
+    ? await findAdvancedCompsFromSubject({
+        subject: snapshot,
+        criteria,
+        excludeMls: subjectMls ? [subjectMls] : [],
+      })
+    : subjectMls
+      ? await findAdvancedComps({ subjectMls })
+      : { error: "Subject property could not be resolved" };
+  if ("error" in found) {
+    return NextResponse.json({ error: found.error }, { status: 404 });
+  }
+  const updated = await prisma.cmaReport.update({
+    where: { id: loaded.report.id },
+    data: {
+      summary: `${found.summary} ${found.expansionNote}`,
+      selectedComps: {
+        version: CMA_JSON_VERSION,
+        items: found.selectedComps,
+      } as unknown as Prisma.InputJsonValue,
+      analysis: found.analysis as unknown as Prisma.InputJsonValue,
+      comps: found.selectedComps.map((comp) => ({
+        mlsNumber: comp.mlsNumber,
+        addressLine: comp.property.addressLine,
+        status: comp.property.status,
+        listPrice: comp.property.listPrice,
+        soldPrice: comp.property.soldPrice,
+        beds: comp.property.beds,
+        baths: comp.property.baths,
+        sqft: comp.property.sqft,
+        distanceKm: comp.distanceKm,
+      })) as Prisma.InputJsonValue,
+    },
+  });
+  return NextResponse.json({
+    updatedAt: updated.updatedAt.toISOString(),
+    expansionNote: found.expansionNote,
+    selectedComps: found.selectedComps,
+    analysis: found.analysis,
+  });
+}
+
+export async function PATCH(request: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  const loaded = await loadOwned(request, id);
+  if ("error" in loaded) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
+  }
+  const parsed = patchSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid CMA update" }, { status: 400 });
+  }
+  if (revisionConflict(loaded.report.updatedAt, parsed.data.expectedUpdatedAt)) {
+    return NextResponse.json({ error: "Report revision changed." }, { status: 409 });
+  }
+  if (parsed.data.leadId) {
+    const leadOk = await assertLeadInWorkspace({
+      leadId: parsed.data.leadId,
+      workspaceId: loaded.agent.workspaceId!,
+      userId: loaded.agent.user.id,
+      role: loaded.agent.workspaceRole!,
+    });
+    if (!leadOk.ok) {
+      return NextResponse.json({ error: leadOk.message }, { status: leadOk.status });
+    }
+  }
+  const items = parsed.data.selectedComps;
+  const analysis = items ? analyzeSelectedComps(items) : undefined;
+  const updated = await prisma.cmaReport.update({
+    where: { id: loaded.report.id },
+    data: {
+      ...(parsed.data.leadId !== undefined
+        ? { leadId: parsed.data.leadId }
+        : {}),
+      ...(items
+        ? {
+            selectedComps: {
+              version: CMA_JSON_VERSION,
+              items,
+            } as unknown as Prisma.InputJsonValue,
+            analysis: analysis as unknown as Prisma.InputJsonValue,
+          }
+        : {}),
+      ...(parsed.data.recommendedListPrice !== undefined
+        ? { recommendedListPrice: parsed.data.recommendedListPrice }
+        : {}),
+      ...(parsed.data.recommendationNote !== undefined
+        ? { recommendationNote: parsed.data.recommendationNote }
+        : {}),
+      ...(parsed.data.narrative !== undefined
+        ? { narrative: parsed.data.narrative }
+        : {}),
+    },
+  });
+  return NextResponse.json({
+    updatedAt: updated.updatedAt.toISOString(),
+    analysis: analysis ?? loaded.report.analysis,
+  });
+}

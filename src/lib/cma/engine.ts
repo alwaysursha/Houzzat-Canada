@@ -10,6 +10,12 @@
 import type { ListingStatus, Prisma, PropertyType } from "@prisma/client";
 import { haversineKm } from "@/lib/geo/distance";
 import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
+import {
+  expansionExplanation,
+  soldEvidencePrice,
+  studioPasses,
+  type StudioCriteria,
+} from "@/lib/cma/valuation";
 import { CMA_ENGINE_CONFIG, type CmaWidenPass } from "@/lib/cma/config";
 import {
   CMA_JSON_VERSION,
@@ -436,15 +442,15 @@ function buildAnalysis(
 ): CmaAnalysis {
   const soldPrices = sold
     .filter((c) => !c.outlier)
-    .map((c) => c.property.soldPrice)
+    .map((c) => soldEvidencePrice(c))
     .filter((p): p is number => typeof p === "number" && p > 0);
   const withOutliers = sold
-    .map((c) => c.property.soldPrice)
+    .map((c) => soldEvidencePrice(c))
     .filter((p): p is number => typeof p === "number" && p > 0);
 
   const pps = sold
-    .filter((c) => !c.outlier && c.property.soldPrice && c.property.sqft)
-    .map((c) => c.property.soldPrice! / c.property.sqft!);
+    .filter((c) => !c.outlier && soldEvidencePrice(c) && c.property.sqft)
+    .map((c) => soldEvidencePrice(c)! / c.property.sqft!);
 
   const med = median(soldPrices.length ? soldPrices : withOutliers);
   const medPps = median(pps);
@@ -461,7 +467,7 @@ function buildAnalysis(
 
   // Score-weighted mid (sold only, non-outlier preferred)
   const weightedPool = sold.filter(
-    (c) => !c.outlier && c.property.soldPrice && c.property.soldPrice > 0,
+    (c) => !c.outlier && soldEvidencePrice(c) != null,
   );
   let weightedMid: number | null = null;
   if (weightedPool.length) {
@@ -469,7 +475,7 @@ function buildAnalysis(
     let den = 0;
     for (const c of weightedPool) {
       const w = Math.max(c.score, 1);
-      num += c.property.soldPrice! * w;
+      num += soldEvidencePrice(c)! * w;
       den += w;
     }
     weightedMid = den > 0 ? Math.round(num / den) : null;
@@ -536,6 +542,7 @@ export type FindAdvancedCompsResult = {
   selectedComps: CmaSelectedComp[];
   analysis: CmaAnalysis;
   candidateCount: number;
+  expansionNote: string;
   summary: string;
 };
 
@@ -564,6 +571,7 @@ export async function findAdvancedComps(input: {
 export async function findAdvancedCompsFromSubject(input: {
   subject: CmaSubjectSnapshot;
   excludeMls?: string[];
+  criteria?: StudioCriteria;
 }): Promise<FindAdvancedCompsResult | { error: string }> {
   const subject = input.subject;
   if (!Number.isFinite(subject.lat) || !Number.isFinite(subject.lng)) {
@@ -608,8 +616,13 @@ export async function findAdvancedCompsFromSubject(input: {
   let chosenComp: ListingRow[] = [];
   let candidateCount = 0;
 
-  for (const pass of CMA_ENGINE_CONFIG.passes) {
+  const passes = input.criteria
+    ? studioPasses(input.criteria)
+    : CMA_ENGINE_CONFIG.passes;
+  let winningPass = passes[0]!;
+  for (const pass of passes) {
     widenStage = pass.stage;
+    winningPass = pass;
     const bounds = soldWindow({
       now,
       maxSoldAgeDays: pass.maxSoldAgeDays,
@@ -733,6 +746,13 @@ export async function findAdvancedCompsFromSubject(input: {
     selectedComps,
     analysis,
     candidateCount,
+    expansionNote: expansionExplanation({
+      stage: winningPass.stage as 1 | 2 | 3,
+      maxKm: winningPass.maxKm,
+      maxSoldAgeDays: winningPass.maxSoldAgeDays,
+      sqftTolerance: winningPass.sqftTolerance,
+      sameCommunityPreferred: winningPass.sameCommunityPreferred,
+    }),
     summary: summaryParts.join(". "),
   };
 }

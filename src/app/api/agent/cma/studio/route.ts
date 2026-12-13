@@ -44,6 +44,36 @@ export async function GET(request: Request) {
   if (!agent?.workspaceId || !agent.workspaceRole) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const client = new URL(request.url).searchParams.get("client")?.trim() ?? "";
+  if (client.length >= 2) {
+    const leads = await prisma.lead.findMany({
+      where: {
+        workspaceId: agent.workspaceId,
+        OR: [
+          { prospectName: { contains: client, mode: "insensitive" } },
+          { prospectEmail: { contains: client, mode: "insensitive" } },
+          { prospectPhone: { contains: client, mode: "insensitive" } },
+        ],
+      },
+      take: 8,
+      select: {
+        id: true,
+        prospectName: true,
+        prospectEmail: true,
+        prospectPhone: true,
+        prospectHomeAddress: true,
+      },
+    });
+    return NextResponse.json({
+      clients: leads.map((lead) => ({
+        id: lead.id,
+        name: lead.prospectName,
+        email: lead.prospectEmail,
+        phone: lead.prospectPhone,
+        address: lead.prospectHomeAddress,
+      })),
+    });
+  }
   const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
   if (q.length < 3) {
     return NextResponse.json({ items: [] });
