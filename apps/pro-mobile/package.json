@@ -7,7 +7,9 @@
     "start": "react-native start",
     "android": "react-native run-android",
     "ios": "react-native run-ios",
-    "bundle:android": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res",
+    "bundle:android": "node scripts/generate-android-bundle.mjs",
+    "verify:android-apk": "node scripts/verify-android-apk.mjs",
+    "test:android-bundle": "node test/android-bundle-integrity.test.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx test/mobile-v2-foundation.test.ts",
     "test:push-permission": "node --import tsx test/stage-5.11-android-notification-permission.test.ts && node --import tsx test/stage-5.11-push-registration.test.ts && node --import tsx test/stage-5.11-foreground-push-display.test.ts"

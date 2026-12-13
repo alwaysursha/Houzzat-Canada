@@ -30,14 +30,16 @@ assert.equal(services.includes('"project_id": "houzzat-aa1b0"'), true);
 
 assert.equal(gradle.includes('applicationId "com.houzzat.pro"'), true);
 assert.equal(gradle.includes('applicationId "com.houzzat.pro.dev"'), true);
-assert.equal(gradle.includes('versionCode 20022'), true);
+assert.equal(gradle.includes('versionCode 20023'), true);
+assert.equal(gradle.includes('versionCode 20022'), false);
 assert.equal(gradle.includes('versionCode 20020'), false);
 assert.equal(gradle.includes('versionName "2.0.5"'), true);
 assert.equal(gradle.includes('versionName "2.0.3"'), false);
 assert.equal(gradle.includes('versionCode 20019'), false);
 assert.equal(gradle.includes('versionCode 20018'), false);
 assert.equal(gradle.includes('versionCode 20015'), true);
-assert.equal(gradle.includes('versionCode 30052'), true);
+assert.equal(gradle.includes('versionCode 30053'), true);
+assert.equal(gradle.includes('versionCode 30052'), false);
 assert.equal(gradle.includes('versionCode 30050'), false);
 assert.equal(gradle.includes('versionCode 30047'), false);
 assert.equal(gradle.includes('versionCode 30046'), false);
@@ -109,5 +111,8 @@ assert.equal(read("index.js").includes("installNativeVariant()"), true);
 assert.equal(read("src/lib/variant-flags.ts").includes("react-native"), false);
 assert.equal(web.includes("appDisplayName()"), true);
 assert.equal(web.includes("HouzzatPRO Dev"), false);
+assert.equal(gradle.includes("generateAndroidJsBundle"), true);
+assert.equal(gradle.includes("rejectStaleAndroidJsBundle"), true);
+assert.equal(gradle.includes("generated/android-js"), true);
 
 console.log("production-candidate-ok");

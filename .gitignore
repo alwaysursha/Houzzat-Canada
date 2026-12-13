@@ -86,6 +86,8 @@ keystore.properties
 apps/pro-mobile/android/.gradle/
 apps/pro-mobile/android/build/
 apps/pro-mobile/android/app/build/
+# Generated Android JavaScript. Gradle rejects this path so a stale asset cannot be packaged.
+apps/pro-mobile/android/app/src/main/assets/index.android.bundle
 apps/pro-mobile/android/local.properties
 apps/pro-mobile/node_modules/
 apps/pro-mobile/.vendor-tgz/

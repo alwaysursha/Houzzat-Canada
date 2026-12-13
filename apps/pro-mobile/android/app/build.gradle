@@ -30,13 +30,13 @@ android {
     productFlavors {
         production {
             dimension "environment"
-            versionCode 20022
+            versionCode 20023
             versionName "2.0.5"
         }
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30052
+            versionCode 30053
             versionName "3.0.0-dev"
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"
@@ -82,6 +82,14 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    sourceSets {
+        main {
+            // Release JavaScript is produced by generateAndroidJsBundle.
+            // src/main/assets must not contain index.android.bundle.
+            assets.srcDir("$buildDir/generated/android-js")
+        }
+    }
 }
 
 dependencies {
@@ -115,10 +123,46 @@ tasks.configureEach { task ->
 }
 
 def mobileRoot = rootProject.projectDir.parentFile
+def staleJsBundle = file("src/main/assets/index.android.bundle")
+
+tasks.register("rejectStaleAndroidJsBundle") {
+    doLast {
+        if (staleJsBundle.exists()) {
+            throw new GradleException(
+                "Refusing to package src/main/assets/index.android.bundle. " +
+                "generateAndroidJsBundle writes a fresh bundle into app/build/generated/android-js."
+            )
+        }
+    }
+}
+
 tasks.register("assertRedesignBaseline", Exec) {
     workingDir mobileRoot
     commandLine "node", "scripts/assert-redesign-baseline.mjs"
 }
+
+// Always run the node script. It regenerates the bundle when the source
+// fingerprint does not match, and it never treats a timestamp as freshness.
+tasks.register("generateAndroidJsBundle", Exec) {
+    workingDir mobileRoot
+    environment "COPYFILE_DISABLE", "1"
+    commandLine "node", "scripts/generate-android-bundle.mjs"
+    dependsOn("rejectStaleAndroidJsBundle", "assertRedesignBaseline")
+}
+
 tasks.named("preBuild").configure {
-    dependsOn("assertRedesignBaseline")
+    dependsOn("rejectStaleAndroidJsBundle", "assertRedesignBaseline")
+}
+
+tasks.configureEach { task ->
+    def n = task.name
+    def packagesApp = (
+        (n.startsWith("merge") && n.endsWith("Assets")) ||
+        (n.startsWith("package") && (n.contains("Release") || n.contains("Debug"))) ||
+        (n.startsWith("bundle") && (n.contains("Release") || n.contains("Debug")) && !n.contains("Aar") && !n.contains("Lint"))
+    )
+    def appVariant = n.contains("Production") || n.contains("Dev") || n.contains("Release") || n.contains("Debug")
+    if (packagesApp && appVariant && n != "generateAndroidJsBundle") {
+        task.dependsOn("generateAndroidJsBundle")
+    }
 }

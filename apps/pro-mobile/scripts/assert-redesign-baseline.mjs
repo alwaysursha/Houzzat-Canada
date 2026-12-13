@@ -96,33 +96,18 @@ requireText(messaging, "putExtra(\"leadId\", leadId)", "notification payload");
 const gradle = read("android/app/build.gradle");
 requireText(gradle, 'applicationId "com.houzzat.pro"', "production flavor");
 requireText(gradle, 'applicationId "com.houzzat.pro.dev"', "dev flavor");
-requireText(gradle, "versionCode 30052", "dev version");
+requireText(gradle, "versionCode 30053", "dev version");
 requireText(gradle, 'versionName "3.0.0-dev"', "dev version");
-requireText(gradle, "versionCode 20022", "production flavor");
+requireText(gradle, "versionCode 20023", "production flavor");
 requireText(gradle, 'versionName "2.0.5"', "production flavor");
+forbidText(gradle, "versionCode 20022", "production flavor");
 forbidText(gradle, "versionCode 20020", "production flavor");
 forbidText(gradle, "versionCode 20019", "production flavor");
 requireText(gradle, 'PUSH_ENABLED", "true"', "production push");
 requireText(gradle, 'PUSH_ENABLED", "false"', "dev push");
 forbidText(gradle, "versionCode 20018", "production flavor");
-
-const bundlePath = path.join(root, "android/app/src/main/assets/index.android.bundle");
-if (!fs.existsSync(bundlePath)) {
-  throw new Error("JavaScript bundle is missing. Generate it from this checkout before assembling.");
-}
-const bundle = fs.readFileSync(bundlePath, "utf8");
-requireText(bundle, "Quick Modules", "bundle");
-requireText(bundle, "Engagements", "bundle");
-requireText(bundle, "LaunchpadDeskSections", "bundle");
-requireText(bundle, "Agent Verified", "bundle");
-requireText(bundle, "Unsubscribed", "bundle");
-requireText(bundle, "Verified Unlocked", "bundle");
-requireText(bundle, "Unverified Locked", "bundle");
-requireText(bundle, "First property viewed", "bundle");
-requireText(bundle, "Qualification Questions Completed", "bundle");
-requireText(bundle, "Registration Property", "bundle");
-requireText(bundle, "Not Recorded", "bundle");
-forbidText(bundle, "AgentServicesComingSoonBanner", "bundle");
-forbidText(bundle, "Agent Services", "bundle");
+requireText(gradle, "generateAndroidJsBundle", "bundle generation");
+requireText(gradle, "rejectStaleAndroidJsBundle", "stale bundle refusal");
+requireText(gradle, "generated/android-js", "generated bundle output");
 
 console.log(`redesign baseline ok: ${root}`);
