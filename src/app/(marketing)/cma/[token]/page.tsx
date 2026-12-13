@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
+import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
 import { buildCmaPresentationDto } from "@/lib/cma/presentation";
+import { recordCmaEngagement } from "@/lib/cma/studio-engagement";
 import { parseSubjectSnapshot } from "@/lib/cma/schema";
 import { formatPrice } from "@/lib/listings/constants";
 import { listingPath } from "@/lib/listings/listing-path";
@@ -42,6 +44,12 @@ export default async function PublicCmaPage({ params }: Params) {
     },
   });
   if (!report || report.revokedAt) notFound();
+
+  void recordCmaEngagement({
+    action: "CMA_VIEWED",
+    reportId: report.id,
+    workspaceId: report.workspaceId,
+  });
 
   const brand = report.workspaceId
     ? await resolveWorkspaceBrand(report.workspaceId)
@@ -117,6 +125,9 @@ export default async function PublicCmaPage({ params }: Params) {
           {presentation.agent.phone ? ` · ${presentation.agent.phone}` : ""} ·{" "}
           {presentation.preparedAt}
         </p>
+        <div className="mt-4">
+          <CmaPrintButton />
+        </div>
         {presentation.brand.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -217,9 +228,9 @@ export default async function PublicCmaPage({ params }: Params) {
                 </p>
               </div>
               <div className="text-right font-medium">
-                {c.soldPrice != null
+                {c.soldPrice != null && c.soldPrice > 0
                   ? `Sold ${formatPrice(c.soldPrice)}`
-                  : formatPrice(c.listPrice)}
+                  : "Sold price unavailable"}
               </div>
             </li>
           ))}
@@ -244,7 +255,7 @@ export default async function PublicCmaPage({ params }: Params) {
                   </p>
                 </div>
                 <div className="text-right font-medium">
-                  {formatPrice(c.listPrice)}
+                  Asking {formatPrice(c.listPrice)}
                 </div>
               </li>
             ))}

@@ -2,7 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { CmaRadiusMap } from "@/components/agent/CmaRadiusMap";
+import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
 import { STUDIO_PROPERTY_TYPES } from "@/lib/cma/studio-subject";
+import {
+  cmaNativeShare,
+  cmaShareUrl,
+  cmaWhatsAppHref,
+  deliveryReadiness,
+} from "@/lib/cma/studio-share";
 import {
   summarizeSoldEvidence,
   soldEvidencePrice,
@@ -53,6 +60,9 @@ export function CmaStudioClient() {
   const [propertyType, setPropertyType] = useState<(typeof STUDIO_PROPERTY_TYPES)[number]>("DETACHED");
   const [beds, setBeds] = useState("");
   const [baths, setBaths] = useState("");
+  const [sqft, setSqft] = useState("");
+  const [typeFilter, setTypeFilter] = useState("ALL");
+  const [minBeds, setMinBeds] = useState("");
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -69,12 +79,23 @@ export function CmaStudioClient() {
   const [clients, setClients] = useState<ClientHit[]>([]);
   const [leadId, setLeadId] = useState<string | null>(null);
   const [brand, setBrand] = useState<Brand | null>(null);
+  const [clientPhone, setClientPhone] = useState<string | null>(null);
+  const [events, setEvents] = useState<Array<{ action: string; summary: string; createdAt: string }>>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const evidence: EvidenceSummary = useMemo(() => summarizeSoldEvidence(comps), [comps]);
-  const sold = comps.filter((comp) => comp.role === "SOLD");
-  const competition = comps.filter((comp) => comp.role !== "SOLD");
+  const visible = comps.filter((comp) => {
+    if (typeFilter !== "ALL" && comp.property.propertyType !== typeFilter) return false;
+    if (minBeds.trim() !== "") {
+      const min = Number(minBeds);
+      if (Number.isFinite(min) && comp.property.beds < min) return false;
+    }
+    return true;
+  });
+  const sold = visible.filter((comp) => comp.role === "SOLD");
+  const competition = visible.filter((comp) => comp.role !== "SOLD");
+  const delivery = deliveryReadiness({ token, leadId, revoked: false });
 
   async function searchProperties() {
     setPending(true);
@@ -127,6 +148,7 @@ export function CmaStudioClient() {
           propertyType,
           beds: beds.trim() === "" ? null : Number(beds),
           baths: baths.trim() === "" ? null : Number(baths),
+          sqft: sqft.trim() === "" ? null : Number(sqft),
           lat: Number(lat),
           lng: Number(lng),
         },
@@ -178,8 +200,8 @@ export function CmaStudioClient() {
     setExpansion(data.expansionNote ?? null);
   }
 
-  async function saveEdits() {
-    if (!draftId || !updatedAt) return;
+  async function saveEdits(): Promise<boolean> {
+    if (!draftId || !updatedAt) return false;
     setPending(true);
     const priceNumber = price.trim() === "" ? null : Number(price);
     const res = await fetch(`/api/agent/cma/studio/${draftId}`, {
@@ -197,14 +219,67 @@ export function CmaStudioClient() {
     setPending(false);
     if (res.status === 409) {
       setMessage("Report revision changed. Another device saved a newer draft.");
-      return;
+      return false;
     }
     if (!res.ok || !data.updatedAt) {
       setMessage(data.error ?? "The draft could not be saved.");
-      return;
+      return false;
     }
     setUpdatedAt(data.updatedAt);
     setMessage("Draft saved.");
+    return true;
+  }
+
+  async function loadEvents() {
+    if (!draftId) return;
+    const res = await fetch(`/api/agent/cma/studio/${draftId}/engagement`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { events?: Array<{ action: string; summary: string; createdAt: string }> };
+    setEvents(data.events ?? []);
+  }
+
+  async function copyLink() {
+    if (!token || !draftId) return;
+    const url = cmaShareUrl(window.location.origin, token);
+    await navigator.clipboard.writeText(url);
+    setMessage("Share link copied.");
+    await fetch(`/api/agent/cma/studio/${draftId}/engagement`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "CMA_LINK_COPIED" }),
+    });
+    await loadEvents();
+  }
+
+  async function shareNative() {
+    if (!token) return;
+    const url = cmaShareUrl(window.location.origin, token);
+    const payload = cmaNativeShare({ address: addressLine || city, url });
+    if (typeof navigator.share === "function") {
+      await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
+      return;
+    }
+    await navigator.clipboard.writeText(payload.text);
+    setMessage("Sharing is unavailable in this browser. The message was copied.");
+  }
+
+  async function emailClient() {
+    if (!draftId || !delivery.canEmail) {
+      setMessage(delivery.emailBlock);
+      return;
+    }
+    const saved = await saveEdits();
+    if (!saved) return;
+    setPending(true);
+    const res = await fetch(`/api/agent/cma/studio/${draftId}/email`, { method: "POST" });
+    const data = (await res.json()) as { error?: string; stubbed?: boolean };
+    setPending(false);
+    if (!res.ok) {
+      setMessage(data.error ?? "The email was not sent.");
+      return;
+    }
+    setMessage(data.stubbed ? "Email was logged without leaving this workspace." : "Email sent to the selected client.");
+    await loadEvents();
   }
 
   async function loadBrand() {
@@ -260,7 +335,7 @@ export function CmaStudioClient() {
           {origin === "MANUAL" ? (
             <p className="text-sm text-[#1c1917]/70">Continue to enter the homeowner or agent-observed details.</p>
           ) : (
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input className="min-w-0 flex-1 rounded-lg border border-[#1c1917]/15 px-3 py-2" value={query} placeholder="MLS number, street, or postal code" onChange={(event) => setQuery(event.target.value)} />
               <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => void searchProperties()}>Search</button>
             </div>
@@ -293,6 +368,7 @@ export function CmaStudioClient() {
           </label>
           <label className="text-sm">Bedrooms<input className="mt-1 w-full rounded-lg border px-3 py-2" value={beds} placeholder="Unknown" onChange={(event) => setBeds(event.target.value)} /></label>
           <label className="text-sm">Bathrooms<input className="mt-1 w-full rounded-lg border px-3 py-2" value={baths} placeholder="Unknown" onChange={(event) => setBaths(event.target.value)} /></label>
+          <label className="text-sm">Living area sqft<input className="mt-1 w-full rounded-lg border px-3 py-2" value={sqft} placeholder="Unknown" onChange={(event) => setSqft(event.target.value)} /></label>
           <label className="text-sm">Latitude<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lat} onChange={(event) => setLat(event.target.value)} /></label>
           <label className="text-sm">Longitude<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lng} onChange={(event) => setLng(event.target.value)} /></label>
           <div className="flex items-end gap-2">
@@ -302,14 +378,29 @@ export function CmaStudioClient() {
         </section>
       ) : null}
 
+      {step === 2 && !draftId ? (
+        <section className="rounded-2xl bg-white p-5 shadow-sm">
+          <h2 className="text-xl text-[#1c1917]">Comparables</h2>
+          <p className="mt-2 text-sm text-[#1c1917]/70">Save the subject draft before searching. A manual property is not added to the MLS inventory.</p>
+        </section>
+      ) : null}
+
       {step === 2 && draftId ? (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <div className="flex flex-wrap gap-3">
             <label className="text-sm">Radius km<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={radiusKm} onChange={(event) => setRadiusKm(event.target.value)} /></label>
             <label className="text-sm">Sold within days<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={soldDays} onChange={(event) => setSoldDays(event.target.value)} /></label>
             <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={expand} onChange={(event) => setExpand(event.target.checked)} /> Allow expansion</label>
+            <label className="text-sm">Category
+              <select className="mt-1 rounded-lg border px-3 py-2" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                <option value="ALL">All categories</option>
+                {STUDIO_PROPERTY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+              </select>
+            </label>
+            <label className="text-sm">Minimum beds<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={minBeds} placeholder="Any" onChange={(event) => setMinBeds(event.target.value)} /></label>
             <button type="button" className="self-end rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => void findComps()}>Find comparables</button>
           </div>
+          <p className="text-sm text-[#1c1917]/60">Filters change this view. Finding comparables replaces the current set. Sold prices stay separate from asking prices.</p>
           {expansion ? <p className="text-sm text-[#1c1917]/70">{expansion}</p> : null}
           {Number.isFinite(Number(lat)) ? (
             <CmaRadiusMap
@@ -405,7 +496,14 @@ export function CmaStudioClient() {
             <p>{note || "No recommendation note yet."}</p>
             <p className="text-[#1c1917]/60">Market analysis for discussion only. This is not an appraisal or a guaranteed selling price.</p>
           </div>
-          <button type="button" className="m-6 rounded-lg bg-[#1c1917] px-4 py-2 text-white" onClick={() => setStep(6)}>Continue to delivery</button>
+          <button type="button" className="m-6 rounded-lg bg-[#1c1917] px-4 py-2 text-white" onClick={() => { setStep(6); void loadEvents(); }}>Continue to delivery</button>
+        </section>
+      ) : null}
+
+      {step === 6 && !token ? (
+        <section className="rounded-2xl bg-white p-5 shadow-sm">
+          <h2 className="text-xl text-[#1c1917]">Deliver</h2>
+          <p className="mt-2 text-sm text-[#1c1917]/70">{delivery.shareBlock}</p>
         </section>
       ) : null}
 
@@ -415,9 +513,20 @@ export function CmaStudioClient() {
           <p className="text-sm">Share link <span className="font-medium">/cma/{token}</span>. The public page uses this workspace’s branding and refuses a revoked report.</p>
           <div className="flex flex-wrap gap-2">
             <a className="rounded-lg border px-4 py-2 text-sm" href={`/cma/${token}`} target="_blank" rel="noreferrer">Open branded report</a>
-            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/cma/${token}`)}>Copy link</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void copyLink()}>Copy link</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => {
+              const href = cmaWhatsAppHref({
+                url: cmaShareUrl(window.location.origin, token),
+                address: addressLine || city,
+                phone: clientPhone,
+              });
+              window.open(href, "_blank", "noopener,noreferrer");
+            }}>WhatsApp</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void shareNative()}>Share</button>
+            <CmaPrintButton />
             <a className="rounded-lg border px-4 py-2 text-sm" href={`/api/mobile/v2/cma/${draftId}/pdf`}>Download PDF</a>
           </div>
+          <p className="text-sm text-[#1c1917]/60">The PDF link uses the existing renderer. It succeeds only when that account accepts the request. The email sends the branded link and does not attach a PDF.</p>
           <div className="flex gap-2">
             <input className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Search a CRM client" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} />
             <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white" onClick={() => void searchClients()}>Find client</button>
@@ -425,13 +534,23 @@ export function CmaStudioClient() {
           <ul className="space-y-2 text-sm">
             {clients.map((client) => (
               <li key={client.id}>
-                <button type="button" className="rounded-lg border px-3 py-2" onClick={() => { setLeadId(client.id); setMessage(`Client selected: ${client.name ?? client.phone ?? client.email ?? "lead"}`); }}>
+                <button type="button" className="rounded-lg border px-3 py-2" onClick={() => { setLeadId(client.id); setClientPhone(client.phone); setMessage(`Client selected: ${client.name ?? client.phone ?? client.email ?? "lead"}`); }}>
                   {client.name ?? "Unnamed"} · {client.email ?? client.phone ?? "No email"}
                 </button>
               </li>
             ))}
           </ul>
-          <p className="text-sm text-[#1c1917]/60">Email sends only after you confirm on the saved report. PDF generation still depends on the rendering account.</p>
+          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white disabled:opacity-40" disabled={!delivery.canEmail || pending} onClick={() => void emailClient()}>Email the selected client</button>
+          {delivery.emailBlock ? <p className="text-sm text-[#1c1917]/60">{delivery.emailBlock}</p> : null}
+          {events.length > 0 ? (
+            <ul className="space-y-1 text-sm text-[#1c1917]/70">
+              {events.map((event) => (
+                <li key={`${event.action}-${event.createdAt}`}>{event.summary}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-[#1c1917]/50">No engagement recorded yet.</p>
+          )}
         </section>
       ) : null}
 
@@ -448,8 +567,20 @@ function CompList({ title, items }: { title: string; items: CmaSelectedComp[] })
       {items.length === 0 ? <p className="text-sm text-[#1c1917]/50">None in this search.</p> : (
         <ul className="mt-2 space-y-2">
           {items.map((comp) => (
-            <li key={comp.mlsNumber} className="rounded-lg bg-[#f7f5f1] px-3 py-2 text-sm">
-              {comp.property.addressLine} · {comp.role === "SOLD" ? (comp.property.soldPrice ? `Sold ${money(comp.property.soldPrice)}` : "Sold price unavailable") : `Asking ${money(comp.property.listPrice)}`}
+            <li key={comp.mlsNumber} className="flex gap-3 rounded-lg bg-[#f7f5f1] px-3 py-2 text-sm">
+              {comp.property.coverImageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={comp.property.coverImageUrl} alt="" className="h-16 w-20 rounded-md object-cover" />
+              ) : (
+                <div className="flex h-16 w-20 items-center justify-center rounded-md bg-white text-xs text-[#1c1917]/40">No photo</div>
+              )}
+              <div>
+                <p>{comp.property.addressLine}</p>
+                <p className="text-[#1c1917]/60">
+                  {comp.role === "SOLD" ? (comp.property.soldPrice ? `Sold ${money(comp.property.soldPrice)}` : "Sold price unavailable") : `Asking ${money(comp.property.listPrice)}`}
+                  {" · "}{comp.property.beds} bd
+                </p>
+              </div>
             </li>
           ))}
         </ul>

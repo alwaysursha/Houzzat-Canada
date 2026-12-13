@@ -6,8 +6,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +23,7 @@ import {
   saveCmaPdfToDevice,
   shareCmaPdf,
 } from "../lib/cma-pdf-native";
+import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
 
 
 type Props = { onBack: () => void };
@@ -289,6 +292,32 @@ export function CmaScreen({ onBack }: Props) {
     );
   };
 
+  const shareReportLink = async () => {
+    if (!detail?.shareUrl) return;
+    const payload = cmaNativeShare({
+      address: detail.subjectAddress ?? "this property",
+      url: detail.shareUrl,
+    });
+    await Share.share({
+      title: payload.title,
+      message: payload.text,
+      url: payload.url,
+    });
+  };
+
+  const shareWhatsApp = async () => {
+    if (!detail?.shareUrl) return;
+    const href = cmaWhatsAppHref({
+      url: detail.shareUrl,
+      address: detail.subjectAddress ?? "this property",
+    });
+    try {
+      await Linking.openURL(href);
+    } catch {
+      Alert.alert("WhatsApp", "This device could not open the share link.");
+    }
+  };
+
   const fetchPdfBytes = async (): Promise<
     | { ok: true; base64: string; filename: string }
     | { ok: false; message: string }
@@ -542,9 +571,24 @@ export function CmaScreen({ onBack }: Props) {
               {pdfBusy ? "Preparing PDF…" : "Print PDF"}
             </Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void shareReportLink()}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>Share link</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void shareWhatsApp()}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>WhatsApp</Text>
+          </TouchableOpacity>
           <Text style={styles.disclaimer}>
             Market analysis for discussion — not a formal appraisal. PDF uses
-            the saved CMA (not live re-scoring).
+            the saved CMA (not live re-scoring). The PDF is created only when
+            the rendering account accepts the request.
           </Text>
           <Text style={styles.meta} selectable>
             Share: {detail.shareUrl}

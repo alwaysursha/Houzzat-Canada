@@ -200,8 +200,11 @@ function mapComp(
   c: CmaSelectedComp,
   origin: string,
 ): CmaPresentationComp {
-  const soldOrList = c.property.soldPrice ?? c.property.listPrice;
-  const pps = pricePerSqft(soldOrList, c.property.sqft);
+  const soldEvidence =
+    c.role === "SOLD" && c.property.soldPrice != null && c.property.soldPrice > 0
+      ? c.property.soldPrice
+      : null;
+  const pps = pricePerSqft(soldEvidence, c.property.sqft);
   const matchParts = [...c.reasons.slice(0, 4)];
   if (c.negativeReasons.length) {
     matchParts.push(`Differs: ${c.negativeReasons.slice(0, 2).join("; ")}`);
@@ -283,7 +286,7 @@ function comparisonRows(
     });
   }
   labels.push({
-    label: "Sold / list",
+    label: "Sold price",
     subject: subject.listPrice != null ? money(subject.listPrice) : "—",
     pick: (c) =>
       c.soldPrice != null ? money(c.soldPrice) : "Sold price unavailable",
