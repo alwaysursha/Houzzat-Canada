@@ -10,8 +10,8 @@
 import type { ListingStatus, Prisma, PropertyType } from "@prisma/client";
 import { haversineKm } from "@/lib/geo/distance";
 import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
+import { boundaryNote, pointInPolygon, searchBox } from "@/lib/cma/geo-boundary";
 import {
-  expansionExplanation,
   soldEvidencePrice,
   studioPasses,
   type StudioCriteria,
@@ -389,9 +389,10 @@ function applyPassFilter(
   row: ListingRow,
   pass: CmaWidenPass,
   now: Date,
+  skipRadius = false,
 ): boolean {
   const distanceKm = haversineKm(subject.lat, subject.lng, row.lat, row.lng);
-  if (distanceKm > pass.maxKm) return false;
+  if (!skipRadius && distanceKm > pass.maxKm) return false;
   if (!withinSqftTolerance(subject.sqft, row.sqft, pass.sqftTolerance)) {
     return false;
   }
@@ -620,6 +621,14 @@ export async function findAdvancedCompsFromSubject(input: {
     ? studioPasses(input.criteria)
     : CMA_ENGINE_CONFIG.passes;
   let winningPass = passes[0]!;
+  const area = searchBox({
+    boundary: input.criteria?.boundary,
+    lat: subject.lat,
+    lng: subject.lng,
+    radiusKm: winningPass.maxKm,
+  });
+  if ("error" in area) return area;
+  const polygon = area.polygon;
   for (const pass of passes) {
     widenStage = pass.stage;
     winningPass = pass;
@@ -630,13 +639,14 @@ export async function findAdvancedCompsFromSubject(input: {
       lng: subject.lng,
       maxKm: pass.maxKm,
     });
+    const box = polygon ? area.box : bounds.box;
     // Sold and competition are separate queries. A combined soldAt DESC
     // window is NULLS FIRST in Postgres and fills with active listings.
     // Each pass applies its own box and sold-date floor before the limit,
     // so recent distant sales cannot consume the local sold slots.
     const [soldRows, competitionRows] = await Promise.all([
       prisma.listing.findMany({
-        where: saleWhere(bounds.box, "SOLD", {
+        where: saleWhere(box, "SOLD", {
           soldPrice: { not: null, gt: 0 },
           soldAt: { not: null, gte: bounds.soldSince },
         }),
@@ -651,7 +661,7 @@ export async function findAdvancedCompsFromSubject(input: {
         orderBy: [{ soldAt: "desc" }],
       }),
       prisma.listing.findMany({
-        where: saleWhere(bounds.box, {
+        where: saleWhere(box, {
           in: ["ACTIVE", "SOLD_CONDITIONAL"],
         }),
         include: {
@@ -670,9 +680,10 @@ export async function findAdvancedCompsFromSubject(input: {
       ...(competitionRows as unknown as ListingRow[]),
     ]);
     candidateCount = deduped.length;
-    const filtered = deduped.filter((row) =>
-      applyPassFilter(subject, row, pass, now),
-    );
+    const filtered = deduped.filter((row) => {
+      if (polygon && !pointInPolygon(row.lat, row.lng, polygon)) return false;
+      return applyPassFilter(subject, row, pass, now, polygon != null);
+    });
     chosenSold = filtered.filter(
       (r) => r.status === "SOLD" && r.soldPrice != null && r.soldPrice > 0,
     );
@@ -746,12 +757,11 @@ export async function findAdvancedCompsFromSubject(input: {
     selectedComps,
     analysis,
     candidateCount,
-    expansionNote: expansionExplanation({
+    expansionNote: boundaryNote({
+      polygon: polygon != null,
       stage: winningPass.stage as 1 | 2 | 3,
       maxKm: winningPass.maxKm,
       maxSoldAgeDays: winningPass.maxSoldAgeDays,
-      sqftTolerance: winningPass.sqftTolerance,
-      sameCommunityPreferred: winningPass.sameCommunityPreferred,
     }),
     summary: summaryParts.join(". "),
   };

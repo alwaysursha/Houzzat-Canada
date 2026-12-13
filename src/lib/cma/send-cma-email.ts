@@ -32,6 +32,7 @@ export async function sendCmaEmailToLead(input: {
   workspaceId: string;
   actorUserId: string;
   role: WorkspaceMemberRole;
+  pdfAttachment?: { filename: string; bytes: Uint8Array } | null;
 }): Promise<SendCmaEmailResult> {
   const report = await prisma.cmaReport.findFirst({
     where: { id: input.cmaId, workspaceId: input.workspaceId },
@@ -190,6 +191,14 @@ export async function sendCmaEmailToLead(input: {
     mlsNumber: report.subjectMls ?? report.listingMls,
     organizationId: lead.organizationId,
     replyTo: report.agent.email || tenantBrand?.replyTo || null,
+    attachments: input.pdfAttachment
+      ? [
+          {
+            filename: input.pdfAttachment.filename,
+            content: Buffer.from(input.pdfAttachment.bytes),
+          },
+        ]
+      : undefined,
   });
 
   if (!result.ok) {

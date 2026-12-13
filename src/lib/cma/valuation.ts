@@ -9,6 +9,7 @@ export type StudioCriteria = {
   radiusKm: number;
   soldAgeDays: number;
   expand: boolean;
+  boundary?: { mode: "radius" } | { mode: "polygon"; ring: { lat: number; lng: number }[] };
 };
 
 export type StudioPass = {

@@ -17,6 +17,10 @@ import {
 } from "@/lib/cma/presentation";
 import { renderCmaPrintHtml } from "@/lib/cma/print-html";
 import { SITE_URL } from "@/lib/constants";
+import { cmaPdfCacheKey, readCmaPdfCache, storeCmaPdfCache } from "@/lib/cma/pdf-cache";
+import { parseSubjectSnapshot } from "@/lib/cma/schema";
+import { subjectPhotoKeyMatches } from "@/lib/cma/subject-photo";
+import { getChatMediaObject } from "@/lib/chat/voice-notes/storage";
 import { listingPhotoSrc } from "@/lib/listings/photo-src";
 import { prisma } from "@/lib/prisma";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
@@ -38,7 +42,7 @@ export type GenerateCmaPdfOk = {
   bytes: Uint8Array;
   filename: string;
   contentType: "application/pdf";
-  via: "binding" | "rest" | "mock";
+  via: "binding" | "rest" | "mock" | "cache";
 };
 
 export type GenerateCmaPdfErr = {
@@ -132,10 +136,40 @@ export async function generateCmaPdfForReport(input: {
     };
   }
 
+  const cacheKey = cmaPdfCacheKey(report.id, report.updatedAt.getTime());
+  const cached = readCmaPdfCache(cacheKey);
+  if (cached) {
+    return {
+      ok: true,
+      bytes: cached.bytes,
+      filename: cached.filename,
+      contentType: "application/pdf",
+      via: "cache",
+    };
+  }
+
   const brand = await resolveWorkspaceBrand(report.workspaceId);
-  const subjectPhotoUrl = await loadSubjectPhotoUrl(
-    report.subjectMls ?? report.listingMls,
-  );
+  const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+  const cover = snapshot?.photos?.find((photo) => photo.cover) ?? snapshot?.photos?.[0];
+  let subjectPhotoUrl = await loadSubjectPhotoUrl(report.subjectMls ?? report.listingMls);
+  if (
+    cover &&
+    subjectPhotoKeyMatches({
+      objectKey: cover.objectKey,
+      workspaceId: report.workspaceId,
+      reportId: report.id,
+      photoId: cover.id,
+    })
+  ) {
+    try {
+      const object = await getChatMediaObject({ objectKey: cover.objectKey });
+      if (object) {
+        subjectPhotoUrl = `data:image/jpeg;base64,${Buffer.from(object.bytes).toString("base64")}`;
+      }
+    } catch {
+      // Private storage can be unconfigured. The report still renders without this photo.
+    }
+  }
 
   const dto = buildCmaPresentationDto({
     report,
@@ -164,6 +198,11 @@ export async function generateCmaPdfForReport(input: {
   const filename = sanitizeCmaPdfFilename({
     addressLine: dto.subject.addressLine,
     preparedDate: report.createdAt,
+  });
+  storeCmaPdfCache(cacheKey, {
+    bytes: rendered.bytes,
+    filename,
+    contentType: "application/pdf",
   });
 
   return {

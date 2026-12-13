@@ -69,10 +69,15 @@ export function CmaStudioClient() {
   const [token, setToken] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [comps, setComps] = useState<CmaSelectedComp[]>([]);
+  const [pool, setPool] = useState<CmaSelectedComp[]>([]);
   const [expansion, setExpansion] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState("1.5");
   const [soldDays, setSoldDays] = useState("90");
   const [expand, setExpand] = useState(true);
+  const [searchMode, setSearchMode] = useState<"radius" | "polygon">("radius");
+  const [ring, setRing] = useState<Array<{ lat: number; lng: number }>>([]);
+  const [photos, setPhotos] = useState<Array<{ id: string; cover: boolean }>>([]);
+  const [attachPdf, setAttachPdf] = useState(false);
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
   const [clientQuery, setClientQuery] = useState("");
@@ -85,7 +90,7 @@ export function CmaStudioClient() {
   const [pending, setPending] = useState(false);
 
   const evidence: EvidenceSummary = useMemo(() => summarizeSoldEvidence(comps), [comps]);
-  const visible = comps.filter((comp) => {
+  const visible = pool.filter((comp) => {
     if (typeFilter !== "ALL" && comp.property.propertyType !== typeFilter) return false;
     if (minBeds.trim() !== "") {
       const min = Number(minBeds);
@@ -96,6 +101,16 @@ export function CmaStudioClient() {
   const sold = visible.filter((comp) => comp.role === "SOLD");
   const competition = visible.filter((comp) => comp.role !== "SOLD");
   const delivery = deliveryReadiness({ token, leadId, revoked: false });
+
+  function toggleComp(mlsNumber: string) {
+    setComps((current) => {
+      if (current.some((comp) => comp.mlsNumber === mlsNumber)) {
+        return current.filter((comp) => comp.mlsNumber !== mlsNumber);
+      }
+      const found = pool.find((comp) => comp.mlsNumber === mlsNumber);
+      return found ? [...current, found] : current;
+    });
+  }
 
   async function searchProperties() {
     setPending(true);
@@ -178,6 +193,10 @@ export function CmaStudioClient() {
         radiusKm: Number(radiusKm),
         soldAgeDays: Number(soldDays),
         expand,
+        boundary:
+          searchMode === "polygon"
+            ? { mode: "polygon", ring }
+            : { mode: "radius" },
       }),
     });
     const data = (await res.json()) as {
@@ -196,6 +215,7 @@ export function CmaStudioClient() {
       return;
     }
     setUpdatedAt(data.updatedAt);
+    setPool(data.selectedComps ?? []);
     setComps(data.selectedComps ?? []);
     setExpansion(data.expansionNote ?? null);
   }
@@ -271,7 +291,11 @@ export function CmaStudioClient() {
     const saved = await saveEdits();
     if (!saved) return;
     setPending(true);
-    const res = await fetch(`/api/agent/cma/studio/${draftId}/email`, { method: "POST" });
+    const res = await fetch(`/api/agent/cma/studio/${draftId}/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attachPdf }),
+    });
     const data = (await res.json()) as { error?: string; stubbed?: boolean };
     setPending(false);
     if (!res.ok) {
@@ -375,6 +399,7 @@ export function CmaStudioClient() {
             <button type="button" className="rounded-lg border px-4 py-2" onClick={() => setStep(0)}>Back</button>
             <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" disabled={pending} onClick={() => void saveDraft()}>Save draft</button>
           </div>
+          {draftId ? <SubjectPhotos draftId={draftId} updatedAt={updatedAt} photos={photos} onPhotos={setPhotos} onRevision={setUpdatedAt} onMessage={setMessage} /> : null}
         </section>
       ) : null}
 
@@ -391,6 +416,15 @@ export function CmaStudioClient() {
             <label className="text-sm">Radius km<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={radiusKm} onChange={(event) => setRadiusKm(event.target.value)} /></label>
             <label className="text-sm">Sold within days<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={soldDays} onChange={(event) => setSoldDays(event.target.value)} /></label>
             <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={expand} onChange={(event) => setExpand(event.target.checked)} /> Allow expansion</label>
+            <label className="text-sm">Area
+              <select className="mt-1 rounded-lg border px-3 py-2" value={searchMode} onChange={(event) => setSearchMode(event.target.value as "radius" | "polygon")}>
+                <option value="radius">Radius</option>
+                <option value="polygon">Drawn boundary</option>
+              </select>
+            </label>
+            {searchMode === "polygon" ? (
+              <button type="button" className="self-end rounded-lg border px-3 py-2 text-sm" onClick={() => setRing([])}>Clear boundary</button>
+            ) : null}
             <label className="text-sm">Category
               <select className="mt-1 rounded-lg border px-3 py-2" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                 <option value="ALL">All categories</option>
@@ -400,21 +434,33 @@ export function CmaStudioClient() {
             <label className="text-sm">Minimum beds<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={minBeds} placeholder="Any" onChange={(event) => setMinBeds(event.target.value)} /></label>
             <button type="button" className="self-end rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => void findComps()}>Find comparables</button>
           </div>
-          <p className="text-sm text-[#1c1917]/60">Filters change this view. Finding comparables replaces the current set. Sold prices stay separate from asking prices.</p>
+          <p className="text-sm text-[#1c1917]/60">Filters change this view. Finding comparables replaces the current set. Click a map marker to include or exclude that comparable. Sold prices stay separate from asking prices.</p>
+          {searchMode === "polygon" ? <p className="text-sm text-[#1c1917]/60">Click the map to add boundary points. At least three points are required. Clearing the boundary does not change the subject.</p> : null}
           {expansion ? <p className="text-sm text-[#1c1917]/70">{expansion}</p> : null}
           {Number.isFinite(Number(lat)) ? (
             <CmaRadiusMap
               lat={Number(lat)}
               lng={Number(lng)}
-              markers={comps.flatMap((comp) =>
+              mode={searchMode}
+              ring={ring}
+              onRingChange={setRing}
+              onToggle={toggleComp}
+              markers={pool.flatMap((comp) =>
                 Number.isFinite(comp.property.lat)
-                  ? [{ lat: comp.property.lat, lng: comp.property.lng, role: comp.role, label: `${comp.role} ${comp.property.addressLine}` }]
+                  ? [{
+                      lat: comp.property.lat,
+                      lng: comp.property.lng,
+                      role: comp.role,
+                      label: `${comp.role} ${comp.property.addressLine}`,
+                      mlsNumber: comp.mlsNumber,
+                      selected: comps.some((item) => item.mlsNumber === comp.mlsNumber),
+                    }]
                   : [],
               )}
             />
           ) : null}
-          <CompList title="Sold evidence" items={sold} />
-          <CompList title="Active and conditional competition" items={competition} />
+          <CompList title="Sold evidence" items={sold} selected={new Set(comps.map((comp) => comp.mlsNumber))} onToggle={toggleComp} />
+          <CompList title="Active and conditional competition" items={competition} selected={new Set(comps.map((comp) => comp.mlsNumber))} onToggle={toggleComp} />
           <button type="button" className="rounded-lg bg-[#1c1917] px-4 py-2 text-white" onClick={() => setStep(3)}>Review adjustments</button>
         </section>
       ) : null}
@@ -541,6 +587,10 @@ export function CmaStudioClient() {
             ))}
           </ul>
           <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white disabled:opacity-40" disabled={!delivery.canEmail || pending} onClick={() => void emailClient()}>Email the selected client</button>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={attachPdf} onChange={(event) => setAttachPdf(event.target.checked)} />
+            Attach a PDF when the renderer accepts it. The link is sent either way.
+          </label>
           {delivery.emailBlock ? <p className="text-sm text-[#1c1917]/60">{delivery.emailBlock}</p> : null}
           {events.length > 0 ? (
             <ul className="space-y-1 text-sm text-[#1c1917]/70">
@@ -560,7 +610,7 @@ export function CmaStudioClient() {
   );
 }
 
-function CompList({ title, items }: { title: string; items: CmaSelectedComp[] }) {
+function CompList({ title, items, selected, onToggle }: { title: string; items: CmaSelectedComp[]; selected: Set<string>; onToggle: (mlsNumber: string) => void }) {
   return (
     <div>
       <h3 className="text-sm font-medium">{title}</h3>
@@ -574,13 +624,13 @@ function CompList({ title, items }: { title: string; items: CmaSelectedComp[] })
               ) : (
                 <div className="flex h-16 w-20 items-center justify-center rounded-md bg-white text-xs text-[#1c1917]/40">No photo</div>
               )}
-              <div>
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onToggle(comp.mlsNumber)}>
                 <p>{comp.property.addressLine}</p>
                 <p className="text-[#1c1917]/60">
                   {comp.role === "SOLD" ? (comp.property.soldPrice ? `Sold ${money(comp.property.soldPrice)}` : "Sold price unavailable") : `Asking ${money(comp.property.listPrice)}`}
-                  {" · "}{comp.property.beds} bd
+                  {" · "}{comp.property.beds} bd · {selected.has(comp.mlsNumber) ? "Included" : "Excluded"}
                 </p>
-              </div>
+              </button>
             </li>
           ))}
         </ul>
@@ -594,6 +644,135 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl bg-[#f7f5f1] p-3">
       <dt className="text-xs uppercase tracking-wide text-[#1c1917]/50">{label}</dt>
       <dd className="mt-1 text-lg">{value}</dd>
+    </div>
+  );
+}
+
+function SubjectPhotos({
+  draftId,
+  updatedAt,
+  photos,
+  onPhotos,
+  onRevision,
+  onMessage,
+}: {
+  draftId: string;
+  updatedAt: string | null;
+  photos: Array<{ id: string; cover: boolean }>;
+  onPhotos: (photos: Array<{ id: string; cover: boolean }>) => void;
+  onRevision: (updatedAt: string) => void;
+  onMessage: (message: string) => void;
+}) {
+  async function upload(file: File) {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || !updatedAt) {
+      onMessage("Save the draft before adding photos.");
+      return;
+    }
+    const res = await fetch(`/api/agent/cma/studio/${draftId}/photos`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/jpeg",
+        "x-cma-revision": updatedAt,
+        "x-photo-width": String(canvas.width),
+        "x-photo-height": String(canvas.height),
+      },
+      body: blob,
+    });
+    const data = (await res.json()) as { error?: string; updatedAt?: string; photo?: { id: string; cover: boolean } };
+    if (!res.ok || !data.updatedAt || !data.photo) {
+      onMessage(data.error ?? "The photo could not be saved.");
+      return;
+    }
+    onRevision(data.updatedAt);
+    onPhotos([...photos, { id: data.photo.id, cover: data.photo.cover }]);
+  }
+
+  async function persist(next: Array<{ id: string; cover: boolean }>, coverId: string) {
+    if (!updatedAt) return;
+    const res = await fetch(`/api/agent/cma/studio/${draftId}/photos`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedUpdatedAt: updatedAt,
+        photoIds: next.map((photo) => photo.id),
+        coverId,
+      }),
+    });
+    const data = (await res.json()) as { error?: string; updatedAt?: string; photos?: Array<{ id: string; cover: boolean }> };
+    if (!res.ok || !data.updatedAt) {
+      onMessage(data.error ?? "The photo order could not be saved.");
+      return;
+    }
+    onRevision(data.updatedAt);
+    onPhotos(data.photos ?? next);
+  }
+
+  return (
+    <div className="space-y-3 md:col-span-2">
+      <p className="text-sm font-medium">Subject photos</p>
+      <input
+        type="file"
+        accept="image/*"
+        capture="environment"
+        multiple
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          void (async () => {
+            for (const file of files) await upload(file);
+          })();
+        }}
+      />
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {photos.map((photo, index) => (
+          <li
+            key={photo.id}
+            draggable
+            onDragStart={(event) => event.dataTransfer.setData("text/plain", String(index))}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              const from = Number(event.dataTransfer.getData("text/plain"));
+              if (!Number.isInteger(from) || from === index) return;
+              const next = [...photos];
+              const [moved] = next.splice(from, 1);
+              if (!moved) return;
+              next.splice(index, 0, moved);
+              const cover = next.find((item) => item.cover)?.id ?? next[0]?.id;
+              if (cover) void persist(next, cover);
+            }}
+            className="overflow-hidden rounded-lg border border-[#1c1917]/10"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/agent/cma/studio/${draftId}/photos/${photo.id}`} alt="" className="h-24 w-full object-cover" />
+            <div className="flex justify-between px-2 py-1 text-xs">
+              <button type="button" onClick={() => void persist(photos, photo.id)}>{photo.cover ? "Cover" : "Make cover"}</button>
+              <button type="button" onClick={() => {
+                if (!updatedAt) return;
+                void fetch(`/api/agent/cma/studio/${draftId}/photos?photoId=${photo.id}&expectedUpdatedAt=${encodeURIComponent(updatedAt)}`, { method: "DELETE" })
+                  .then(async (res) => {
+                    const data = (await res.json()) as { updatedAt?: string; photos?: Array<{ id: string; cover: boolean }>; error?: string };
+                    if (!res.ok || !data.updatedAt) {
+                      onMessage(data.error ?? "The photo could not be removed.");
+                      return;
+                    }
+                    onRevision(data.updatedAt);
+                    onPhotos(data.photos ?? []);
+                  });
+              }}>Remove</button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

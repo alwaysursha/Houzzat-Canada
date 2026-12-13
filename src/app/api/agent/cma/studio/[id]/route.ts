@@ -35,6 +35,15 @@ const criteriaSchema = z.object({
   radiusKm: z.number().min(0.5).max(12).default(1.5),
   soldAgeDays: z.number().int().min(30).max(365).default(90),
   expand: z.boolean().default(true),
+  boundary: z
+    .discriminatedUnion("mode", [
+      z.object({ mode: z.literal("radius") }),
+      z.object({
+        mode: z.literal("polygon"),
+        ring: z.array(z.object({ lat: z.number(), lng: z.number() })).min(3).max(40),
+      }),
+    ])
+    .optional(),
 });
 
 const patchSchema = z.object({
@@ -119,6 +128,7 @@ export async function POST(request: Request, ctx: Ctx) {
     radiusKm: parsed.data.radiusKm,
     soldAgeDays: parsed.data.soldAgeDays,
     expand: parsed.data.expand,
+    boundary: parsed.data.boundary,
   };
   const found = snapshot
     ? await findAdvancedCompsFromSubject({

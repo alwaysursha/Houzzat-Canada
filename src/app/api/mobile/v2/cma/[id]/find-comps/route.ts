@@ -4,6 +4,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import {
   authorizeMobileCmaWorkspace,
@@ -24,6 +25,22 @@ import { prisma } from "@/lib/prisma";
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+const criteriaSchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
+  radiusKm: z.number().min(0.5).max(12).default(1.5),
+  soldAgeDays: z.number().int().min(30).max(365).default(90),
+  expand: z.boolean().default(true),
+  boundary: z
+    .discriminatedUnion("mode", [
+      z.object({ mode: z.literal("radius") }),
+      z.object({
+        mode: z.literal("polygon"),
+        ring: z.array(z.object({ lat: z.number(), lng: z.number() })).min(3).max(40),
+      }),
+    ])
+    .optional(),
+});
 
 export async function POST(request: Request, ctx: Ctx) {
   try {
@@ -56,18 +73,44 @@ export async function POST(request: Request, ctx: Ctx) {
 
     const subjectMls = report.subjectMls ?? report.listingMls;
     const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+    const body = await request.json().catch(() => null);
+    const parsed = body ? criteriaSchema.safeParse(body) : null;
+    if (parsed && !parsed.success) {
+      return NextResponse.json(
+        { ok: false, code: "VALIDATION_ERROR", message: "Invalid search criteria" },
+        { status: 400 },
+      );
+    }
+    if (parsed?.success && parsed.data.expectedUpdatedAt) {
+      const expected = Date.parse(parsed.data.expectedUpdatedAt);
+      if (!Number.isFinite(expected) || expected !== report.updatedAt.getTime()) {
+        return NextResponse.json(
+          { ok: false, code: "REVISION_CONFLICT", message: "Report revision changed." },
+          { status: 409 },
+        );
+      }
+    }
+    const criteria = parsed?.success
+      ? {
+          radiusKm: parsed.data.radiusKm,
+          soldAgeDays: parsed.data.soldAgeDays,
+          expand: parsed.data.expand,
+          boundary: parsed.data.boundary,
+        }
+      : undefined;
     const existing = parseSelectedComps(report.selectedComps);
     const agentKept = existing?.items.filter((c) => c.source === "AGENT") ?? [];
     const exclude = agentKept.map((c) => c.mlsNumber);
 
-    const found = subjectMls
-      ? await findAdvancedComps({
-          subjectMls,
-          excludeMls: exclude,
+    const found = snapshot
+      ? await findAdvancedCompsFromSubject({
+          subject: snapshot,
+          criteria,
+          excludeMls: [...(subjectMls ? [subjectMls] : []), ...exclude],
         })
-      : snapshot
-        ? await findAdvancedCompsFromSubject({
-            subject: snapshot,
+      : subjectMls
+        ? await findAdvancedComps({
+            subjectMls,
             excludeMls: exclude,
           })
         : { error: "Subject property could not be resolved" };
@@ -122,6 +165,8 @@ export async function POST(request: Request, ctx: Ctx) {
         selectedComps: merged,
         analysis: found.analysis,
         summary: found.summary,
+        expansionNote: found.expansionNote,
+        updatedAt: updated.updatedAt.toISOString(),
         candidateCount: found.candidateCount,
       },
     });

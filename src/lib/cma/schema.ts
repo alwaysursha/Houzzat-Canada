@@ -41,6 +41,19 @@ export const cmaSubjectSnapshotSchema = z.object({
   origin: z.enum(["MLS", "HISTORICAL", "MANUAL"]).optional(),
   province: z.string().optional(),
   coverImageUrl: z.string().optional(),
+  shareExpiresAt: z.string().datetime().optional(),
+  photos: z
+    .array(
+      z.object({
+        id: z.string().min(8).max(64),
+        objectKey: z.string().min(8).max(240),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+        cover: z.boolean(),
+      }),
+    )
+    .max(12)
+    .optional(),
 });
 
 export type CmaSubjectSnapshot = z.infer<typeof cmaSubjectSnapshotSchema>;

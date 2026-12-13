@@ -6,6 +6,7 @@ import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
 import { buildCmaPresentationDto } from "@/lib/cma/presentation";
 import { recordCmaEngagement } from "@/lib/cma/studio-engagement";
 import { parseSubjectSnapshot } from "@/lib/cma/schema";
+import { shareLinkState } from "@/lib/cma/share-access";
 import { formatPrice } from "@/lib/listings/constants";
 import { listingPath } from "@/lib/listings/listing-path";
 import type { CmaComp } from "@/lib/market/cma";
@@ -43,7 +44,14 @@ export default async function PublicCmaPage({ params }: Params) {
       },
     },
   });
-  if (!report || report.revokedAt) notFound();
+  if (!report) notFound();
+  const subjectSnap = parseSubjectSnapshot(report.subjectSnapshot);
+  const access = shareLinkState({
+    revokedAt: report.revokedAt,
+    shareExpiresAt: subjectSnap?.shareExpiresAt,
+    now: new Date(),
+  });
+  if (access !== "open") notFound();
 
   void recordCmaEngagement({
     action: "CMA_VIEWED",
@@ -66,12 +74,13 @@ export default async function PublicCmaPage({ params }: Params) {
     preparedForName: report.lead?.customer?.name ?? null,
   });
 
-  const subjectSnap = parseSubjectSnapshot(report.subjectSnapshot);
   const legacyComps = report.comps as unknown as CmaComp[];
 
   const primary = presentation.brand.primaryColor;
   const displayBrand = presentation.brand.displayName;
   const agentLabel = presentation.agent.name;
+  const coverPhoto =
+    subjectSnap?.photos?.find((photo) => photo.cover) ?? subjectSnap?.photos?.[0] ?? null;
 
   const soldRows =
     presentation.soldComps.length > 0
@@ -134,6 +143,14 @@ export default async function PublicCmaPage({ params }: Params) {
             src={presentation.brand.logoUrl}
             alt={displayBrand}
             className="mt-4 h-10 w-auto object-contain"
+          />
+        ) : null}
+        {coverPhoto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={`/api/cma/${token}/photos/${coverPhoto.id}`}
+            alt=""
+            className="mt-4 max-h-64 w-full rounded-xl object-cover"
           />
         ) : null}
       </div>

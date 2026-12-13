@@ -24,6 +24,7 @@ import {
   shareCmaPdf,
 } from "../lib/cma-pdf-native";
 import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
+import { CmaStudioScreen } from "./CmaStudioScreen";
 
 
 type Props = { onBack: () => void };
@@ -104,6 +105,7 @@ export function CmaScreen({ onBack }: Props) {
   const [manualCity, setManualCity] = useState("");
   const [manualLat, setManualLat] = useState("");
   const [manualLng, setManualLng] = useState("");
+  const [studioOpen, setStudioOpen] = useState(false);
 
   const loadList = useCallback(async (soft?: boolean) => {
     if (!soft) setLoading(true);
@@ -418,6 +420,10 @@ export function CmaScreen({ onBack }: Props) {
     await openDetail(detail.id);
   };
 
+  if (studioOpen) {
+    return <CmaStudioScreen onBack={() => setStudioOpen(false)} />;
+  }
+
   if (detail) {
     const sold =
       detail.selectedComps?.items.filter((c) => c.role === "SOLD") ?? [];
@@ -626,6 +632,9 @@ export function CmaScreen({ onBack }: Props) {
             />
           }
         >
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => setStudioOpen(true)}>
+            <Text style={styles.primaryBtnText}>Open CMA Studio</Text>
+          </TouchableOpacity>
           <Text style={styles.intro}>
             Find best sold comparables, review competition, set your recommended
             list price, then email a tenant-branded CMA link.

@@ -6,6 +6,7 @@
 import type { Prisma } from "@prisma/client";
 import type { CmaSubjectSnapshot } from "@/lib/cma/schema";
 import { CMA_JSON_VERSION } from "@/lib/cma/schema";
+import { defaultShareExpiry } from "@/lib/cma/share-access";
 import { prisma } from "@/lib/prisma";
 
 export async function saveStudioDraft(input: {
@@ -14,6 +15,10 @@ export async function saveStudioDraft(input: {
   leadId: string | null;
   subject: CmaSubjectSnapshot;
 }) {
+  const snapshot = {
+    ...input.subject,
+    shareExpiresAt: input.subject.shareExpiresAt ?? defaultShareExpiry(new Date()),
+  };
   const mls =
     input.subject.origin === "MANUAL" ? null : input.subject.mlsNumber;
   return prisma.cmaReport.create({
@@ -32,7 +37,7 @@ export async function saveStudioDraft(input: {
       lng: input.subject.lng,
       summary: "Draft CMA. Comparable search has not been run.",
       comps: [],
-      subjectSnapshot: input.subject as unknown as Prisma.InputJsonValue,
+      subjectSnapshot: snapshot as unknown as Prisma.InputJsonValue,
       selectedComps: {
         version: CMA_JSON_VERSION,
         items: [],
