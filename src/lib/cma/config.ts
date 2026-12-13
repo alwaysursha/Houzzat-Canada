@@ -5,6 +5,10 @@
 export const CMA_ENGINE_CONFIG = {
   candidatePoolTarget: 160,
   candidatePoolMax: 200,
+  /** Sold and competition are queried separately. A single soldAt DESC
+   *  window is NULLS FIRST in Postgres and fills with active listings. */
+  soldCandidateLimit: 160,
+  competitionCandidateLimit: 40,
   defaultSoldLimit: 10,
   defaultCompetitionLimit: 6,
   minStrongSoldForHigh: 6,

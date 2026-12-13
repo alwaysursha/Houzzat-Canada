@@ -7,8 +7,9 @@
  * No AI. No price circularity in selection.
  */
 
-import type { ListingStatus, PropertyType } from "@prisma/client";
+import type { ListingStatus, Prisma, PropertyType } from "@prisma/client";
 import { haversineKm } from "@/lib/geo/distance";
+import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
 import { CMA_ENGINE_CONFIG, type CmaWidenPass } from "@/lib/cma/config";
 import {
   CMA_JSON_VERSION,
@@ -68,17 +69,6 @@ function relatedTypes(type: string): PropertyType[] {
 
 function normalizeAddressKey(addressLine: string, unit: string | null): string {
   return `${addressLine.trim().toLowerCase()}|${(unit ?? "").trim().toLowerCase()}`;
-}
-
-function bboxFromRadiusKm(lat: number, lng: number, km: number) {
-  const latDelta = km / 111.32;
-  const lngDelta = km / (111.32 * Math.cos((lat * Math.PI) / 180) || 1);
-  return {
-    south: lat - latDelta,
-    north: lat + latDelta,
-    west: lng - lngDelta,
-    east: lng + lngDelta,
-  };
 }
 
 function daysBetween(a: Date, b: Date): number {
@@ -431,29 +421,7 @@ function flagOutliers(sold: CmaSelectedComp[]): CmaSelectedComp[] {
 }
 
 function dedupeByCivicSold(rows: ListingRow[]): ListingRow[] {
-  const best = new Map<string, ListingRow>();
-  for (const row of rows) {
-    if (row.status !== "SOLD") continue;
-    const key = normalizeAddressKey(row.addressLine, row.unitNumber);
-    const prev = best.get(key);
-    if (!prev) {
-      best.set(key, row);
-      continue;
-    }
-    const prevMs = prev.soldAt?.getTime() ?? 0;
-    const nextMs = row.soldAt?.getTime() ?? 0;
-    if (nextMs >= prevMs) best.set(key, row);
-  }
-  const soldKeys = new Set(best.keys());
-  const out: ListingRow[] = [...best.values()];
-  for (const row of rows) {
-    if (row.status === "SOLD") continue;
-    const key = normalizeAddressKey(row.addressLine, row.unitNumber);
-    // Prefer sold transaction over active duplicate of same unit
-    if (soldKeys.has(key)) continue;
-    out.push(row);
-  }
-  return out;
+  return dedupeCivicHistory(rows);
 }
 
 function buildAnalysis(
@@ -587,60 +555,97 @@ export async function findAdvancedComps(input: {
   const subject = toSubjectSnapshot(subjectRow);
   const now = new Date();
   const types = relatedTypes(subject.propertyType);
-  const maxKm = CMA_ENGINE_CONFIG.passes[2]!.maxKm;
-  const box = bboxFromRadiusKm(subject.lat, subject.lng, maxKm);
+  const excludedMls = [
+    subject.mlsNumber ?? input.subjectMls,
+    ...(input.excludeMls ?? []),
+  ].filter((mls): mls is string => typeof mls === "string" && mls.length > 0);
 
-  const candidates = (await prisma.listing.findMany({
-    where: {
-      dataSource: "mls",
-      transactionType: "SALE",
-      segment: { in: ["RESIDENTIAL", "COMMERCIAL"] },
-      propertyType: { in: types },
-      status: { in: ["SOLD", "ACTIVE", "SOLD_CONDITIONAL"] },
-      mlsNumber: {
-        notIn: [
-          subject.mlsNumber ?? input.subjectMls,
-          ...(input.excludeMls ?? []),
-        ],
-      },
-      lat: { gte: box.south, lte: box.north },
-      lng: { gte: box.west, lte: box.east },
-      OR: [
-        { status: "SOLD", soldPrice: { not: null, gt: 0 } },
-        { status: { in: ["ACTIVE", "SOLD_CONDITIONAL"] } },
-      ],
-      ...(subject.beds != null
-        ? {
-            beds: {
-              gte: Math.max(subject.beds - 1.5, 0),
-              lte: subject.beds + 1.5,
-            },
-          }
-        : {}),
+  const saleWhere = (
+    box: { south: number; north: number; west: number; east: number },
+    status: Prisma.ListingWhereInput["status"],
+    soldEvidence?: {
+      soldPrice: Prisma.ListingWhereInput["soldPrice"];
+      soldAt: Prisma.ListingWhereInput["soldAt"];
     },
-    include: {
-      media: {
-        select: { url: true, isPrimary: true },
-        orderBy: { sortOrder: "asc" },
-        take: 1,
-      },
-    },
-    take: CMA_ENGINE_CONFIG.candidatePoolMax,
-    orderBy: [{ soldAt: "desc" }, { updatedAtMls: "desc" }],
-  })) as unknown as ListingRow[];
+  ): Prisma.ListingWhereInput => ({
+    dataSource: "mls",
+    transactionType: "SALE",
+    segment: { in: ["RESIDENTIAL", "COMMERCIAL"] },
+    propertyType: { in: types },
+    mlsNumber: { notIn: excludedMls },
+    lat: { gte: box.south, lte: box.north },
+    lng: { gte: box.west, lte: box.east },
+    ...(subject.beds != null
+      ? {
+          beds: {
+            gte: Math.max(subject.beds - 1.5, 0),
+            lte: subject.beds + 1.5,
+          },
+        }
+      : {}),
+    status,
+    ...soldEvidence,
+  });
 
-  const deduped = dedupeByCivicSold(candidates);
-  let widenStage = 0;
+  let widenStage: number = CMA_ENGINE_CONFIG.passes[0]!.stage;
   let chosenSold: ListingRow[] = [];
   let chosenComp: ListingRow[] = [];
+  let candidateCount = 0;
 
   for (const pass of CMA_ENGINE_CONFIG.passes) {
     widenStage = pass.stage;
+    const bounds = soldWindow({
+      now,
+      maxSoldAgeDays: pass.maxSoldAgeDays,
+      lat: subject.lat,
+      lng: subject.lng,
+      maxKm: pass.maxKm,
+    });
+    // Sold and competition are separate queries. A combined soldAt DESC
+    // window is NULLS FIRST in Postgres and fills with active listings.
+    // Each pass applies its own box and sold-date floor before the limit,
+    // so recent distant sales cannot consume the local sold slots.
+    const [soldRows, competitionRows] = await Promise.all([
+      prisma.listing.findMany({
+        where: saleWhere(bounds.box, "SOLD", {
+          soldPrice: { not: null, gt: 0 },
+          soldAt: { not: null, gte: bounds.soldSince },
+        }),
+        include: {
+          media: {
+            select: { url: true, isPrimary: true },
+            orderBy: { sortOrder: "asc" },
+            take: 1,
+          },
+        },
+        take: CMA_ENGINE_CONFIG.soldCandidateLimit,
+        orderBy: [{ soldAt: "desc" }],
+      }),
+      prisma.listing.findMany({
+        where: saleWhere(bounds.box, {
+          in: ["ACTIVE", "SOLD_CONDITIONAL"],
+        }),
+        include: {
+          media: {
+            select: { url: true, isPrimary: true },
+            orderBy: { sortOrder: "asc" },
+            take: 1,
+          },
+        },
+        take: CMA_ENGINE_CONFIG.competitionCandidateLimit,
+        orderBy: [{ updatedAtMls: "desc" }],
+      }),
+    ]);
+    const deduped = dedupeByCivicSold([
+      ...(soldRows as unknown as ListingRow[]),
+      ...(competitionRows as unknown as ListingRow[]),
+    ]);
+    candidateCount = deduped.length;
     const filtered = deduped.filter((row) =>
       applyPassFilter(subject, row, pass, now),
     );
     chosenSold = filtered.filter(
-      (r) => r.status === "SOLD" && r.soldPrice && r.soldPrice > 0,
+      (r) => r.status === "SOLD" && r.soldPrice != null && r.soldPrice > 0,
     );
     chosenComp = filtered.filter(
       (r) => r.status === "ACTIVE" || r.status === "SOLD_CONDITIONAL",
@@ -711,7 +716,7 @@ export async function findAdvancedComps(input: {
     subject,
     selectedComps,
     analysis,
-    candidateCount: deduped.length,
+    candidateCount,
     summary: summaryParts.join(". "),
   };
 }

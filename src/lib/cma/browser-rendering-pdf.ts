@@ -217,16 +217,32 @@ async function renderViaRest(html: string): Promise<BrowserRenderingPdfResult> {
     });
 
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      console.error(
-        "[cma-pdf] REST render failed",
-        res.status,
-        text.slice(0, 400),
-      );
+      console.error("[cma-pdf] REST render failed", res.status);
+      if (res.status === 401 || res.status === 403) {
+        return {
+          ok: false,
+          code: "RENDER_UNAUTHORIZED",
+          message: "PDF rendering credentials were rejected.",
+        };
+      }
+      if (res.status === 429) {
+        return {
+          ok: false,
+          code: "RENDER_QUOTA",
+          message: "PDF rendering quota was reached.",
+        };
+      }
+      if (res.status === 408 || res.status === 504 || res.status === 524) {
+        return {
+          ok: false,
+          code: "RENDER_TIMEOUT",
+          message: "PDF rendering timed out.",
+        };
+      }
       return {
         ok: false,
         code: "RENDER_FAILED",
-        message: "Couldn't generate PDF",
+        message: "The PDF rendering service is unavailable.",
       };
     }
 
