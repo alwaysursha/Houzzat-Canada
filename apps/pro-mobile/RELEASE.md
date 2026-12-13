@@ -41,7 +41,7 @@ The simulator build is ad-hoc signed (`CODE_SIGN_IDENTITY` `-` for the simulator
 
 Install and launch that product. To use a live packager instead, launch with `SIMCTL_CHILD_USE_METRO=1` after Metro is already running and the simulator is the only heavy process.
 
-iOS-Dev-005 is version 1.0.0, build 5, still `com.houzzat.pro.dev`. A Release archive must use `pnpm bundle:ios:release`, which writes `main.jsbundle.release` with development mode off. Debug keeps `pnpm bundle:ios`. The Release copy step refuses the Debug bundle.
+iOS-Dev-005 is version 1.0.0, build 5, still `com.houzzat.pro.dev`. A Release archive must use `pnpm bundle:ios:release`, which writes `main.jsbundle.release` with development mode off. Debug keeps `pnpm bundle:ios`. The Release copy step refuses the Debug bundle. When that prebuilt Release bundle is present, the stock React Native bundle phase is skipped. The stock phase splits this volume's path on the space in `Web Projects` and cannot be the Release bundler here.
 
 FirebaseCore and FirebaseMessaging 11.15.0 are linked through CocoaPods. A Debug build without a matching GoogleService-Info.plist still launches and `getToken` rejects `PUSH_UNCONFIGURED`. Release copies the existing `com.houzzat.pro` plist.
 
