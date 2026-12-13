@@ -204,13 +204,14 @@ async function renderViaRest(html: string): Promise<BrowserRenderingPdfResult> {
       headers: {
         Authorization: `Bearer ${creds.token}`,
         "Content-Type": "application/json",
+        Accept: "application/pdf",
       },
       body: JSON.stringify({
         html,
         pdfOptions: { ...PDF_OPTIONS },
         gotoOptions: {
-          waitUntil: "networkidle0",
-          timeout: 45000,
+          waitUntil: "load",
+          timeout: 30000,
         },
       }),
     });
