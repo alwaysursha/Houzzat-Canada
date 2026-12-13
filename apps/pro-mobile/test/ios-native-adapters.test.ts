@@ -6,8 +6,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { leadListPrintHtml } from "../src/lib/lead-list-paging";
 import { shouldRequestIosNotificationPermission } from "../src/lib/os-notification-permission-policy";
 import { resolveStaffPushTarget } from "../src/lib/push-href";
+import {
+  publishPushNavigation,
+  subscribePushNavigation,
+} from "../src/lib/push-navigation";
+import { voiceMultipart } from "../src/lib/voice-upload";
 
 const root = join(__dirname, "..");
 
@@ -42,6 +48,61 @@ assert.equal(
   resolveStaffPushTarget({ href: "", type: "chat_message" }).kind,
   "chat-unavailable",
 );
+assert.deepEqual(
+  resolveStaffPushTarget({
+    href: "/agent/open-lead/synthetic-lead",
+    type: "lead_online",
+    leadId: "synthetic-lead",
+  }),
+  { kind: "lead", leadId: "synthetic-lead" },
+);
+assert.deepEqual(
+  resolveStaffPushTarget({ href: "/agent/tasks", type: "appointment" }),
+  { kind: "tasks" },
+);
+assert.equal(
+  resolveStaffPushTarget({ href: "javascript:alert(1)", type: "chat_message" }).kind,
+  "chat-unavailable",
+);
+
+let openings = 0;
+const stopNavigation = subscribePushNavigation(() => {
+  openings += 1;
+});
+publishPushNavigation({
+  href: "/agent/chats?lead=synthetic-unavailable",
+  type: "chat_message",
+  leadId: "synthetic-unavailable",
+  messageId: "synthetic-msg-1",
+});
+publishPushNavigation({
+  href: "/agent/chats?lead=synthetic-unavailable",
+  type: "chat_message",
+  leadId: "synthetic-unavailable",
+  messageId: "synthetic-msg-1",
+});
+assert.equal(openings, 1);
+stopNavigation();
+
+const printed = leadListPrintHtml([
+  {
+    customer: { name: "Synthetic Buyer", phone: "000-000-0000" },
+    status: "NEW",
+  },
+]);
+assert.ok(printed.includes("HouzzatPRO leads"));
+assert.ok(printed.includes("Synthetic Buyer"));
+assert.equal(printed.includes("<script"), false);
+
+const voiceBody = voiceMultipart({
+  audio: Uint8Array.from([0, 1, 2, 3]),
+  durationMs: 1200,
+  uploadId: "synthetic-upload",
+});
+assert.ok(voiceBody.contentType.startsWith("multipart/form-data"));
+const voiceText = new TextDecoder().decode(voiceBody.bytes);
+assert.ok(voiceText.includes('filename="note.m4a"'));
+assert.ok(voiceText.includes("Content-Type: audio/mp4"));
 
 const bridge = read("src/lib/fcm-bridge.ts");
 assert.ok(bridge.includes('Platform.OS === "ios"'));

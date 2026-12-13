@@ -41,8 +41,28 @@ The simulator build is ad-hoc signed (`CODE_SIGN_IDENTITY` `-` for the simulator
 
 Install and launch that product. To use a live packager instead, launch with `SIMCTL_CHILD_USE_METRO=1` after Metro is already running and the simulator is the only heavy process.
 
-iOS-Dev-003 is version 1.0.0, build 3, still `com.houzzat.pro.dev`. After the simulator boots, open its window with `open "devices://device/open?id=SIMULATOR_UDID"`. Native adapters live in `ios/HouzzatProNative` and are compiled through the local pod, so run `pod install` in `ios` after adding a `.m` file. Use one Metro worker: `pnpm bundle:ios -- --max-workers 1`.
+iOS-Dev-004 is version 1.0.0, build 4, still `com.houzzat.pro.dev`. After the simulator boots, open its window with `open "devices://device/open?id=SIMULATOR_UDID"`. Native adapters live in `ios/HouzzatProNative` and are compiled through the local pod, so run `pod install` in `ios` after adding a `.m` file. Use one Metro worker: `pnpm bundle:ios -- --max-workers 1`.
 
 Push, voice, PDF, AirPrint, and the system photo picker share the existing JavaScript contracts (`HouzzatProFcm`, `HouzzatProVoice`, `HouzzatProPdf`, `HouzzatProPrint`, `HouzzatProPhoto`). Play in-app updates do not run on iOS. There is no App Store listing, so the app does not send anyone to a store URL.
 
-Remote push is not configured. Firebase project `houzzat-aa1b0` has iOS apps for `com.houzzat.app` and `com.houzzat.pro`, and no GoogleService-Info.plist for `com.houzzat.pro.dev`. Until that development app, an APNs authentication key, and a development provisioning profile exist, `getToken` rejects `PUSH_UNCONFIGURED` and no device token is posted. Do not copy either Capacitor plist into this target. Do not commit an APNs key.
+Remote push is not configured for the development bundle. Firebase project `houzzat-aa1b0` already has iOS apps for `com.houzzat.app` and `com.houzzat.pro`. There is no GoogleService-Info.plist for `com.houzzat.pro.dev`, and the Firebase Messaging SDK is not linked. `getToken` rejects `PUSH_UNCONFIGURED` and no device token is posted. A Release build copies the existing `com.houzzat.pro` plist into the app only when that configuration is selected. Do not copy it into the Debug target. Do not commit an APNs key.
+
+A future Release archive must be built with `pnpm bundle:ios -- --dev false` so the embedded bundle has development mode off. The current Debug bundle is a development bundle and can show LogBox. Do not upload that Debug product to TestFlight.
+
+## TestFlight, when distribution is authorized
+
+Do not upload or invite testers until that is explicitly requested. This Mac has an Apple Development identity and no distribution certificate. Provisioning profiles exist for `com.houzzat.app` only. `com.houzzat.pro` and `com.houzzat.pro.dev` have no profiles here, and Push Notifications is not enabled for them.
+
+Before a TestFlight build:
+
+- Confirm the App Store Connect record, if one already exists, is the HouzzatPRO app for `com.houzzat.pro`. Do not overwrite `com.houzzat.app`.
+- Create a distribution certificate and an App Store provisioning profile for `com.houzzat.pro`.
+- Enable the Push Notifications capability on that identifier.
+- Create an APNs authentication key in the Apple Developer account and upload it in Firebase project `houzzat-aa1b0` under Cloud Messaging for the existing `com.houzzat.pro` iOS app. Do not send the key through chat or commit it.
+- Register `com.houzzat.pro.dev` in the same Firebase project only if a development token is required. That registration is a separate authorization.
+- Answer the App Store privacy questions. The shipped privacy manifest declares no tracking and no collected data types. The microphone purpose string is already in Info.plist. The photo picker does not add a photo-library purpose string.
+- Use the existing `public/images/houzzat-pro-icon.png` master. Do not redesign the mark.
+
+Internal TestFlight is limited to App Store Connect users on the team. Ordinary agents should be external testers, not administrators. External testing requires Beta App Review. Feedback and crash reports come from App Store Connect after a build is uploaded. Invitations stay unsent until distribution is authorized.
+
+Physical-device checks that remain after a TestFlight install: remote FCM-to-APNs delivery, a notification tap that opens the matching lead or chat, a real voice-message upload, a real profile-photo upload, AirPrint to a printer, and PDF sharing to an authorized destination. A simulator `simctl push` does not prove remote delivery.

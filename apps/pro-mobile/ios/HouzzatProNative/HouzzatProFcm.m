@@ -2,6 +2,12 @@
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
 
+#if __has_include(<FirebaseMessaging/FirebaseMessaging.h>)
+#import <FirebaseCore/FirebaseCore.h>
+#import <FirebaseMessaging/FirebaseMessaging.h>
+#define HOUZZAT_HAS_FIREBASE 1
+#endif
+
 static NSString *const HouzzatPushOpened = @"houzzatpro_fcm_opened";
 static NSDictionary *HouzzatPendingOpen;
 static __weak RCTEventEmitter *HouzzatPushEmitter;
@@ -38,6 +44,24 @@ static void HouzzatRememberOpen(NSDictionary *userInfo) {
 
 void HouzzatProPushInstall(void);
 void HouzzatProPushCaptureUserInfo(NSDictionary *userInfo);
+void HouzzatProPushDidRegisterDeviceToken(NSData *deviceToken);
+
+static BOOL HouzzatFirebaseReady(void) {
+#ifdef HOUZZAT_HAS_FIREBASE
+  NSString *plistPath = [NSBundle.mainBundle pathForResource:@"GoogleService-Info" ofType:@"plist"];
+  if (plistPath.length == 0) return NO;
+  NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:plistPath];
+  NSString *expected = [plist[@"BUNDLE_ID"] isKindOfClass:[NSString class]] ? plist[@"BUNDLE_ID"] : @"";
+  NSString *actual = NSBundle.mainBundle.bundleIdentifier ?: @"";
+  if (expected.length == 0 || ![expected isEqualToString:actual]) return NO;
+  if ([FIRApp defaultApp] == nil) {
+    [FIRApp configure];
+  }
+  return [FIRApp defaultApp] != nil;
+#else
+  return NO;
+#endif
+}
 
 @interface HouzzatProPushDelegate : NSObject <UNUserNotificationCenterDelegate>
 @end
@@ -77,6 +101,15 @@ void HouzzatProPushCaptureUserInfo(NSDictionary *userInfo) {
   HouzzatRememberOpen(userInfo);
 }
 
+void HouzzatProPushDidRegisterDeviceToken(NSData *deviceToken) {
+#ifdef HOUZZAT_HAS_FIREBASE
+  if (deviceToken.length == 0 || !HouzzatFirebaseReady()) return;
+  [FIRMessaging messaging].APNSToken = deviceToken;
+#else
+  (void)deviceToken;
+#endif
+}
+
 @interface HouzzatProFcm : RCTEventEmitter
 @end
 
@@ -114,53 +147,63 @@ RCT_EXPORT_METHOD(ensureProAlertsChannel:(RCTPromiseResolveBlock)resolve
 {
   UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
   [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
-    UNAuthorizationStatus status = settings.authorizationStatus;
-    if (status == UNAuthorizationStatusDenied) {
-      resolve(@NO);
-      return;
-    }
-    if (status == UNAuthorizationStatusAuthorized ||
-        status == UNAuthorizationStatusProvisional ||
-        status == UNAuthorizationStatusEphemeral) {
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [UIApplication.sharedApplication registerForRemoteNotifications];
-      });
-      resolve(@YES);
-      return;
-    }
-    UNAuthorizationOptions options = UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge;
-    [center requestAuthorizationWithOptions:options completionHandler:^(BOOL granted, NSError *error) {
-      if (error) {
-        reject(@"PUSH_PERMISSION_FAILED", error.localizedDescription, error);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      UNAuthorizationStatus status = settings.authorizationStatus;
+      if (status == UNAuthorizationStatusDenied) {
+        resolve(@NO);
         return;
       }
-      if (granted) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-          [UIApplication.sharedApplication registerForRemoteNotifications];
-        });
+      if (status == UNAuthorizationStatusAuthorized ||
+          status == UNAuthorizationStatusProvisional ||
+          status == UNAuthorizationStatusEphemeral) {
+        [UIApplication.sharedApplication registerForRemoteNotifications];
+        resolve(@YES);
+        return;
       }
-      resolve(granted ? @YES : @NO);
-    }];
+      UNAuthorizationOptions options = UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge;
+      [center requestAuthorizationWithOptions:options completionHandler:^(BOOL granted, NSError *error) {
+        if (error) {
+          reject(@"PUSH_PERMISSION_FAILED", error.localizedDescription, error);
+          return;
+        }
+        if (granted) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            [UIApplication.sharedApplication registerForRemoteNotifications];
+          });
+        }
+        resolve(granted ? @YES : @NO);
+      }];
+    });
   }];
 }
 
 RCT_EXPORT_METHOD(getToken:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
-  NSString *plist = [NSBundle.mainBundle pathForResource:@"GoogleService-Info" ofType:@"plist"];
-  if (plist.length == 0) {
+#ifndef HOUZZAT_HAS_FIREBASE
+  reject(
+    @"PUSH_UNCONFIGURED",
+    @"The iOS Firebase Messaging SDK is not linked.",
+    nil
+  );
+  return;
+#else
+  if (!HouzzatFirebaseReady()) {
     reject(
       @"PUSH_UNCONFIGURED",
-      @"This build has no iOS Firebase configuration for its bundle identifier.",
+      @"This build has no matching iOS Firebase configuration for its bundle identifier.",
       nil
     );
     return;
   }
-  reject(
-    @"PUSH_UNCONFIGURED",
-    @"The iOS Firebase SDK is not linked. Add it only after the development app is registered.",
-    nil
-  );
+  [[FIRMessaging messaging] tokenWithCompletion:^(NSString *token, NSError *error) {
+    if (error || token.length < 16) {
+      reject(@"TOKEN_FAILED", error.localizedDescription ?: @"Firebase did not return a registration token.", error);
+      return;
+    }
+    resolve(token);
+  }];
+#endif
 }
 
 RCT_EXPORT_METHOD(getInitialNotification:(RCTPromiseResolveBlock)resolve

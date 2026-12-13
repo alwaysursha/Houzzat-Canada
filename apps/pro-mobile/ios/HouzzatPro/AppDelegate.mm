@@ -8,6 +8,7 @@ extern "C" {
 #endif
 void HouzzatProPushInstall(void);
 void HouzzatProPushCaptureUserInfo(NSDictionary *userInfo);
+void HouzzatProPushDidRegisterDeviceToken(NSData *deviceToken);
 #ifdef __cplusplus
 }
 #endif
@@ -61,7 +62,7 @@ void HouzzatProPushCaptureUserInfo(NSDictionary *userInfo);
 - (void)application:(UIApplication *)application
     didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)deviceToken
 {
-  // The APNs token stays on the device. It is not an FCM token and is not posted.
+  HouzzatProPushDidRegisterDeviceToken(deviceToken);
 }
 
 - (void)application:(UIApplication *)application
