@@ -431,7 +431,14 @@ export class MobileApiClient {
       }
 
       const bytes = await res.arrayBuffer();
-      if (bytes.byteLength < 5) {
+      const signature = new Uint8Array(bytes.slice(0, 4));
+      const isPdf =
+        bytes.byteLength >= 5 &&
+        signature[0] === 0x25 &&
+        signature[1] === 0x50 &&
+        signature[2] === 0x44 &&
+        signature[3] === 0x46;
+      if (!isPdf) {
         return {
           ok: false,
           code: "SERVER_ERROR",

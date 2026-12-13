@@ -204,8 +204,8 @@ async function main() {
     assert.equal(body.html, html);
     assert.equal(body.pdfOptions.format, "letter");
     assert.equal(body.pdfOptions.printBackground, true);
-    assert.equal(body.gotoOptions.waitUntil, "networkidle0");
-    assert.equal(body.gotoOptions.timeout, 45000);
+    assert.equal(body.gotoOptions.waitUntil, "load");
+    assert.equal(body.gotoOptions.timeout, 30000);
 
     globalThis.fetch = originalFetch;
     restoreEnv();
