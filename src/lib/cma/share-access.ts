@@ -1,6 +1,7 @@
 /**
  * Public CMA link gate. A missing expiry stays open so existing reports
- * are not expired by a new field. Revocation and expiry both hide the report.
+ * are not expired by a new field. Revocation and expiry hide the public
+ * link only. They do not delete the report or block the agent's draft.
  */
 
 export type ShareLinkState = "open" | "revoked" | "expired";

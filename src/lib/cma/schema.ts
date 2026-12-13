@@ -54,6 +54,12 @@ export const cmaSubjectSnapshotSchema = z.object({
     )
     .max(12)
     .optional(),
+  /**
+   * Frozen copy of the last delivered revision. Absent on older reports,
+   * which keep rendering their saved fields. The agent's live draft stays
+   * in the report columns and is not replaced by this object.
+   */
+  publishedRevision: z.unknown().optional(),
 });
 
 export type CmaSubjectSnapshot = z.infer<typeof cmaSubjectSnapshotSchema>;

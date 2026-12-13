@@ -5,6 +5,7 @@ import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
 import { buildCmaPresentationDto } from "@/lib/cma/presentation";
 import { recordCmaEngagement } from "@/lib/cma/studio-engagement";
+import { reportForPublicDelivery } from "@/lib/cma/published-revision";
 import { parseSubjectSnapshot } from "@/lib/cma/schema";
 import { shareLinkState } from "@/lib/cma/share-access";
 import { formatPrice } from "@/lib/listings/constants";
@@ -63,8 +64,10 @@ export default async function PublicCmaPage({ params }: Params) {
     ? await resolveWorkspaceBrand(report.workspaceId)
     : buildLegacyHouzzatBrand("legacy-public-cma");
 
+  const delivered = reportForPublicDelivery(report);
+  const deliveredSnap = parseSubjectSnapshot(delivered.subjectSnapshot);
   const presentation = buildCmaPresentationDto({
-    report,
+    report: delivered,
     brand,
     agent: {
       name: report.agent.name,
@@ -80,7 +83,7 @@ export default async function PublicCmaPage({ params }: Params) {
   const displayBrand = presentation.brand.displayName;
   const agentLabel = presentation.agent.name;
   const coverPhoto =
-    subjectSnap?.photos?.find((photo) => photo.cover) ?? subjectSnap?.photos?.[0] ?? null;
+    deliveredSnap?.photos?.find((photo) => photo.cover) ?? deliveredSnap?.photos?.[0] ?? null;
 
   const soldRows =
     presentation.soldComps.length > 0
@@ -280,10 +283,10 @@ export default async function PublicCmaPage({ params }: Params) {
         </section>
       ) : null}
 
-      {subjectSnap ? (
+      {deliveredSnap ? (
         <p className="text-xs text-ink/45">
           Subject snapshot captured at analysis time
-          {subjectSnap.propertyType ? ` · ${subjectSnap.propertyType}` : ""}.
+          {deliveredSnap.propertyType ? ` · ${deliveredSnap.propertyType}` : ""}.
         </p>
       ) : null}
 

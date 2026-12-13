@@ -41,8 +41,15 @@ export function CmaRadiusMap({
   const ref = useRef<HTMLDivElement>(null);
   const onRingChangeRef = useRef(onRingChange);
   const onToggleRef = useRef(onToggle);
+  const ringRef = useRef(ring);
+  const markersRef = useRef(markers);
+  const modeRef = useRef(mode);
+  const drawRef = useRef<(() => void) | null>(null);
   onRingChangeRef.current = onRingChange;
   onToggleRef.current = onToggle;
+  ringRef.current = ring;
+  markersRef.current = markers;
+  modeRef.current = mode;
   const markerKey = markers
     .map((marker) => `${marker.mlsNumber}:${marker.selected}:${marker.lat}:${marker.lng}`)
     .join("|");
@@ -51,6 +58,7 @@ export function CmaRadiusMap({
   useEffect(() => {
     let map: import("maplibre-gl").Map | undefined;
     let cancelled = false;
+    const handles: import("maplibre-gl").Marker[] = [];
     void import("maplibre-gl").then((maplibregl) => {
       if (cancelled || !ref.current) return;
       map = new maplibregl.Map({
@@ -63,24 +71,48 @@ export function CmaRadiusMap({
         .setLngLat([lng, lat])
         .setPopup(new maplibregl.Popup({ offset: 16 }).setText("Subject"))
         .addTo(map);
-      for (const marker of markers) {
-        const pin = new maplibregl.Marker({
-          color: marker.selected ? ROLE_COLOR[marker.role] : "#a8a29e",
-        })
-          .setLngLat([marker.lng, marker.lat])
-          .setPopup(new maplibregl.Popup({ offset: 16 }).setText(marker.label))
-          .addTo(map);
-        pin.getElement().addEventListener("click", (event) => {
-          event.stopPropagation();
-          onToggleRef.current?.(marker.mlsNumber);
-        });
-      }
+      const draw = () => {
+        if (!map?.isStyleLoaded()) return;
+        for (const handle of handles) handle.remove();
+        handles.length = 0;
+        for (const marker of markersRef.current) {
+          const pin = new maplibregl.Marker({
+            color: marker.selected ? ROLE_COLOR[marker.role] : "#a8a29e",
+          })
+            .setLngLat([marker.lng, marker.lat])
+            .setPopup(new maplibregl.Popup({ offset: 16 }).setText(marker.label))
+            .addTo(map);
+          pin.getElement().addEventListener("click", (event) => {
+            event.stopPropagation();
+            onToggleRef.current?.(marker.mlsNumber);
+          });
+          handles.push(pin);
+        }
+        if (modeRef.current === "polygon") {
+          ringRef.current.forEach((point, index) => {
+            const vertex = new maplibregl.Marker({ color: "#0f766e", draggable: true })
+              .setLngLat([point.lng, point.lat])
+              .addTo(map!);
+            vertex.getElement().addEventListener("click", (event) => {
+              event.stopPropagation();
+            });
+            vertex.on("dragend", () => {
+              const position = vertex.getLngLat();
+              const next = ringRef.current.map((item, itemIndex) =>
+                itemIndex === index ? { lng: position.lng, lat: position.lat } : item,
+              );
+              onRingChangeRef.current?.(next);
+            });
+            handles.push(vertex);
+          });
+        }
+        const source = map.getSource("boundary") as import("maplibre-gl").GeoJSONSource | undefined;
+        source?.setData(ringFeature(modeRef.current === "polygon" ? ringRef.current : []));
+      };
+      drawRef.current = draw;
       map.on("load", () => {
-        if (!map) return;
-        map.addSource("boundary", {
-          type: "geojson",
-          data: ringFeature(ring),
-        });
+        if (!map || map.getSource("boundary")) return;
+        map.addSource("boundary", { type: "geojson", data: ringFeature([]) });
         map.addLayer({
           id: "boundary-fill",
           type: "fill",
@@ -93,23 +125,36 @@ export function CmaRadiusMap({
           source: "boundary",
           paint: { "line-color": "#0f766e", "line-width": 2 },
         });
+        draw();
       });
       map.on("click", (event) => {
-        if (mode !== "polygon") return;
-        const next = [...ring, { lng: event.lngLat.lng, lat: event.lngLat.lat }];
-        onRingChangeRef.current?.(next);
+        if (modeRef.current !== "polygon") return;
+        const target = event.originalEvent.target;
+        if (target instanceof Element && target.closest(".maplibregl-marker")) return;
+        onRingChangeRef.current?.([
+          ...ringRef.current,
+          { lng: event.lngLat.lng, lat: event.lngLat.lat },
+        ]);
       });
     });
     return () => {
       cancelled = true;
+      drawRef.current = null;
       map?.remove();
     };
-  }, [lat, lng, markerKey, markers, mode, ring, ringKey]);
+  }, [lat, lng]);
+
+  useEffect(() => {
+    drawRef.current?.();
+  }, [markerKey, ringKey, mode]);
 
   return <div ref={ref} className="h-80 w-full overflow-hidden rounded-xl bg-[#f4f1ea]" />;
 }
 
 function ringFeature(ring: RingPoint[]) {
+  if (ring.length < 2) {
+    return { type: "FeatureCollection" as const, features: [] };
+  }
   const coordinates = ring.map((point) => [point.lng, point.lat]);
   if (coordinates.length >= 3) {
     return {

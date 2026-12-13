@@ -4,6 +4,7 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { boundaryNote, pointInPolygon, polygonBBox, searchBox } from "../../../src/lib/cma/geo-boundary.ts";
 import {
   buildSubjectPhotoKey,
@@ -13,8 +14,10 @@ import {
   subjectPhotoKeyMatches,
 } from "../../../src/lib/cma/subject-photo.ts";
 import { clearCmaPdfCache, cmaPdfCacheKey, renderCachedPdf } from "../../../src/lib/cma/pdf-cache.ts";
-import { planCmaPdfAttachment } from "../../../src/lib/cma/pdf-attachment.ts";
+import { emailDeliveryDecision, planCmaPdfAttachment } from "../../../src/lib/cma/pdf-attachment.ts";
+import { reportForPublicDelivery } from "../../../src/lib/cma/published-revision.ts";
 import { shareLinkState } from "../../../src/lib/cma/share-access.ts";
+import { cmaStudioApiBase } from "../src/lib/cma-studio-api.ts";
 
 const ring = [
   { lng: -79.4, lat: 43.64 },
@@ -75,6 +78,91 @@ assert.equal(
   "expired",
 );
 assert.equal(shareLinkState({ revokedAt: null, shareExpiresAt: null, now }), "open");
+const agentStudio = readFileSync(
+  new URL("../../../src/app/api/agent/cma/studio/[id]/route.ts", import.meta.url),
+  "utf8",
+);
+assert.equal(agentStudio.includes("shareLinkState"), false);
+const publicPhoto = readFileSync(
+  new URL("../../../src/app/api/cma/[token]/photos/[photoId]/route.ts", import.meta.url),
+  "utf8",
+);
+assert.equal(publicPhoto.includes("findAdvancedComps"), false);
+const refused = emailDeliveryDecision({ attachment: "unavailable", code: "RENDER_ACCOUNT" }, "none");
+assert.equal(refused.send, false);
+if (!refused.send) assert.match(refused.error, /could not be generated/);
+const fallback = emailDeliveryDecision({ attachment: "unavailable", code: "RENDER_ACCOUNT" }, "link");
+assert.equal(fallback.send, true);
+const productionApi = cmaStudioApiBase("https://app.houzzatpro.com");
+assert.equal(productionApi.ok, false);
+const testApi = cmaStudioApiBase("http://10.0.2.2:3456");
+assert.equal(testApi.ok && testApi.base, "http://10.0.2.2:3456/api/mobile/v2");
+const live = {
+  subjectSnapshot: { version: 1 },
+  selectedComps: { version: 1, items: [] },
+  analysis: null,
+  recommendedListPrice: 900000,
+  recommendationNote: "live",
+  narrative: "live",
+};
+assert.equal(reportForPublicDelivery(live).recommendationNote, "live");
+const delivered = reportForPublicDelivery({
+  ...live,
+  subjectSnapshot: {
+    version: 1,
+    mlsNumber: null,
+    addressLine: "1 King St",
+    unitNumber: null,
+    city: "Toronto",
+    community: null,
+    postalCode: null,
+    propertyType: "DETACHED",
+    beds: null,
+    baths: null,
+    sqft: null,
+    livingAreaRange: null,
+    parkingSpaces: null,
+    yearBuilt: null,
+    taxes: null,
+    maintenanceFee: null,
+    listPrice: null,
+    lat: 43.65,
+    lng: -79.38,
+    publishedRevision: {
+      publishedAt: "2026-01-01T00:00:00.000Z",
+      subject: {
+        version: 1,
+        mlsNumber: null,
+        addressLine: "1 King St",
+        unitNumber: null,
+        city: "Toronto",
+        community: null,
+        postalCode: null,
+        propertyType: "DETACHED",
+        beds: null,
+        baths: null,
+        sqft: null,
+        livingAreaRange: null,
+        parkingSpaces: null,
+        yearBuilt: null,
+        taxes: null,
+        maintenanceFee: null,
+        listPrice: null,
+        lat: 43.65,
+        lng: -79.38,
+      },
+      selectedComps: { version: 1, items: [{ mlsNumber: "SOLD1" }] },
+      analysis: null,
+      recommendedListPrice: 800000,
+      recommendationNote: "delivered",
+      narrative: "delivered",
+    },
+  },
+  recommendationNote: "edited later",
+  recommendedListPrice: 950000,
+});
+assert.equal(delivered.recommendationNote, "delivered");
+assert.equal(delivered.recommendedListPrice, 800000);
 
 async function main() {
   clearCmaPdfCache();

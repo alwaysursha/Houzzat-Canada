@@ -1,7 +1,8 @@
 /**
  * Optional CMA PDF attachment.
  * Link-only delivery never calls the renderer.
- * A renderer failure does not block the branded link email.
+ * A requested PDF that the renderer cannot produce does not send unless
+ * the agent explicitly chose link-only fallback.
  */
 
 export type PdfAttachmentPlan =
@@ -26,4 +27,20 @@ export async function planCmaPdfAttachment(input: {
     filename: rendered.filename,
     bytes: rendered.bytes,
   };
+}
+
+export function emailDeliveryDecision(
+  plan: PdfAttachmentPlan,
+  pdfFallback: unknown,
+):
+  | { send: true }
+  | { send: false; error: string; code: string } {
+  if (plan.attachment === "unavailable" && pdfFallback !== "link") {
+    return {
+      send: false,
+      error: "The PDF attachment could not be generated.",
+      code: plan.code,
+    };
+  }
+  return { send: true };
 }

@@ -1,14 +1,16 @@
 /**
  * Email a saved CMA through the existing branded sender.
- * The link is always the delivery. A PDF is attached only when requested
- * and the renderer returns a real PDF. A renderer failure still sends the link.
+ * Link-only delivery never asks the renderer for a PDF.
+ * A requested PDF is attached only when the renderer returns a real PDF.
+ * If that fails, the email is not sent unless the agent chose link fallback.
  */
 
 import { NextResponse } from "next/server";
 import { requireAgentContextForRequest } from "@/lib/agent";
 import { canAccessCmaInWorkspace, findWorkspaceCma } from "@/lib/cma/access";
 import { generateCmaPdfForReport } from "@/lib/cma/pdf";
-import { planCmaPdfAttachment } from "@/lib/cma/pdf-attachment";
+import { emailDeliveryDecision, planCmaPdfAttachment } from "@/lib/cma/pdf-attachment";
+import { publishDeliveredRevision } from "@/lib/cma/published-revision";
 import { sendCmaEmailToLead } from "@/lib/cma/send-cma-email";
 import { recordCmaEngagement } from "@/lib/cma/studio-engagement";
 
@@ -33,7 +35,10 @@ export async function POST(request: Request, ctx: Ctx) {
   ) {
     return NextResponse.json({ error: "CMA not found" }, { status: 404 });
   }
-  const body = (await request.json().catch(() => null)) as { attachPdf?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as {
+    attachPdf?: unknown;
+    pdfFallback?: unknown;
+  } | null;
   const plan = await planCmaPdfAttachment({
     attachPdf: body?.attachPdf === true,
     render: async () => {
@@ -45,6 +50,19 @@ export async function POST(request: Request, ctx: Ctx) {
       return { ok: true as const, filename: pdf.filename, bytes: pdf.bytes };
     },
   });
+  const decision = emailDeliveryDecision(plan, body?.pdfFallback);
+  if (!decision.send) {
+    return NextResponse.json(
+      {
+        emailed: false,
+        attachment: "unavailable",
+        error: decision.error,
+        pdfCode: decision.code,
+      },
+      { status: 422 },
+    );
+  }
+  await publishDeliveredRevision(report);
   const result = await sendCmaEmailToLead({
     cmaId: id,
     workspaceId: agent.workspaceId,
@@ -71,10 +89,19 @@ export async function POST(request: Request, ctx: Ctx) {
       attachment: "link-only",
     });
   }
+  if (plan.attachment === "pdf") {
+    return NextResponse.json({
+      emailed: true,
+      stubbed: result.stubbed,
+      attachment: "pdf",
+    });
+  }
   return NextResponse.json({
     emailed: true,
     stubbed: result.stubbed,
-    attachment: plan.attachment,
-    pdfCode: plan.attachment === "unavailable" ? plan.code : null,
+    attachment: "unavailable",
+    pdfCode: plan.code,
+    fallback: "link",
+    error: "The PDF attachment could not be generated. The link was sent because link-only fallback was selected.",
   });
 }

@@ -78,6 +78,7 @@ export function CmaStudioClient() {
   const [ring, setRing] = useState<Array<{ lat: number; lng: number }>>([]);
   const [photos, setPhotos] = useState<Array<{ id: string; cover: boolean }>>([]);
   const [attachPdf, setAttachPdf] = useState(false);
+  const [pdfFallback, setPdfFallback] = useState(false);
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
   const [clientQuery, setClientQuery] = useState("");
@@ -263,11 +264,13 @@ export function CmaStudioClient() {
     const url = cmaShareUrl(window.location.origin, token);
     await navigator.clipboard.writeText(url);
     setMessage("Share link copied.");
-    await fetch(`/api/agent/cma/studio/${draftId}/engagement`, {
+    const copied = await fetch(`/api/agent/cma/studio/${draftId}/engagement`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "CMA_LINK_COPIED" }),
     });
+    const copiedBody = (await copied.json().catch(() => null)) as { updatedAt?: string | null } | null;
+    if (copiedBody?.updatedAt) setUpdatedAt(copiedBody.updatedAt);
     await loadEvents();
   }
 
@@ -294,15 +297,25 @@ export function CmaStudioClient() {
     const res = await fetch(`/api/agent/cma/studio/${draftId}/email`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attachPdf }),
+      body: JSON.stringify({ attachPdf, pdfFallback: pdfFallback ? "link" : "none" }),
     });
-    const data = (await res.json()) as { error?: string; stubbed?: boolean };
+    const data = (await res.json()) as { error?: string; stubbed?: boolean; attachment?: string };
     setPending(false);
     if (!res.ok) {
       setMessage(data.error ?? "The email was not sent.");
       return;
     }
-    setMessage(data.stubbed ? "Email was logged without leaving this workspace." : "Email sent to the selected client.");
+    if (data.attachment === "unavailable") {
+      setMessage("The PDF attachment could not be generated. The link was sent because link-only fallback was selected.");
+      await loadEvents();
+      return;
+    }
+    if (data.attachment === "pdf") {
+      setMessage(data.stubbed ? "The PDF attachment was recorded without leaving this workspace." : "Email sent with the PDF attached.");
+      await loadEvents();
+      return;
+    }
+    setMessage(data.stubbed ? "Email was logged without leaving this workspace." : "Email sent with the link only.");
     await loadEvents();
   }
 
@@ -435,7 +448,7 @@ export function CmaStudioClient() {
             <button type="button" className="self-end rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => void findComps()}>Find comparables</button>
           </div>
           <p className="text-sm text-[#1c1917]/60">Filters change this view. Finding comparables replaces the current set. Click a map marker to include or exclude that comparable. Sold prices stay separate from asking prices.</p>
-          {searchMode === "polygon" ? <p className="text-sm text-[#1c1917]/60">Click the map to add boundary points. At least three points are required. Clearing the boundary does not change the subject.</p> : null}
+          {searchMode === "polygon" ? <p className="text-sm text-[#1c1917]/60">Click the map to add boundary points. Drag a point to move it. At least three points are required. Clearing the boundary does not change the subject.</p> : null}
           {expansion ? <p className="text-sm text-[#1c1917]/70">{expansion}</p> : null}
           {Number.isFinite(Number(lat)) ? (
             <CmaRadiusMap
@@ -572,7 +585,7 @@ export function CmaStudioClient() {
             <CmaPrintButton />
             <a className="rounded-lg border px-4 py-2 text-sm" href={`/api/mobile/v2/cma/${draftId}/pdf`}>Download PDF</a>
           </div>
-          <p className="text-sm text-[#1c1917]/60">The PDF link uses the existing renderer. It succeeds only when that account accepts the request. The email sends the branded link and does not attach a PDF.</p>
+          <p className="text-sm text-[#1c1917]/60">The PDF link uses the existing renderer. It succeeds only when that account accepts the request. A requested attachment is not described as sent when the renderer fails.</p>
           <div className="flex gap-2">
             <input className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Search a CRM client" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} />
             <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white" onClick={() => void searchClients()}>Find client</button>
@@ -589,7 +602,16 @@ export function CmaStudioClient() {
           <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white disabled:opacity-40" disabled={!delivery.canEmail || pending} onClick={() => void emailClient()}>Email the selected client</button>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={attachPdf} onChange={(event) => setAttachPdf(event.target.checked)} />
-            Attach a PDF when the renderer accepts it. The link is sent either way.
+            Attach a PDF
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={pdfFallback}
+              disabled={!attachPdf}
+              onChange={(event) => setPdfFallback(event.target.checked)}
+            />
+            If the PDF cannot be created, send the link without an attachment
           </label>
           {delivery.emailBlock ? <p className="text-sm text-[#1c1917]/60">{delivery.emailBlock}</p> : null}
           {events.length > 0 ? (

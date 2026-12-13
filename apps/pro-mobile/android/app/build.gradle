@@ -24,6 +24,7 @@ android {
         buildConfigField "boolean", "DEV_FLAVOR", "false"
         buildConfigField "boolean", "PERF_LOGS", "false"
         buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+        manifestPlaceholders = [usesCleartextTraffic: "false"]
     }
 
     flavorDimensions "environment"
@@ -36,12 +37,14 @@ android {
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30053
+            versionCode 30054
             versionName "3.0.0-dev"
+            // versionCode 30053 stays reserved for the accepted Dev-UI-049 bundle.
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"
             buildConfigField "boolean", "PERF_LOGS", "true"
             buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+            manifestPlaceholders = [usesCleartextTraffic: "true"]
         }
     }
 
@@ -108,6 +111,7 @@ dependencies {
     implementation project(':react-native-community_datetimepicker')
     implementation project(':react-native-screens')
     implementation project(':react-native-safe-area-context')
+    implementation project(':react-native-image-picker')
 }
 
 apply plugin: "com.google.gms.google-services"

@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { requireAgentContextForRequest } from "@/lib/agent";
 import { canAccessCmaInWorkspace, findWorkspaceCma } from "@/lib/cma/access";
+import { photoReferencedByDelivery } from "@/lib/cma/published-revision";
 import { parseSubjectSnapshot, type CmaSubjectSnapshot } from "@/lib/cma/schema";
 import {
   SUBJECT_PHOTO_MAX_COUNT,
@@ -179,7 +180,9 @@ export async function DELETE(request: Request, ctx: Ctx) {
   if (!snapshot || !photo) {
     return NextResponse.json({ error: "Photo not found." }, { status: 404 });
   }
-  await deleteChatMediaObject(photo.objectKey);
+  if (!photoReferencedByDelivery(snapshot, photoId)) {
+    await deleteChatMediaObject(photo.objectKey);
+  }
   const remaining = snapshot.photos!.filter((item) => item.id !== photoId);
   if (photo.cover && remaining[0]) remaining[0] = { ...remaining[0], cover: true };
   const updated = await prisma.cmaReport.update({

@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAgentContextForRequest } from "@/lib/agent";
 import { canAccessCmaInWorkspace, findWorkspaceCma } from "@/lib/cma/access";
+import { publishDeliveredRevision } from "@/lib/cma/published-revision";
 import { listCmaEngagement, recordCmaEngagement } from "@/lib/cma/studio-engagement";
 
 export const runtime = "nodejs";
@@ -66,5 +67,6 @@ export async function POST(request: Request, ctx: Ctx) {
     workspaceId: loaded.agent.workspaceId!,
     actorId: loaded.agent.user.id,
   });
-  return NextResponse.json({ recorded: true });
+  const updatedAt = await publishDeliveredRevision(loaded.report);
+  return NextResponse.json({ recorded: true, updatedAt });
 }

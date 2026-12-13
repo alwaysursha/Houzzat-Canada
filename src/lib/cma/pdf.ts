@@ -18,6 +18,7 @@ import {
 import { renderCmaPrintHtml } from "@/lib/cma/print-html";
 import { SITE_URL } from "@/lib/constants";
 import { cmaPdfCacheKey, readCmaPdfCache, storeCmaPdfCache } from "@/lib/cma/pdf-cache";
+import { reportForPublicDelivery } from "@/lib/cma/published-revision";
 import { parseSubjectSnapshot } from "@/lib/cma/schema";
 import { subjectPhotoKeyMatches } from "@/lib/cma/subject-photo";
 import { getChatMediaObject } from "@/lib/chat/voice-notes/storage";
@@ -126,7 +127,8 @@ export async function generateCmaPdfForReport(input: {
     };
   }
 
-  if (!hasSavedCmaPresentationEvidence(report)) {
+  const delivered = reportForPublicDelivery(report);
+  if (!hasSavedCmaPresentationEvidence(delivered)) {
     return {
       ok: false,
       status: 422,
@@ -149,7 +151,7 @@ export async function generateCmaPdfForReport(input: {
   }
 
   const brand = await resolveWorkspaceBrand(report.workspaceId);
-  const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+  const snapshot = parseSubjectSnapshot(delivered.subjectSnapshot);
   const cover = snapshot?.photos?.find((photo) => photo.cover) ?? snapshot?.photos?.[0];
   let subjectPhotoUrl = await loadSubjectPhotoUrl(report.subjectMls ?? report.listingMls);
   if (
@@ -172,7 +174,7 @@ export async function generateCmaPdfForReport(input: {
   }
 
   const dto = buildCmaPresentationDto({
-    report,
+    report: delivered,
     brand,
     agent: {
       name: report.agent.name,

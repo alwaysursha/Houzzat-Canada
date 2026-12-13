@@ -5,6 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { reportForPublicDelivery } from "@/lib/cma/published-revision";
 import { parseSubjectSnapshot } from "@/lib/cma/schema";
 import { shareLinkState } from "@/lib/cma/share-access";
 import { subjectPhotoKeyMatches } from "@/lib/cma/subject-photo";
@@ -22,12 +23,13 @@ export async function GET(_request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Photo not found" }, { status: 404 });
   }
   const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+  const delivered = parseSubjectSnapshot(reportForPublicDelivery(report).subjectSnapshot);
   const access = shareLinkState({
     revokedAt: report.revokedAt,
     shareExpiresAt: snapshot?.shareExpiresAt,
     now: new Date(),
   });
-  const photo = snapshot?.photos?.find((item) => item.id === photoId);
+  const photo = delivered?.photos?.find((item) => item.id === photoId);
   if (
     access !== "open" ||
     !photo ||
