@@ -17,6 +17,7 @@ import {
 import { mobileApiClient } from "../api/client";
 import {
   arrayBufferToBase64,
+  printCmaPdf,
   saveCmaPdfToDevice,
   shareCmaPdf,
 } from "../lib/cma-pdf-native";
@@ -311,6 +312,21 @@ export function CmaScreen({ onBack }: Props) {
     }
   };
 
+  const printPdf = async () => {
+    const pdf = await fetchPdfBytes();
+    if (!pdf.ok) {
+      Alert.alert("Couldn't generate PDF", pdf.message, [
+        { text: "OK" },
+        { text: "Retry", onPress: () => void printPdf() },
+      ]);
+      return;
+    }
+    const printed = await printCmaPdf(pdf.filename, pdf.base64);
+    if (!printed.ok) {
+      Alert.alert("Couldn't open printing", printed.message);
+    }
+  };
+
   const removeComp = async (mlsNumber: string) => {
     if (!detail?.selectedComps) return;
     const next = detail.selectedComps.items.filter(
@@ -466,6 +482,15 @@ export function CmaScreen({ onBack }: Props) {
           >
             <Text style={styles.secondaryBtnText}>
               {pdfBusy ? "Preparing PDF…" : "Share PDF"}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void printPdf()}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>
+              {pdfBusy ? "Preparing PDF…" : "Print PDF"}
             </Text>
           </TouchableOpacity>
           <Text style={styles.disclaimer}>

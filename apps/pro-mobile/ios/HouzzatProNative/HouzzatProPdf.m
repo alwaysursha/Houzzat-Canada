@@ -92,4 +92,35 @@ RCT_EXPORT_METHOD(sharePdf:(NSString *)filename
   }];
 }
 
+RCT_EXPORT_METHOD(printPdf:(NSString *)filename
+                  base64:(NSString *)base64
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  NSError *error = nil;
+  NSURL *url = [self writePdf:filename base64:base64 error:&error];
+  if (!url) {
+    reject(@"PRINT_FAILED", error.localizedDescription ?: @"Could not prepare the PDF.", error);
+    return;
+  }
+  UIViewController *presenter = [self presenter];
+  if (!presenter) {
+    reject(@"NO_ACTIVITY", @"Printing needs the open app screen.", nil);
+    return;
+  }
+  UIPrintInteractionController *controller = UIPrintInteractionController.sharedPrintController;
+  UIPrintInfo *info = [UIPrintInfo printInfo];
+  info.outputType = UIPrintInfoOutputGeneral;
+  info.jobName = filename.length > 0 ? filename : @"HouzzatPRO";
+  controller.printInfo = info;
+  controller.printingItem = url;
+  [controller presentAnimated:YES completionHandler:^(UIPrintInteractionController *printController, BOOL completed, NSError *printError) {
+    if (printError) {
+      reject(@"PRINT_FAILED", printError.localizedDescription, printError);
+      return;
+    }
+    resolve(completed ? @YES : @NO);
+  }];
+}
+
 @end

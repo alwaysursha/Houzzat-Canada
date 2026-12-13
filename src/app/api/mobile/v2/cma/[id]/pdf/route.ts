@@ -62,10 +62,13 @@ export async function GET(request: Request, ctx: Ctx) {
     }
 
     const disposition = `attachment; filename="${result.filename.replace(/"/g, "")}"`;
-    return new NextResponse(Buffer.from(result.bytes), {
+    const body = new Uint8Array(result.bytes.byteLength);
+    body.set(result.bytes);
+    return new NextResponse(body, {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
+        "Content-Length": String(body.byteLength),
         "Content-Disposition": disposition,
         "Cache-Control": "no-store",
         "X-Cma-Pdf-Via": result.via,

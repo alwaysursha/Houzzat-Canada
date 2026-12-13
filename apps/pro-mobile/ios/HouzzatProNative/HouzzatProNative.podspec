@@ -10,4 +10,6 @@ Pod::Spec.new do |s|
   s.source_files = "*.m"
   s.frameworks   = "Security", "WebKit", "AVFoundation", "UserNotifications", "PhotosUI"
   s.dependency "React-Core"
+  s.dependency "FirebaseCore", "11.15.0"
+  s.dependency "FirebaseMessaging", "11.15.0"
 end

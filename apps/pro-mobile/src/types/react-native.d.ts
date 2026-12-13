@@ -94,6 +94,7 @@ declare module "react-native" {
     HouzzatProPdf?: {
       savePdf(filename: string, base64: string): Promise<string>;
       sharePdf(filename: string, base64: string): Promise<string>;
+      printPdf(filename: string, base64: string): Promise<boolean>;
     };
     HouzzatProPrint?: {
       printHtml(title: string, html: string): Promise<boolean>;

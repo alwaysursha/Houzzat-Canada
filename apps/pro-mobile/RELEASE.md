@@ -41,13 +41,19 @@ The simulator build is ad-hoc signed (`CODE_SIGN_IDENTITY` `-` for the simulator
 
 Install and launch that product. To use a live packager instead, launch with `SIMCTL_CHILD_USE_METRO=1` after Metro is already running and the simulator is the only heavy process.
 
-iOS-Dev-004 is version 1.0.0, build 4, still `com.houzzat.pro.dev`. After the simulator boots, open its window with `open "devices://device/open?id=SIMULATOR_UDID"`. Native adapters live in `ios/HouzzatProNative` and are compiled through the local pod, so run `pod install` in `ios` after adding a `.m` file. Use one Metro worker: `pnpm bundle:ios -- --max-workers 1`.
+iOS-Dev-005 is version 1.0.0, build 5, still `com.houzzat.pro.dev`. A Release archive must use `pnpm bundle:ios:release`, which writes `main.jsbundle.release` with development mode off. Debug keeps `pnpm bundle:ios`. The Release copy step refuses the Debug bundle.
+
+FirebaseCore and FirebaseMessaging 11.15.0 are linked through CocoaPods. A Debug build without a matching GoogleService-Info.plist still launches and `getToken` rejects `PUSH_UNCONFIGURED`. Release copies the existing `com.houzzat.pro` plist.
+
+## App Store draft, not submitted
+
+Name: HouzzatPRO. Subtitle: Agent CRM for real estate teams. Primary category: Business. Secondary category: Productivity. Support URL: https://houzzatpro.com. Support email: support@houzzatpro.com. Privacy policy: https://houzzatpro.com/privacy. The privacy page and `privacy@houzzatpro.com` already exist. Keywords should stay within the brokerage workflow the app actually performs: leads, CRM, listings, CMA, appointments. Review needs a signed-in agent account. The app collects account, contact, and customer-lead data that the signed-in workspace already stores, plus microphone audio for voice notes and notification tokens. It does not request photo-library or camera permission; the photo picker is the system picker. Do not submit screenshots that contain customer records. Organization membership and a distribution certificate are still required before upload.
+
+After the simulator boots, open its window with `open "devices://device/open?id=SIMULATOR_UDID"`. Native adapters live in `ios/HouzzatProNative` and are compiled through the local pod, so run `pod install` in `ios` after adding a `.m` file or a native pod. Use one Metro worker: `pnpm bundle:ios -- --max-workers 1`.
 
 Push, voice, PDF, AirPrint, and the system photo picker share the existing JavaScript contracts (`HouzzatProFcm`, `HouzzatProVoice`, `HouzzatProPdf`, `HouzzatProPrint`, `HouzzatProPhoto`). Play in-app updates do not run on iOS. There is no App Store listing, so the app does not send anyone to a store URL.
 
-Remote push is not configured for the development bundle. Firebase project `houzzat-aa1b0` already has iOS apps for `com.houzzat.app` and `com.houzzat.pro`. There is no GoogleService-Info.plist for `com.houzzat.pro.dev`, and the Firebase Messaging SDK is not linked. `getToken` rejects `PUSH_UNCONFIGURED` and no device token is posted. A Release build copies the existing `com.houzzat.pro` plist into the app only when that configuration is selected. Do not copy it into the Debug target. Do not commit an APNs key.
-
-A future Release archive must be built with `pnpm bundle:ios -- --dev false` so the embedded bundle has development mode off. The current Debug bundle is a development bundle and can show LogBox. Do not upload that Debug product to TestFlight.
+Remote push is not configured for the development bundle. Firebase project `houzzat-aa1b0` already has iOS apps for `com.houzzat.app` and `com.houzzat.pro`. There is no GoogleService-Info.plist for `com.houzzat.pro.dev`. Debug `getToken` rejects `PUSH_UNCONFIGURED` and no device token is posted. A Release build copies the existing `com.houzzat.pro` plist and must be produced with `pnpm bundle:ios:release`. Do not copy the production plist into the Debug target. Do not commit an APNs key.
 
 ## TestFlight, when distribution is authorized
 

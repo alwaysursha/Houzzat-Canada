@@ -6,4 +6,5 @@ xcuserdata/
 .xcode.env.local
 ._*
 *.jsbundle
+*.jsbundle.release
 HouzzatPro/assets/
