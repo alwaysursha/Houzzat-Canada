@@ -590,44 +590,59 @@ export async function findAdvancedComps(input: {
   const maxKm = CMA_ENGINE_CONFIG.passes[2]!.maxKm;
   const box = bboxFromRadiusKm(subject.lat, subject.lng, maxKm);
 
-  const candidates = (await prisma.listing.findMany({
-    where: {
-      dataSource: "mls",
-      transactionType: "SALE",
-      segment: { in: ["RESIDENTIAL", "COMMERCIAL"] },
-      propertyType: { in: types },
-      status: { in: ["SOLD", "ACTIVE", "SOLD_CONDITIONAL"] },
-      mlsNumber: {
-        notIn: [
-          subject.mlsNumber ?? input.subjectMls,
-          ...(input.excludeMls ?? []),
-        ],
-      },
-      lat: { gte: box.south, lte: box.north },
-      lng: { gte: box.west, lte: box.east },
-      OR: [
-        { status: "SOLD", soldPrice: { not: null, gt: 0 } },
-        { status: { in: ["ACTIVE", "SOLD_CONDITIONAL"] } },
+  const sharedWhere = {
+    dataSource: "mls" as const,
+    transactionType: "SALE" as const,
+    segment: { in: ["RESIDENTIAL", "COMMERCIAL"] as const },
+    propertyType: { in: types },
+    mlsNumber: {
+      notIn: [
+        subject.mlsNumber ?? input.subjectMls,
+        ...(input.excludeMls ?? []),
       ],
-      ...(subject.beds != null
-        ? {
-            beds: {
-              gte: Math.max(subject.beds - 1.5, 0),
-              lte: subject.beds + 1.5,
-            },
-          }
-        : {}),
     },
-    include: {
-      media: {
-        select: { url: true, isPrimary: true },
-        orderBy: { sortOrder: "asc" },
-        take: 1,
+    lat: { gte: box.south, lte: box.north },
+    lng: { gte: box.west, lte: box.east },
+    ...(subject.beds != null
+      ? {
+          beds: {
+            gte: Math.max(subject.beds - 1.5, 0),
+            lte: subject.beds + 1.5,
+          },
+        }
+      : {}),
+  };
+  const mediaInclude = {
+    media: {
+      select: { url: true, isPrimary: true },
+      orderBy: { sortOrder: "asc" as const },
+      take: 1,
+    },
+  };
+  // Postgres ORDER BY soldAt DESC is NULLS FIRST, so one combined window
+  // returns active listings and drops sold evidence. Query each role separately.
+  const [soldRows, competitionRows] = await Promise.all([
+    prisma.listing.findMany({
+      where: {
+        ...sharedWhere,
+        status: "SOLD",
+        soldPrice: { not: null, gt: 0 },
       },
-    },
-    take: CMA_ENGINE_CONFIG.candidatePoolMax,
-    orderBy: [{ soldAt: "desc" }, { updatedAtMls: "desc" }],
-  })) as unknown as ListingRow[];
+      include: mediaInclude,
+      take: CMA_ENGINE_CONFIG.soldCandidateLimit,
+      orderBy: [{ soldAt: "desc" }],
+    }),
+    prisma.listing.findMany({
+      where: {
+        ...sharedWhere,
+        status: { in: ["ACTIVE", "SOLD_CONDITIONAL"] },
+      },
+      include: mediaInclude,
+      take: CMA_ENGINE_CONFIG.competitionCandidateLimit,
+      orderBy: [{ updatedAtMls: "desc" }],
+    }),
+  ]);
+  const candidates = [...soldRows, ...competitionRows] as unknown as ListingRow[];
 
   const deduped = dedupeByCivicSold(candidates);
   let widenStage = 0;
