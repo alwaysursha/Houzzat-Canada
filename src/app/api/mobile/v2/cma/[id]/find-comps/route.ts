@@ -10,10 +10,14 @@ import {
   canAccessCmaInWorkspace,
   findWorkspaceCma,
 } from "@/lib/cma/access";
-import { findAdvancedComps } from "@/lib/cma/engine";
+import {
+  findAdvancedComps,
+  findAdvancedCompsFromSubject,
+} from "@/lib/cma/engine";
 import {
   CMA_JSON_VERSION,
   parseSelectedComps,
+  parseSubjectSnapshot,
 } from "@/lib/cma/schema";
 import { prisma } from "@/lib/prisma";
 
@@ -51,25 +55,22 @@ export async function POST(request: Request, ctx: Ctx) {
     }
 
     const subjectMls = report.subjectMls ?? report.listingMls;
-    if (!subjectMls) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: "VALIDATION_ERROR",
-          message: "CMA has no subject MLS",
-        },
-        { status: 400 },
-      );
-    }
-
+    const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
     const existing = parseSelectedComps(report.selectedComps);
     const agentKept = existing?.items.filter((c) => c.source === "AGENT") ?? [];
     const exclude = agentKept.map((c) => c.mlsNumber);
 
-    const found = await findAdvancedComps({
-      subjectMls,
-      excludeMls: exclude,
-    });
+    const found = subjectMls
+      ? await findAdvancedComps({
+          subjectMls,
+          excludeMls: exclude,
+        })
+      : snapshot
+        ? await findAdvancedCompsFromSubject({
+            subject: snapshot,
+            excludeMls: exclude,
+          })
+        : { error: "Subject property could not be resolved" };
     if ("error" in found) {
       return NextResponse.json(
         { ok: false, code: "NOT_FOUND", message: found.error },

@@ -292,7 +292,9 @@ function scoreCandidate(
     negativeReasons.push("Sqft incomplete");
   }
 
-  if (Math.abs(row.beds - subject.beds) < 0.1) {
+  if (subject.beds == null) {
+    negativeReasons.push("Bed count unknown");
+  } else if (Math.abs(row.beds - subject.beds) < 0.1) {
     score += w.beds;
     reasons.push("Same bed count");
   } else if (Math.abs(row.beds - subject.beds) <= 1) {
@@ -301,7 +303,9 @@ function scoreCandidate(
     negativeReasons.push("Bed count differs");
   }
 
-  if (Math.abs(row.baths - subject.baths) < 0.25) {
+  if (subject.baths == null) {
+    negativeReasons.push("Bath count unknown");
+  } else if (Math.abs(row.baths - subject.baths) < 0.25) {
     score += w.baths;
     reasons.push("Same bath count");
   }
@@ -550,13 +554,25 @@ export async function findAdvancedComps(input: {
     },
   });
   if (!listing) return { error: "Subject listing not found" };
+  return findAdvancedCompsFromSubject({
+    subject: toSubjectSnapshot(listing as unknown as ListingRow),
+    excludeMls: [input.subjectMls, ...(input.excludeMls ?? [])],
+  });
+}
 
-  const subjectRow = listing as unknown as ListingRow;
-  const subject = toSubjectSnapshot(subjectRow);
+/** Comparable search from a saved subject snapshot. Does not write MLS inventory. */
+export async function findAdvancedCompsFromSubject(input: {
+  subject: CmaSubjectSnapshot;
+  excludeMls?: string[];
+}): Promise<FindAdvancedCompsResult | { error: string }> {
+  const subject = input.subject;
+  if (!Number.isFinite(subject.lat) || !Number.isFinite(subject.lng)) {
+    return { error: "Subject location is required" };
+  }
   const now = new Date();
   const types = relatedTypes(subject.propertyType);
   const excludedMls = [
-    subject.mlsNumber ?? input.subjectMls,
+    ...(subject.mlsNumber ? [subject.mlsNumber] : []),
     ...(input.excludeMls ?? []),
   ].filter((mls): mls is string => typeof mls === "string" && mls.length > 0);
 

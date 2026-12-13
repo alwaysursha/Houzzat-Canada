@@ -23,8 +23,8 @@ export const cmaSubjectSnapshotSchema = z.object({
   community: z.string().nullable(),
   postalCode: z.string().nullable(),
   propertyType: z.string(),
-  beds: z.number(),
-  baths: z.number(),
+  beds: z.number().nullable(),
+  baths: z.number().nullable(),
   sqft: z.number().nullable(),
   livingAreaRange: z.string().nullable(),
   parkingSpaces: z.number().nullable(),
@@ -38,6 +38,8 @@ export const cmaSubjectSnapshotSchema = z.object({
   lotSizeUnits: z.string().nullable().optional(),
   garageType: z.string().nullable().optional(),
   architecturalStyle: z.array(z.string()).optional(),
+  origin: z.enum(["MLS", "HISTORICAL", "MANUAL"]).optional(),
+  province: z.string().optional(),
 });
 
 export type CmaSubjectSnapshot = z.infer<typeof cmaSubjectSnapshotSchema>;

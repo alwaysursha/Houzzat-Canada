@@ -218,6 +218,13 @@ async function renderViaRest(html: string): Promise<BrowserRenderingPdfResult> {
 
     if (!res.ok) {
       console.error("[cma-pdf] REST render failed", res.status);
+      if (res.status === 404) {
+        return {
+          ok: false,
+          code: "RENDER_ACCOUNT",
+          message: "The PDF rendering account was not recognized.",
+        };
+      }
       if (res.status === 401 || res.status === 403) {
         return {
           ok: false,

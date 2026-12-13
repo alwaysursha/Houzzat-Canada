@@ -32,6 +32,7 @@ const patchSchema = z.object({
   narrative: z.string().max(8000).nullable().optional(),
   revoke: z.boolean().optional(),
   restoreShare: z.boolean().optional(),
+  expectedUpdatedAt: z.string().datetime().optional(),
 });
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -150,6 +151,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       "narrative",
       "revoke",
       "restoreShare",
+      "expectedUpdatedAt",
     ]);
     if (Object.keys(json as object).some((k) => !allowed.has(k))) {
       return NextResponse.json(
@@ -164,6 +166,20 @@ export async function PATCH(request: Request, ctx: Ctx) {
         { ok: false, code: "VALIDATION_ERROR", message: "Invalid patch" },
         { status: 400 },
       );
+    }
+
+    if (parsed.data.expectedUpdatedAt) {
+      const expected = Date.parse(parsed.data.expectedUpdatedAt);
+      if (!Number.isFinite(expected) || expected !== report.updatedAt.getTime()) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "REVISION_CONFLICT",
+            message: "Report revision changed.",
+          },
+          { status: 409 },
+        );
+      }
     }
 
     if (parsed.data.leadId) {

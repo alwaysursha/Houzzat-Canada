@@ -1,0 +1,152 @@
+/**
+ * Agent CRM CMA Studio drafts and subject search.
+ * Workspace comes from the authenticated agent context, not the request body.
+ */
+
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAgentContextForRequest } from "@/lib/agent";
+import { assertLeadInWorkspace } from "@/lib/cma/access";
+import { toSubjectSnapshot } from "@/lib/cma/engine";
+import { saveStudioDraft } from "@/lib/cma/studio-draft";
+import {
+  STUDIO_PROPERTY_TYPES,
+  buildStudioSubject,
+} from "@/lib/cma/studio-subject";
+import { prisma } from "@/lib/prisma";
+
+export const runtime = "nodejs";
+
+const draftSchema = z.object({
+  leadId: z.string().trim().min(1).max(128).nullable().optional(),
+  subject: z.object({
+    origin: z.enum(["MLS", "HISTORICAL", "MANUAL"]),
+    mlsNumber: z.string().trim().max(64).nullable().optional(),
+    addressLine: z.string().trim().min(1).max(200),
+    unitNumber: z.string().trim().max(32).nullable().optional(),
+    city: z.string().trim().min(1).max(80),
+    province: z.string().trim().max(32).nullable().optional(),
+    postalCode: z.string().trim().max(16).nullable().optional(),
+    community: z.string().trim().max(80).nullable().optional(),
+    propertyType: z.enum(STUDIO_PROPERTY_TYPES),
+    beds: z.number().nullable(),
+    baths: z.number().nullable(),
+    sqft: z.number().int().positive().nullable().optional(),
+    lat: z.number(),
+    lng: z.number(),
+    yearBuilt: z.number().int().nullable().optional(),
+    parkingSpaces: z.number().int().nonnegative().nullable().optional(),
+  }),
+});
+
+export async function GET(request: Request) {
+  const agent = await requireAgentContextForRequest(request);
+  if (!agent?.workspaceId || !agent.workspaceRole) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+  if (q.length < 3) {
+    return NextResponse.json({ items: [] });
+  }
+  const rows = await prisma.listing.findMany({
+    where: {
+      dataSource: "mls",
+      transactionType: "SALE",
+      OR: [
+        { mlsNumber: { contains: q, mode: "insensitive" } },
+        { addressLine: { contains: q, mode: "insensitive" } },
+        { postalCode: { contains: q, mode: "insensitive" } },
+      ],
+    },
+    take: 8,
+    orderBy: { updatedAtMls: "desc" },
+    select: {
+      mlsNumber: true,
+      addressLine: true,
+      city: true,
+      status: true,
+      listPrice: true,
+      soldPrice: true,
+      soldAt: true,
+      beds: true,
+      baths: true,
+      lat: true,
+      lng: true,
+      propertyType: true,
+      postalCode: true,
+      community: true,
+    },
+  });
+  return NextResponse.json({
+    items: rows.map((row) => ({
+      ...row,
+      soldAt: row.soldAt?.toISOString() ?? null,
+    })),
+  });
+}
+
+export async function POST(request: Request) {
+  const agent = await requireAgentContextForRequest(request);
+  if (!agent?.workspaceId || !agent.workspaceRole) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const parsed = draftSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid CMA input" }, { status: 400 });
+  }
+  if (parsed.data.leadId) {
+    const leadOk = await assertLeadInWorkspace({
+      leadId: parsed.data.leadId,
+      workspaceId: agent.workspaceId,
+      userId: agent.user.id,
+      role: agent.workspaceRole,
+    });
+    if (!leadOk.ok) {
+      return NextResponse.json({ error: leadOk.message }, { status: leadOk.status });
+    }
+  }
+
+  const incoming = parsed.data.subject;
+  let subjectResult = buildStudioSubject(incoming);
+  if (incoming.origin !== "MANUAL") {
+    const mls = incoming.mlsNumber?.trim();
+    if (!mls) {
+      return NextResponse.json(
+        { error: "Choose the listing record for this property." },
+        { status: 400 },
+      );
+    }
+    const listing = await prisma.listing.findFirst({
+      where: { mlsNumber: mls, dataSource: "mls" },
+    });
+    if (!listing) {
+      return NextResponse.json(
+        { error: "Property could not be resolved." },
+        { status: 404 },
+      );
+    }
+    const snapshot = toSubjectSnapshot(
+      listing as unknown as Parameters<typeof toSubjectSnapshot>[0],
+    );
+    subjectResult = {
+      ok: true,
+      subject: { ...snapshot, origin: incoming.origin, province: incoming.province ?? "ON" },
+    };
+  }
+  if (!subjectResult.ok) {
+    return NextResponse.json({ error: subjectResult.message }, { status: 400 });
+  }
+
+  const report = await saveStudioDraft({
+    workspaceId: agent.workspaceId,
+    agentId: agent.user.id,
+    leadId: parsed.data.leadId ?? null,
+    subject: subjectResult.subject,
+  });
+  return NextResponse.json({
+    id: report.id,
+    token: report.token,
+    updatedAt: report.updatedAt.toISOString(),
+    subject: subjectResult.subject,
+  });
+}
