@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "verdict": "pass",
+  "flavor": "dev",
+  "packageName": "com.houzzat.pro.dev",
+  "versionName": "3.0.0-dev",
+  "versionCode": 30053,
+  "certificateSha256": "2af97335bd273c57f9d0690f7135c73a75b99decf8e612dcfe253022ecb93b95",
+  "embeddedBundleSha256": "3ed925de7d8f044f2f37f0eade77eedb747da78576d4bed743695e7a35d822b3",
+  "expectedBundleSha256": "3ed925de7d8f044f2f37f0eade77eedb747da78576d4bed743695e7a35d822b3",
+  "bundleBytes": 2179955,
+  "sourceCommit": "2be0718af6032ad81cc58af3687783ba34503a83",
+  "previousAndroidBaseline": "a43b09648b10da0d2e6e23e3c628a3599d771c7f",
+  "sourceFingerprint": null,
+  "firebaseProjectId": null,
+  "hermesBytecode": false,
+  "dev": false
+}
