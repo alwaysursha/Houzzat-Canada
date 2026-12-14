@@ -78,6 +78,7 @@ import { PlatformMarketingFooter } from "@/components/platform/public/PlatformMa
 import { PlatformMarketingHeader } from "@/components/platform/public/PlatformMarketingHeader";
 import { isHouzzatProOwnedChromeRequest } from "@/lib/platform/public/public-site-paths";
 import { isPublicCmaSharePath } from "@/lib/cma/share-access";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 
 /** Hostname-aware tenancy — must not be statically generated (see tenancy-cache-policy). */
 export const dynamic = "force-dynamic";
@@ -92,8 +93,20 @@ async function isPublicCmaShareRequest(): Promise<boolean> {
   return isPublicCmaSharePath(raw);
 }
 
+/** Staging agents sign in on this host. It is not a customer website. */
+async function isCmaStagingAuthRequest(): Promise<boolean> {
+  const headerStore = await headers();
+  if (!isCmaStagingHostname(headerStore.get("host"))) return false;
+  const raw =
+    headerStore.get("x-houzzat-request-path") ??
+    headerStore.get("next-url") ??
+    "";
+  const path = raw.split("?")[0] ?? "";
+  return path === "/auth" || path.startsWith("/auth/");
+}
+
 export async function generateMetadata(): Promise<Metadata> {
-  if (await isPublicCmaShareRequest()) {
+  if (await isPublicCmaShareRequest() || (await isCmaStagingAuthRequest())) {
     return {
       robots: { index: false, follow: false, nocache: true },
     };
@@ -173,7 +186,7 @@ export default async function MarketingLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  if (await isPublicCmaShareRequest()) {
+  if (await isPublicCmaShareRequest() || (await isCmaStagingAuthRequest())) {
     return <>{children}</>;
   }
 
