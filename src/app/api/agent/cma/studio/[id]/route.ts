@@ -20,6 +20,7 @@ import {
 import {
   CMA_JSON_VERSION,
   cmaSelectedCompSchema,
+  cmaStudioSessionSchema,
   parseSelectedComps,
   parseSubjectSnapshot,
 } from "@/lib/cma/schema";
@@ -53,6 +54,7 @@ const patchSchema = z.object({
   recommendedListPrice: z.number().int().positive().nullable().optional(),
   recommendationNote: z.string().max(4000).nullable().optional(),
   narrative: z.string().max(8000).nullable().optional(),
+  studioSession: cmaStudioSessionSchema.optional(),
 });
 
 async function loadOwned(request: Request, id: string) {
@@ -198,6 +200,17 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
   const items = parsed.data.selectedComps;
   const analysis = items ? analyzeSelectedComps(items) : undefined;
+  let nextSnapshot: Prisma.InputJsonValue | undefined;
+  if (parsed.data.studioSession) {
+    const snapshot = parseSubjectSnapshot(loaded.report.subjectSnapshot);
+    if (!snapshot) {
+      return NextResponse.json({ error: "CMA not found" }, { status: 404 });
+    }
+    nextSnapshot = {
+      ...snapshot,
+      studioSession: parsed.data.studioSession,
+    } as unknown as Prisma.InputJsonValue;
+  }
   const updated = await prisma.cmaReport.update({
     where: { id: loaded.report.id },
     data: {
@@ -222,6 +235,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       ...(parsed.data.narrative !== undefined
         ? { narrative: parsed.data.narrative }
         : {}),
+      ...(nextSnapshot ? { subjectSnapshot: nextSnapshot } : {}),
     },
   });
   return NextResponse.json({

@@ -51,6 +51,8 @@ export type GenerateCmaPdfErr = {
   status: number;
   code: string;
   message: string;
+  httpStatus?: number;
+  cfCode?: number;
 };
 
 async function loadSubjectPhotoUrl(
@@ -194,6 +196,8 @@ export async function generateCmaPdfForReport(input: {
       status: 502,
       code: rendered.code,
       message: rendered.message,
+      ...(rendered.httpStatus != null ? { httpStatus: rendered.httpStatus } : {}),
+      ...(rendered.cfCode != null ? { cfCode: rendered.cfCode } : {}),
     };
   }
 

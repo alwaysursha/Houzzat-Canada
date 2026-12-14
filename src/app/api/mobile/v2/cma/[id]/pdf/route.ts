@@ -56,7 +56,13 @@ export async function GET(request: Request, ctx: Ctx) {
 
     if (!result.ok) {
       return NextResponse.json(
-        { ok: false, code: result.code, message: result.message },
+        {
+          ok: false,
+          code: result.code,
+          message: result.message,
+          ...(result.httpStatus != null ? { httpStatus: result.httpStatus } : {}),
+          ...(result.cfCode != null ? { cfCode: result.cfCode } : {}),
+        },
         { status: result.status },
       );
     }

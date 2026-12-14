@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CmaRadiusMap } from "@/components/agent/CmaRadiusMap";
 import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
 import { STUDIO_PROPERTY_TYPES } from "@/lib/cma/studio-subject";
@@ -43,6 +43,28 @@ type Hit = {
 };
 type ClientHit = { id: string; name: string | null; email: string | null; phone: string | null };
 type Brand = { displayName: string; logoUrl: string | null; primaryColor: string };
+type SavedDraft = { id: string; address: string | null; city: string; updatedAt: string; revoked: boolean };
+const DRAFT_STORAGE_KEY = "houzzat.cma.studioDraft";
+
+function currentStudioSession(input: {
+  step: number;
+  searchMode: "radius" | "polygon";
+  radiusKm: string;
+  soldDays: string;
+  expand: boolean;
+  ring: Array<{ lat: number; lng: number }>;
+}) {
+  const radius = Number(input.radiusKm);
+  const days = Number(input.soldDays);
+  return {
+    step: Math.min(6, Math.max(0, input.step)),
+    searchMode: input.searchMode,
+    radiusKm: Number.isFinite(radius) ? Math.min(12, Math.max(0.5, radius)) : 1.5,
+    soldAgeDays: Number.isFinite(days) ? Math.min(365, Math.max(30, Math.round(days))) : 90,
+    expand: input.expand,
+    ring: input.ring.slice(0, 40),
+  };
+}
 
 function money(value: number | null | undefined): string {
   if (value == null) return "—";
@@ -89,6 +111,10 @@ export function CmaStudioClient() {
   const [events, setEvents] = useState<Array<{ action: string; summary: string; createdAt: string }>>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const updatedAtRef = useRef<string | null>(null);
+  const holdPersist = useRef(false);
+  updatedAtRef.current = updatedAt;
 
   const evidence: EvidenceSummary = useMemo(() => summarizeSoldEvidence(comps), [comps]);
   const visible = pool.filter((comp) => {
@@ -180,7 +206,184 @@ export function CmaStudioClient() {
     setToken(data.token);
     setUpdatedAt(data.updatedAt);
     setStep(2);
+    rememberDraft(data.id);
+    setMessage("Draft saved.");
   }
+
+  function rememberDraft(id: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("draft", id);
+    window.history.replaceState(null, "", url);
+    window.sessionStorage.setItem(DRAFT_STORAGE_KEY, id);
+  }
+
+  function forgetDraftPointer() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("draft");
+    window.history.replaceState(null, "", url);
+    window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+  }
+
+  async function loadDraftList() {
+    const res = await fetch("/api/agent/cma/studio?drafts=1");
+    if (!res.ok) return;
+    const data = (await res.json()) as { drafts?: SavedDraft[] };
+    setDrafts(data.drafts ?? []);
+  }
+
+  async function restoreDraft(id: string) {
+    holdPersist.current = true;
+    const res = await fetch(`/api/agent/cma/studio/${id}`);
+    if (res.status === 404 || res.status === 401) {
+      holdPersist.current = false;
+      forgetDraftPointer();
+      setMessage(res.status === 401 ? "Sign in to open this draft." : "That draft is no longer available.");
+      await loadDraftList();
+      return;
+    }
+    if (!res.ok) {
+      holdPersist.current = false;
+      setMessage("The draft could not be opened.");
+      return;
+    }
+    const data = (await res.json()) as {
+      id: string;
+      token: string;
+      updatedAt: string;
+      leadId: string | null;
+      recommendedListPrice: number | null;
+      recommendationNote: string | null;
+      subject: {
+        origin?: "MLS" | "HISTORICAL" | "MANUAL";
+        mlsNumber: string | null;
+        addressLine: string;
+        city: string;
+        propertyType: string;
+        beds: number | null;
+        baths: number | null;
+        sqft: number | null;
+        lat: number;
+        lng: number;
+        photos?: Array<{ id: string; cover: boolean }>;
+        studioSession?: {
+          step: number;
+          searchMode: "radius" | "polygon";
+          radiusKm: number;
+          soldAgeDays: number;
+          expand: boolean;
+          ring: Array<{ lat: number; lng: number }>;
+        };
+      } | null;
+      selectedComps: { items: CmaSelectedComp[] } | null;
+    };
+    if (!data.subject) {
+      holdPersist.current = false;
+      setMessage("That draft is no longer available.");
+      return;
+    }
+    const session = data.subject.studioSession;
+    setDraftId(data.id);
+    setToken(data.token);
+    setUpdatedAt(data.updatedAt);
+    setLeadId(data.leadId);
+    setOrigin(data.subject.origin ?? "MANUAL");
+    setAddressLine(data.subject.addressLine);
+    setCity(data.subject.city);
+    setPropertyType(
+      STUDIO_PROPERTY_TYPES.includes(data.subject.propertyType as (typeof STUDIO_PROPERTY_TYPES)[number])
+        ? (data.subject.propertyType as (typeof STUDIO_PROPERTY_TYPES)[number])
+        : "DETACHED",
+    );
+    setBeds(data.subject.beds == null ? "" : String(data.subject.beds));
+    setBaths(data.subject.baths == null ? "" : String(data.subject.baths));
+    setSqft(data.subject.sqft == null ? "" : String(data.subject.sqft));
+    setLat(String(data.subject.lat));
+    setLng(String(data.subject.lng));
+    setPhotos((data.subject.photos ?? []).map((photo) => ({ id: photo.id, cover: photo.cover })));
+    const restoredComps = data.selectedComps?.items ?? [];
+    setComps(restoredComps);
+    setPool(restoredComps);
+    setPrice(data.recommendedListPrice == null ? "" : String(data.recommendedListPrice));
+    setNote(data.recommendationNote ?? "");
+    if (session) {
+      setStep(session.step);
+      setSearchMode(session.searchMode);
+      setRadiusKm(String(session.radiusKm));
+      setSoldDays(String(session.soldAgeDays));
+      setExpand(session.expand);
+      setRing(session.ring);
+    } else {
+      setStep(restoredComps.length > 0 ? 3 : 1);
+    }
+    rememberDraft(data.id);
+    setMessage("Draft restored.");
+  }
+
+  function startNewCma() {
+    holdPersist.current = true;
+    forgetDraftPointer();
+    setDraftId(null);
+    setToken(null);
+    setUpdatedAt(null);
+    setStep(0);
+    setOrigin("MLS");
+    setSelected(null);
+    setQuery("");
+    setHits([]);
+    setAddressLine("");
+    setCity("");
+    setBeds("");
+    setBaths("");
+    setSqft("");
+    setLat("");
+    setLng("");
+    setPhotos([]);
+    setComps([]);
+    setPool([]);
+    setRing([]);
+    setPrice("");
+    setNote("");
+    setLeadId(null);
+    setMessage("Started a new CMA. The previous draft is unchanged.");
+    void loadDraftList();
+  }
+
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("draft");
+    const fromSession = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    const id = fromUrl || fromSession;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional mount load
+    if (id) void restoreDraft(id);
+    else void loadDraftList();
+    // Restore once when the studio page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (holdPersist.current) {
+      holdPersist.current = false;
+      return;
+    }
+    if (!draftId || !updatedAtRef.current) return;
+    const session = currentStudioSession({ step, searchMode, radiusKm, soldDays, expand, ring });
+    const handle = window.setTimeout(() => {
+      const expected = updatedAtRef.current;
+      if (!expected) return;
+      void fetch(`/api/agent/cma/studio/${draftId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedUpdatedAt: expected, studioSession: session }),
+      }).then(async (res) => {
+        const data = (await res.json().catch(() => null)) as { updatedAt?: string; error?: string } | null;
+        if (res.status === 409) {
+          setMessage("Report revision changed. Reload this draft before continuing.");
+          return;
+        }
+        if (res.ok && data?.updatedAt) setUpdatedAt(data.updatedAt);
+      });
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [draftId, step, searchMode, radiusKm, soldDays, expand, ring]);
 
   async function findComps() {
     if (!draftId || !updatedAt) return;
@@ -329,6 +532,28 @@ export function CmaStudioClient() {
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={startNewCma}>New CMA</button>
+        {drafts.length > 0 ? (
+          <label className="text-sm">
+            Saved drafts
+            <select
+              className="ml-2 rounded-lg border px-3 py-2"
+              value={draftId ?? ""}
+              onChange={(event) => {
+                if (event.target.value) void restoreDraft(event.target.value);
+              }}
+            >
+              <option value="">Choose a saved CMA</option>
+              {drafts.map((draft) => (
+                <option key={draft.id} value={draft.id}>
+                  {(draft.address || "Untitled")} · {draft.city}{draft.revoked ? " · revoked link" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
       <ol className="grid grid-cols-2 gap-2 md:grid-cols-7">
         {STEPS.map((label, index) => (
           <li key={label}>
@@ -583,7 +808,7 @@ export function CmaStudioClient() {
             }}>WhatsApp</button>
             <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void shareNative()}>Share</button>
             <CmaPrintButton />
-            <a className="rounded-lg border px-4 py-2 text-sm" href={`/api/mobile/v2/cma/${draftId}/pdf`}>Download PDF</a>
+            <a className="rounded-lg border px-4 py-2 text-sm" href={`/api/agent/cma/studio/${draftId}/pdf`}>Download PDF</a>
           </div>
           <p className="text-sm text-[#1c1917]/60">The PDF link uses the existing renderer. It succeeds only when that account accepts the request. A requested attachment is not described as sent when the renderer fails.</p>
           <div className="flex gap-2">

@@ -14,6 +14,17 @@ export const cmaConfidenceSchema = z.enum([
   "LIMITED",
 ]);
 
+export const cmaStudioSessionSchema = z.object({
+  step: z.number().int().min(0).max(6),
+  searchMode: z.enum(["radius", "polygon"]),
+  radiusKm: z.number().min(0.5).max(12),
+  soldAgeDays: z.number().int().min(30).max(365),
+  expand: z.boolean(),
+  ring: z.array(z.object({ lat: z.number(), lng: z.number() })).max(40),
+});
+
+export type CmaStudioSession = z.infer<typeof cmaStudioSessionSchema>;
+
 export const cmaSubjectSnapshotSchema = z.object({
   version: z.literal(CMA_JSON_VERSION),
   mlsNumber: z.string().nullable(),
@@ -60,6 +71,8 @@ export const cmaSubjectSnapshotSchema = z.object({
    * in the report columns and is not replaced by this object.
    */
   publishedRevision: z.unknown().optional(),
+  /** Agent workspace progress. Not part of the public delivered snapshot. */
+  studioSession: cmaStudioSessionSchema.optional(),
 });
 
 export type CmaSubjectSnapshot = z.infer<typeof cmaSubjectSnapshotSchema>;

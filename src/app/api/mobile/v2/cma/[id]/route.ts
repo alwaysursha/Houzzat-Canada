@@ -15,6 +15,7 @@ import { analyzeSelectedComps } from "@/lib/cma/engine";
 import {
   CMA_JSON_VERSION,
   cmaSelectedCompSchema,
+  cmaStudioSessionSchema,
   parseCmaAnalysis,
   parseSelectedComps,
   parseSubjectSnapshot,
@@ -33,6 +34,7 @@ const patchSchema = z.object({
   revoke: z.boolean().optional(),
   restoreShare: z.boolean().optional(),
   expectedUpdatedAt: z.string().datetime().optional(),
+  studioSession: cmaStudioSessionSchema.optional(),
 });
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -152,6 +154,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
       "revoke",
       "restoreShare",
       "expectedUpdatedAt",
+      "studioSession",
     ]);
     if (Object.keys(json as object).some((k) => !allowed.has(k))) {
       return NextResponse.json(
@@ -164,6 +167,17 @@ export async function PATCH(request: Request, ctx: Ctx) {
     if (!parsed.success) {
       return NextResponse.json(
         { ok: false, code: "VALIDATION_ERROR", message: "Invalid patch" },
+        { status: 400 },
+      );
+    }
+
+    if (parsed.data.studioSession && !parsed.data.expectedUpdatedAt) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "VALIDATION_ERROR",
+          message: "expectedUpdatedAt is required",
+        },
         { status: 400 },
       );
     }
@@ -219,6 +233,20 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
     if (parsed.data.restoreShare === true) {
       data.revokedAt = null;
+    }
+
+    if (parsed.data.studioSession) {
+      const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+      if (!snapshot) {
+        return NextResponse.json(
+          { ok: false, code: "NOT_FOUND", message: "CMA not found" },
+          { status: 404 },
+        );
+      }
+      data.subjectSnapshot = {
+        ...snapshot,
+        studioSession: parsed.data.studioSession,
+      } as unknown as Prisma.InputJsonValue;
     }
 
     if (parsed.data.selectedComps) {

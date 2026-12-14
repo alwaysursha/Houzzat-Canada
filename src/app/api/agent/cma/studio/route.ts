@@ -44,7 +44,34 @@ export async function GET(request: Request) {
   if (!agent?.workspaceId || !agent.workspaceRole) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const client = new URL(request.url).searchParams.get("client")?.trim() ?? "";
+  const url = new URL(request.url);
+  if (url.searchParams.get("drafts") === "1") {
+    const rows = await prisma.cmaReport.findMany({
+      where: {
+        workspaceId: agent.workspaceId,
+        ...(agent.workspaceRole === "AGENT" ? { agentId: agent.user.id } : {}),
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 30,
+      select: {
+        id: true,
+        subjectAddress: true,
+        city: true,
+        updatedAt: true,
+        revokedAt: true,
+      },
+    });
+    return NextResponse.json({
+      drafts: rows.map((row) => ({
+        id: row.id,
+        address: row.subjectAddress,
+        city: row.city,
+        updatedAt: row.updatedAt.toISOString(),
+        revoked: Boolean(row.revokedAt),
+      })),
+    });
+  }
+  const client = url.searchParams.get("client")?.trim() ?? "";
   if (client.length >= 2) {
     const leads = await prisma.lead.findMany({
       where: {
@@ -74,7 +101,7 @@ export async function GET(request: Request) {
       })),
     });
   }
-  const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+  const q = url.searchParams.get("q")?.trim() ?? "";
   if (q.length < 3) {
     return NextResponse.json({ items: [] });
   }
