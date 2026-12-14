@@ -3,6 +3,7 @@
  * These records are not written to a tenant or customer database.
  */
 
+import { crc32, deflateSync } from "node:zlib";
 import { buildCmaPresentationDto, type CmaPresentationDto } from "@/lib/cma/presentation";
 import { buildNeutralTenantBrand } from "@/lib/tenancy/neutral-tenant-brand";
 
@@ -119,16 +120,46 @@ const THEMES: Record<SampleThemeId, ThemeSpec> = {
   },
 };
 
+function pngDataUrl(width: number, height: number, hex: string): string {
+  const pixel = Buffer.from([
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16),
+  ]);
+  const scan = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.concat(Array.from({ length: width }, () => pixel)),
+  ]);
+  const image = Buffer.concat(Array.from({ length: height }, () => scan));
+  const compressed = deflateSync(image);
+  const chunk = (tag: string, data: Buffer) => {
+    const type = Buffer.from(tag);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([type, data])));
+    return Buffer.concat([length, type, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", compressed),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString("base64")}`;
+}
+
 function logoDataUrl(kind: "wide" | "square", color: string): string {
-  const width = kind === "wide" ? 240 : 80;
-  const height = kind === "wide" ? 48 : 80;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${color}"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  return pngDataUrl(kind === "wide" ? 240 : 80, kind === "wide" ? 48 : 80, color);
 }
 
 function portraitDataUrl(): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="#d6d3d1"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  return pngDataUrl(80, 80, "#d6d3d1");
 }
 
 function soldComp(input: {

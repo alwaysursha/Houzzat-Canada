@@ -110,7 +110,7 @@ function cover(dto: CmaPresentationDto, paletteAccent: string): string {
           value: subject.sqft == null ? null : `${subject.sqft.toLocaleString("en-CA")} sq ft`,
         },
       ])}</div>`;
-  return `<section class="cover">
+  return `<section class="cover${coverPhoto ? " has-photo" : ""}">
     <div class="brand-row">${logo}<div><p class="business">${esc(dto.brand.displayName)}</p>${brokerage.length ? `<p class="quiet">${esc(brokerage.join(" · "))}</p>` : ""}</div></div>
     <p class="kicker" style="color:${paletteAccent}">Comparative Market Analysis</p>
     <h1>${esc(address)}</h1>
@@ -314,7 +314,12 @@ function closing(dto: CmaPresentationDto): string {
 
 function documentCss(dto: CmaPresentationDto): string {
   const palette = reportPalette(dto.brand.primaryColor, dto.brand.secondaryColor);
-  return `@page { size: letter portrait; margin: 14mm 14mm 16mm; }
+  return `@page {
+      size: letter portrait;
+      margin: 14mm 14mm 16mm;
+      @bottom-left { content: string(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @bottom-right { content: counter(page); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+    }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; background: ${palette.paper}; color: ${palette.ink}; }
     body { font-family: Helvetica, Arial, sans-serif; font-size: 11pt; line-height: 1.45; }
@@ -325,7 +330,9 @@ function documentCss(dto: CmaPresentationDto): string {
     h3 { margin: 0 0 4px; font-size: 12pt; }
     p { margin: 0 0 8px; }
     section { margin: 0 0 22px; }
-    .cover { break-after: page; }
+    .business { string-set: reportBrand content(); }
+    .cover.has-photo { break-after: page; }
+    h2 { break-after: avoid; }
     article, tr, .card { break-inside: avoid; }
     .brand-row, .agent-row { display: flex; gap: 14px; align-items: center; }
     .logo, .broker-logo { max-width: 180px; max-height: 58px; width: auto; height: auto; object-fit: contain; }
@@ -360,8 +367,6 @@ function documentCss(dto: CmaPresentationDto): string {
     table { width: 100%; border-collapse: collapse; font-size: 9pt; }
     th, td { border-bottom: 1px solid ${palette.line}; padding: 5px 6px; text-align: left; vertical-align: top; }
     thead { display: table-header-group; }
-    .page-foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; color: ${palette.muted}; font-size: 8.5pt; }
-    .page-foot .num::after { content: counter(page); }
     .credit { margin-top: 18px; color: ${palette.muted}; font-size: 8.5pt; }
     .lead { font-size: 12pt; }
     @media print { .no-print { display: none; } }`;
@@ -383,8 +388,7 @@ export function renderCmaPrintHtml(
     ${competition(dto)}
     ${comparison(dto)}
     ${searchArea(dto)}
-    ${closing(dto)}
-    <div class="page-foot"><span>${esc(dto.brand.displayName)}</span><span class="num"></span></div>`;
+    ${closing(dto)}`;
   const css = documentCss(dto);
   if (options?.fragment) {
     return `<style>${css}</style><main class="report">${body}</main>`;
