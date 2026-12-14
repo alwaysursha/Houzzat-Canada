@@ -21,8 +21,16 @@ type Params = { params: Promise<{ token: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { token } = await params;
   const report = await prisma.cmaReport.findUnique({ where: { token } });
+  if (!report) return noIndexMetadata("CMA");
+  const subjectSnap = parseSubjectSnapshot(report.subjectSnapshot);
+  const access = shareLinkState({
+    revokedAt: report.revokedAt,
+    shareExpiresAt: subjectSnap?.shareExpiresAt,
+    now: new Date(),
+  });
+  if (access !== "open") return noIndexMetadata("CMA");
   return noIndexMetadata(
-    report ? `CMA · ${report.subjectAddress ?? report.city}` : "CMA",
+    `CMA · ${report.subjectAddress ?? report.city}`,
   );
 }
 
