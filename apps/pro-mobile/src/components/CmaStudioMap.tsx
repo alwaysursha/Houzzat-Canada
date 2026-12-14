@@ -52,6 +52,8 @@ export function CmaStudioMap({
       ref={webRef}
       originWhitelist={["*"]}
       source={{ html }}
+      scrollEnabled={false}
+      nestedScrollEnabled
       style={{ height: 280, borderRadius: 12, backgroundColor: "#f4f1ea" }}
       onMessage={(event) => {
         const message = parseMessage(event.nativeEvent.data);
@@ -96,7 +98,7 @@ function mapHtml(input: {
 <html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-<style>html,body,#map{margin:0;height:100%;background:#f4f1ea}</style>
+<style>html,body,#map{margin:0;height:100%;background:#f4f1ea}.maplibregl-marker{touch-action:none;cursor:grab}</style>
 </head><body><div id="map"></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -128,11 +130,41 @@ map.on("load", function () {
   map.addLayer({ id: "boundary-line", type: "line", source: "boundary", paint: { "line-color": "#0f766e", "line-width": 2 } });
   if (state.mode === "polygon") {
     state.ring.forEach(function (point, index) {
-      const vertex = new maplibregl.Marker({ color: "#0f766e", draggable: true }).setLngLat([point.lng, point.lat]).addTo(map);
-      vertex.getElement().addEventListener("click", function (event) { event.stopPropagation(); });
-      vertex.on("dragend", function () {
-        const position = vertex.getLngLat();
-        post({ type: "move", index: index, lat: position.lat, lng: position.lng });
+      const vertex = new maplibregl.Marker({ color: "#0f766e" }).setLngLat([point.lng, point.lat]).addTo(map);
+      const element = vertex.getElement();
+      element.addEventListener("click", function (event) { event.stopPropagation(); });
+      element.addEventListener("pointerdown", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        map.dragPan.disable();
+        const pointerId = event.pointerId;
+        function move(moveEvent) {
+          if (moveEvent.pointerId !== pointerId) return;
+          const rect = map.getCanvas().getBoundingClientRect();
+          const position = map.unproject([moveEvent.clientX - rect.left, moveEvent.clientY - rect.top]);
+          vertex.setLngLat(position);
+          const coordinates = state.ring.map(function (item, itemIndex) {
+            return itemIndex === index ? [position.lng, position.lat] : [item.lng, item.lat];
+          });
+          const geometry = coordinates.length >= 3
+            ? { type: "Polygon", coordinates: [coordinates.concat([coordinates[0]])] }
+            : { type: "LineString", coordinates: coordinates };
+          const source = map.getSource("boundary");
+          if (source) source.setData({ type: "Feature", properties: {}, geometry: geometry });
+        }
+        function finish(endEvent) {
+          if (endEvent.pointerId !== pointerId) return;
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", finish);
+          window.removeEventListener("pointercancel", finish);
+          map.dragPan.enable();
+          const position = vertex.getLngLat();
+          state.ring[index] = { lat: position.lat, lng: position.lng };
+          post({ type: "move", index: index, lat: position.lat, lng: position.lng });
+        }
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", finish);
+        window.addEventListener("pointercancel", finish);
       });
     });
   }
