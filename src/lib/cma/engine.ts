@@ -16,7 +16,7 @@ import {
   studioPasses,
   type StudioCriteria,
 } from "@/lib/cma/valuation";
-import { CMA_ENGINE_CONFIG, type CmaWidenPass } from "@/lib/cma/config";
+import { CMA_ENGINE_CONFIG } from "@/lib/cma/config";
 import {
   CMA_JSON_VERSION,
   type CmaAnalysis,
@@ -387,7 +387,12 @@ function withinSqftTolerance(
 function applyPassFilter(
   subject: CmaSubjectSnapshot,
   row: ListingRow,
-  pass: CmaWidenPass,
+  pass: {
+    maxKm: number;
+    maxSoldAgeDays: number;
+    sqftTolerance: number;
+    sameCommunityPreferred: boolean;
+  },
   now: Date,
   skipRadius = false,
 ): boolean {
