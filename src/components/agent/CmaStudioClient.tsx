@@ -803,10 +803,14 @@ export function CmaStudioClient() {
             <p className="rounded-xl bg-[#f4f1ea] p-4 text-sm">{evidence.note} You can still record a recommendation. No automated value will be shown.</p>
           ) : (
             <dl className="grid gap-3 md:grid-cols-3">
+              <Stat label="Recommended listing price" value={price.trim() ? money(Number(price)) : "Not set"} />
               <Stat label="Sold comparables" value={String(evidence.soldCount)} />
-              <Stat label="Median sold" value={money(evidence.median)} />
+              <Stat label="Actual median sold" value={money(evidence.median)} />
+              <Stat label="Actual sold range" value={evidence.low != null && evidence.high != null ? `${money(evidence.low)} – ${money(evidence.high)}` : "—"} />
+              <Stat label="Adjusted median" value={money(evidence.adjustedMedian)} />
+              <Stat label="Adjusted range" value={evidence.adjustedLow != null && evidence.adjustedHigh != null ? `${money(evidence.adjustedLow)} – ${money(evidence.adjustedHigh)}` : "—"} />
               <Stat label="Indicated range" value={`${money(evidence.indicatedLow)} – ${money(evidence.indicatedHigh)}`} />
-              <Stat label="Price per sqft" value={evidence.pricePerSqft != null ? money(evidence.pricePerSqft) : "Not enough size data"} />
+              <Stat label="Median sold per sq ft" value={evidence.pricePerSqft != null ? money(evidence.pricePerSqft) : "Not enough size data"} />
               <Stat label="Evidence" value={evidence.quality} />
             </dl>
           )}
@@ -822,14 +826,14 @@ export function CmaStudioClient() {
       ) : null}
 
       {step === 5 ? (
-        <section className="overflow-hidden rounded-2xl bg-white shadow-sm" style={{ borderTop: `6px solid ${brand?.primaryColor ?? "#0f766e"}` }}>
+        <section className="overflow-hidden rounded-2xl bg-white shadow-sm" style={{ borderTop: `6px solid ${brand?.primaryColor ?? "#1c1917"}` }}>
           <div className="bg-[#1c1917] px-6 py-8 text-white">
             <p className="text-xs uppercase tracking-[0.2em] text-white/70">{brand?.displayName ?? "Workspace brand"}</p>
             <h2 className="mt-2 text-3xl">{addressLine || "Subject property"}</h2>
             <p className="mt-1 text-white/70">{city}</p>
           </div>
           <div className="space-y-3 px-6 py-6 text-sm">
-            <p>{evidence.quality === "INSUFFICIENT" ? evidence.note : `Indicated range ${money(evidence.indicatedLow)} – ${money(evidence.indicatedHigh)}.`}</p>
+            <p>{evidence.quality === "INSUFFICIENT" ? evidence.note : `Actual median sold ${money(evidence.median)}. Adjusted median ${money(evidence.adjustedMedian)}. Indicated range ${money(evidence.indicatedLow)} – ${money(evidence.indicatedHigh)}.`}</p>
             <p>Agent recommendation: {price.trim() ? money(Number(price)) : "Not set"}.</p>
             <p>{note || "No recommendation note yet."}</p>
             <p className="text-[#1c1917]/60">Market analysis for discussion only. This is not an appraisal or a guaranteed selling price.</p>

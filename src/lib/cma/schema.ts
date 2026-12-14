@@ -137,6 +137,14 @@ export const cmaAnalysisSchema = z.object({
   medianPricePerSqft: z.number().nullable(),
   observedSoldLow: z.number().nullable(),
   observedSoldHigh: z.number().nullable(),
+  /**
+   * Explicit actual and adjusted series. Optional so reports saved before
+   * the split still parse. Older medianSoldPrice values mixed the two.
+   */
+  actualMedianSoldPrice: z.number().nullable().optional(),
+  adjustedMedianPrice: z.number().nullable().optional(),
+  adjustedObservedLow: z.number().nullable().optional(),
+  adjustedObservedHigh: z.number().nullable().optional(),
   weightedIndicatedLow: z.number().nullable(),
   weightedIndicatedMid: z.number().nullable(),
   weightedIndicatedHigh: z.number().nullable(),

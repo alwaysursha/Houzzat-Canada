@@ -1,6 +1,27 @@
 /**
- * Sold-evidence valuation. Asking prices are never treated as sold prices.
- * An adjustment is ignored unless the agent recorded a reason.
+ * Sold-evidence valuation. One calculator for the studio, mobile API,
+ * public report, and PDF.
+ *
+ * Actual sold price is the recorded sale when the comparable is SOLD and the
+ * price is a positive finite number. Asking prices and missing prices are
+ * not sold evidence and are never treated as zero.
+ *
+ * Adjusted comparable price equals the actual sold price plus the agent's
+ * adjustment only when the amount is present and the reason is at least
+ * three characters. The recorded sale is not rewritten.
+ *
+ * Median uses the middle value, or the mean of the two middle values rounded
+ * to the nearest dollar when the count is even. A range is the minimum and
+ * maximum of that series. Outliers are left out when any other sold price
+ * remains.
+ *
+ * Median price per square foot uses actual sold price and a positive area.
+ *
+ * The system-supported indicated range is the score-weighted mean of the
+ * adjusted prices, weight at least 1, plus or minus 4 percent, each step
+ * rounded to the nearest dollar. It is an illustration, not an appraisal.
+ * Fewer than three sold comparables is limited evidence. None produces no
+ * indicated range.
  */
 
 import type { CmaSelectedComp } from "@/lib/cma/schema";
@@ -57,78 +78,160 @@ export function expansionExplanation(pass: StudioPass): string {
   return `Fewer than 3 sold comparables matched the tighter search, so it expanded to ${pass.maxKm} km and ${pass.maxSoldAgeDays} days.`;
 }
 
-export function soldEvidencePrice(comp: {
+export const INDICATED_SPREAD_RATIO = 0.04;
+
+type PricedComp = {
   role: string;
-  property: { soldPrice: number | null };
+  score?: number;
+  outlier?: boolean;
+  property: { soldPrice: number | null; sqft?: number | null };
   adjustmentAmount?: number | null;
   adjustmentReason?: string | null;
-}): number | null {
+};
+
+export function actualSoldPrice(comp: PricedComp): number | null {
   if (comp.role !== "SOLD") return null;
   const sold = comp.property.soldPrice;
-  if (sold == null || sold <= 0) return null;
+  if (typeof sold !== "number" || !Number.isFinite(sold) || sold <= 0) return null;
+  return sold;
+}
+
+/** Adjusted comparable price. The recorded sale is unchanged. */
+export function soldEvidencePrice(comp: PricedComp): number | null {
+  const sold = actualSoldPrice(comp);
+  if (sold == null) return null;
   const reason = comp.adjustmentReason?.trim() ?? "";
-  if (comp.adjustmentAmount == null || reason.length < 3) return sold;
+  if (
+    typeof comp.adjustmentAmount !== "number" ||
+    !Number.isFinite(comp.adjustmentAmount) ||
+    reason.length < 3
+  ) {
+    return sold;
+  }
   return sold + comp.adjustmentAmount;
 }
 
-export type EvidenceSummary = {
+export type SoldValuation = {
   soldCount: number;
-  median: number | null;
-  low: number | null;
-  high: number | null;
-  pricePerSqft: number | null;
+  actualMedian: number | null;
+  actualLow: number | null;
+  actualHigh: number | null;
+  adjustedMedian: number | null;
+  adjustedLow: number | null;
+  adjustedHigh: number | null;
+  medianPricePerSqft: number | null;
+  indicatedMid: number | null;
   indicatedLow: number | null;
   indicatedHigh: number | null;
   quality: "HIGH" | "GOOD" | "LIMITED" | "INSUFFICIENT";
   note: string;
 };
 
-export function summarizeSoldEvidence(comps: CmaSelectedComp[]): EvidenceSummary {
-  const sold = comps.filter((comp) => soldEvidencePrice(comp) != null);
-  const prices = sold
-    .map((comp) => soldEvidencePrice(comp))
-    .filter((price): price is number => price != null)
-    .sort((a, b) => a - b);
-  if (prices.length === 0) {
-    return {
-      soldCount: 0,
-      median: null,
-      low: null,
-      high: null,
-      pricePerSqft: null,
-      indicatedLow: null,
-      indicatedHigh: null,
-      quality: "INSUFFICIENT",
-      note: "There are not enough sold comparables to calculate a valuation.",
-    };
+function series(comps: PricedComp[], priceOf: (comp: PricedComp) => number | null): PricedComp[] {
+  const eligible = comps.filter((comp) => priceOf(comp) != null);
+  const nonOutlier = eligible.filter((comp) => !comp.outlier);
+  return nonOutlier.length > 0 ? nonOutlier : eligible;
+}
+
+function medianOf(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 0) {
+    return Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
   }
-  const mid = Math.floor(prices.length / 2);
-  const median =
-    prices.length % 2 === 0
-      ? Math.round((prices[mid - 1]! + prices[mid]!) / 2)
-      : prices[mid]!;
-  const ppsValues = sold
-    .filter((comp) => (comp.property.sqft ?? 0) > 0)
-    .map((comp) => soldEvidencePrice(comp)! / comp.property.sqft!);
-  const pricePerSqft =
-    ppsValues.length > 0
-      ? Math.round(ppsValues.reduce((sum, value) => sum + value, 0) / ppsValues.length)
-      : null;
-  const spread = Math.round(median * 0.04);
-  const quality = prices.length >= 6 ? "HIGH" : prices.length >= 3 ? "GOOD" : "LIMITED";
+  return sorted[mid]!;
+}
+
+function ends(values: number[]): { low: number | null; high: number | null } {
+  if (values.length === 0) return { low: null, high: null };
+  return { low: Math.min(...values), high: Math.max(...values) };
+}
+
+export function valuateSoldComparables(comps: PricedComp[]): SoldValuation {
+  const actualRows = series(comps, actualSoldPrice);
+  const adjustedRows = series(comps, soldEvidencePrice);
+  const actualPrices = actualRows.map((comp) => actualSoldPrice(comp)!);
+  const adjustedPrices = adjustedRows.map((comp) => soldEvidencePrice(comp)!);
+  const actualMedian = medianOf(actualPrices);
+  const adjustedMedian = medianOf(adjustedPrices);
+  const actualEnds = ends(actualPrices);
+  const adjustedEnds = ends(adjustedPrices);
+  const pps = medianOf(
+    actualRows
+      .filter((comp) => (comp.property.sqft ?? 0) > 0)
+      .map((comp) => actualSoldPrice(comp)! / comp.property.sqft!),
+  );
+  let indicatedMid: number | null = null;
+  if (adjustedRows.length > 0) {
+    let numerator = 0;
+    let denominator = 0;
+    for (const comp of adjustedRows) {
+      const weight = Math.max(comp.score ?? 1, 1);
+      numerator += soldEvidencePrice(comp)! * weight;
+      denominator += weight;
+    }
+    indicatedMid = denominator > 0 ? Math.round(numerator / denominator) : null;
+  }
+  const spread = indicatedMid == null ? null : Math.round(indicatedMid * INDICATED_SPREAD_RATIO);
+  const soldCount = actualPrices.length;
+  const quality =
+    soldCount >= 6 ? "HIGH" : soldCount >= 3 ? "GOOD" : soldCount > 0 ? "LIMITED" : "INSUFFICIENT";
   return {
-    soldCount: prices.length,
-    median,
-    low: prices[0]!,
-    high: prices[prices.length - 1]!,
-    pricePerSqft,
-    indicatedLow: median - spread,
-    indicatedHigh: median + spread,
+    soldCount,
+    actualMedian,
+    actualLow: actualEnds.low,
+    actualHigh: actualEnds.high,
+    adjustedMedian,
+    adjustedLow: adjustedEnds.low,
+    adjustedHigh: adjustedEnds.high,
+    medianPricePerSqft: pps,
+    indicatedMid,
+    indicatedLow: indicatedMid == null || spread == null ? null : indicatedMid - spread,
+    indicatedHigh: indicatedMid == null || spread == null ? null : indicatedMid + spread,
     quality,
     note:
-      quality === "LIMITED"
-        ? "The range uses the sold comparables on file. Evidence is limited."
-        : `The range uses ${prices.length} sold comparables. Asking prices are not included.`,
+      quality === "INSUFFICIENT"
+        ? "There are not enough sold comparables to calculate a valuation."
+        : quality === "LIMITED"
+          ? "The indicated range illustrates the adjusted sold comparables on file. Evidence is limited, and this is not an appraisal."
+          : `The indicated range illustrates ${soldCount} adjusted sold comparables. Asking prices are not included.`,
+  };
+}
+
+export type EvidenceSummary = {
+  soldCount: number;
+  /** Actual sold median. Adjustments are not included. */
+  median: number | null;
+  low: number | null;
+  high: number | null;
+  adjustedMedian: number | null;
+  adjustedLow: number | null;
+  adjustedHigh: number | null;
+  pricePerSqft: number | null;
+  indicatedLow: number | null;
+  indicatedMid: number | null;
+  indicatedHigh: number | null;
+  quality: "HIGH" | "GOOD" | "LIMITED" | "INSUFFICIENT";
+  note: string;
+};
+
+export function summarizeSoldEvidence(comps: CmaSelectedComp[]): EvidenceSummary {
+  const valuation = valuateSoldComparables(comps);
+  return {
+    soldCount: valuation.soldCount,
+    median: valuation.actualMedian,
+    low: valuation.actualLow,
+    high: valuation.actualHigh,
+    adjustedMedian: valuation.adjustedMedian,
+    adjustedLow: valuation.adjustedLow,
+    adjustedHigh: valuation.adjustedHigh,
+    pricePerSqft: valuation.medianPricePerSqft,
+    indicatedLow: valuation.indicatedLow,
+    indicatedMid: valuation.indicatedMid,
+    indicatedHigh: valuation.indicatedHigh,
+    quality: valuation.quality,
+    note: valuation.note,
   };
 }
 

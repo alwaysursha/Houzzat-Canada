@@ -21,9 +21,11 @@ import {
   CMA_JSON_VERSION,
   cmaSelectedCompSchema,
   cmaStudioSessionSchema,
+  parseCmaAnalysis,
   parseSelectedComps,
   parseSubjectSnapshot,
 } from "@/lib/cma/schema";
+import { valuateSoldComparables } from "@/lib/cma/valuation";
 import { prisma } from "@/lib/prisma";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
 
@@ -83,6 +85,31 @@ function revisionConflict(updatedAt: Date, expected: string): boolean {
   return !Number.isFinite(parsed) || parsed !== updatedAt.getTime();
 }
 
+function analysisForClients(report: {
+  analysis: unknown;
+  selectedComps: unknown;
+}): unknown {
+  const analysis = parseCmaAnalysis(report.analysis);
+  if (!analysis || analysis.actualMedianSoldPrice !== undefined) {
+    return report.analysis;
+  }
+  const sold =
+    parseSelectedComps(report.selectedComps)?.items.filter(
+      (item) => item.role === "SOLD",
+    ) ?? [];
+  const live = valuateSoldComparables(sold);
+  return {
+    ...analysis,
+    medianSoldPrice: live.actualMedian,
+    medianPricePerSqft: live.medianPricePerSqft,
+    observedSoldLow: live.actualLow,
+    observedSoldHigh: live.actualHigh,
+    adjustedMedianPrice: live.adjustedMedian,
+    adjustedObservedLow: live.adjustedLow,
+    adjustedObservedHigh: live.adjustedHigh,
+  };
+}
+
 export async function GET(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const loaded = await loadOwned(request, id);
@@ -112,7 +139,7 @@ export async function GET(request: Request, ctx: Ctx) {
     narrative: report.narrative,
     subject: parseSubjectSnapshot(report.subjectSnapshot),
     selectedComps: parseSelectedComps(report.selectedComps),
-    analysis: report.analysis,
+    analysis: analysisForClients(report),
   });
 }
 

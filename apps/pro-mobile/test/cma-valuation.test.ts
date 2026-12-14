@@ -97,6 +97,52 @@ function run() {
     console.log("  -> PASS");
   }
 
+  console.log("[4] Actual sold prices stay separate from adjustments...");
+  {
+    const first = sold(1_050_000, {
+      mlsNumber: "SYN-DET-SOLD-NEAR",
+      score: 80,
+      adjustmentAmount: 15_000,
+      adjustmentReason: "Larger lot",
+    });
+    const second = sold(960_000, {
+      mlsNumber: "SYN-DET-SOLD-MID",
+      score: 80,
+      adjustmentAmount: -10_000,
+      adjustmentReason: "Smaller living area",
+    });
+    const summary = summarizeSoldEvidence([first, second]);
+    assert.equal(summary.median, 1_005_000);
+    assert.equal(summary.low, 960_000);
+    assert.equal(summary.high, 1_050_000);
+    assert.equal(summary.adjustedMedian, 1_007_500);
+    assert.equal(summary.adjustedLow, 950_000);
+    assert.equal(summary.adjustedHigh, 1_065_000);
+    assert.equal(summary.indicatedMid, 1_007_500);
+    assert.equal(summary.indicatedLow, 967_200);
+    assert.equal(summary.indicatedHigh, 1_047_800);
+    assert.equal(summary.quality, "LIMITED");
+    const uneven = summarizeSoldEvidence([
+      sold(1_050_000, {
+        mlsNumber: "A",
+        score: 90,
+        adjustmentAmount: 15_000,
+        adjustmentReason: "Larger lot",
+      }),
+      sold(960_000, {
+        mlsNumber: "B",
+        score: 40,
+        adjustmentAmount: -10_000,
+        adjustmentReason: "Smaller living area",
+      }),
+    ]);
+    assert.equal(uneven.median, 1_005_000);
+    assert.equal(uneven.adjustedMedian, 1_007_500);
+    assert.notEqual(uneven.indicatedMid, uneven.adjustedMedian);
+    assert.equal(summarizeSoldEvidence([sold(0), sold(null)]).indicatedLow, null);
+    console.log("  -> PASS");
+  }
+
   console.log("\nCMA VALUATION — ALL TESTS PASSED\n");
 }
 

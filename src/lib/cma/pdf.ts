@@ -109,7 +109,7 @@ export async function generateCmaPdfForReport(input: {
         select: {
           name: true,
           email: true,
-          agentProfile: { select: { phone: true } },
+          agentProfile: { select: { phone: true, designation: true } },
         },
       },
       lead: {
@@ -188,6 +188,7 @@ export async function generateCmaPdfForReport(input: {
       name: report.agent.name,
       email: report.agent.email,
       phone: report.agent.agentProfile?.phone ?? null,
+      designation: report.agent.agentProfile?.designation ?? null,
     },
     preparedForName: report.lead?.customer?.name ?? null,
     subjectPhotoUrl,

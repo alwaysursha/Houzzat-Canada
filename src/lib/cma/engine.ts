@@ -12,8 +12,8 @@ import { haversineKm } from "@/lib/geo/distance";
 import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
 import { boundaryNote, pointInPolygon, searchBox } from "@/lib/cma/geo-boundary";
 import {
-  soldEvidencePrice,
   studioPasses,
+  valuateSoldComparables,
   type StudioCriteria,
 } from "@/lib/cma/valuation";
 import { CMA_ENGINE_CONFIG } from "@/lib/cma/config";
@@ -446,46 +446,7 @@ function buildAnalysis(
   conditional: CmaSelectedComp[],
   widenStage: number,
 ): CmaAnalysis {
-  const soldPrices = sold
-    .filter((c) => !c.outlier)
-    .map((c) => soldEvidencePrice(c))
-    .filter((p): p is number => typeof p === "number" && p > 0);
-  const withOutliers = sold
-    .map((c) => soldEvidencePrice(c))
-    .filter((p): p is number => typeof p === "number" && p > 0);
-
-  const pps = sold
-    .filter((c) => !c.outlier && soldEvidencePrice(c) && c.property.sqft)
-    .map((c) => soldEvidencePrice(c)! / c.property.sqft!);
-
-  const med = median(soldPrices.length ? soldPrices : withOutliers);
-  const medPps = median(pps);
-  const observedLow = soldPrices.length
-    ? Math.min(...soldPrices)
-    : withOutliers.length
-      ? Math.min(...withOutliers)
-      : null;
-  const observedHigh = soldPrices.length
-    ? Math.max(...soldPrices)
-    : withOutliers.length
-      ? Math.max(...withOutliers)
-      : null;
-
-  // Score-weighted mid (sold only, non-outlier preferred)
-  const weightedPool = sold.filter(
-    (c) => !c.outlier && soldEvidencePrice(c) != null,
-  );
-  let weightedMid: number | null = null;
-  if (weightedPool.length) {
-    let num = 0;
-    let den = 0;
-    for (const c of weightedPool) {
-      const w = Math.max(c.score, 1);
-      num += soldEvidencePrice(c)! * w;
-      den += w;
-    }
-    weightedMid = den > 0 ? Math.round(num / den) : null;
-  }
+  const valuation = valuateSoldComparables(sold);
 
   const strong = sold.filter(
     (c) => c.score >= CMA_ENGINE_CONFIG.strongScoreFloor && !c.outlier,
@@ -512,26 +473,22 @@ function buildAnalysis(
     confidenceReasons.push(`Search expanded to stage ${widenStage}`);
   }
 
-  const spread =
-    weightedMid != null
-      ? Math.round(weightedMid * 0.04)
-      : med != null
-        ? Math.round(med * 0.04)
-        : 0;
-  const mid = weightedMid ?? med;
-
   return {
     version: CMA_JSON_VERSION,
     soldCompCount: sold.length,
     activeCompCount: active.length,
     conditionalCompCount: conditional.length,
-    medianSoldPrice: med != null ? Math.round(med) : null,
-    medianPricePerSqft: medPps != null ? Math.round(medPps) : null,
-    observedSoldLow: observedLow,
-    observedSoldHigh: observedHigh,
-    weightedIndicatedLow: mid != null ? mid - spread : null,
-    weightedIndicatedMid: mid,
-    weightedIndicatedHigh: mid != null ? mid + spread : null,
+    medianSoldPrice: valuation.actualMedian,
+    medianPricePerSqft: valuation.medianPricePerSqft,
+    observedSoldLow: valuation.actualLow,
+    observedSoldHigh: valuation.actualHigh,
+    actualMedianSoldPrice: valuation.actualMedian,
+    adjustedMedianPrice: valuation.adjustedMedian,
+    adjustedObservedLow: valuation.adjustedLow,
+    adjustedObservedHigh: valuation.adjustedHigh,
+    weightedIndicatedLow: valuation.indicatedLow,
+    weightedIndicatedMid: valuation.indicatedMid,
+    weightedIndicatedHigh: valuation.indicatedHigh,
     confidence,
     confidenceReasons,
     widenStage,

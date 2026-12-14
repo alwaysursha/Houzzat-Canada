@@ -14,7 +14,7 @@ const cache = new Map<string, CachedPdf>();
 const MAX_ENTRIES = 8;
 
 export function cmaPdfCacheKey(reportId: string, updatedAtMs: number): string {
-  return `${reportId}:${updatedAtMs}`;
+  return `${reportId}:${updatedAtMs}:universal-v1`;
 }
 
 export function clearCmaPdfCache(): void {

@@ -16,6 +16,10 @@ import { SITE_URL } from "@/lib/constants";
 import { formatPrice } from "@/lib/listings/constants";
 import { listingPhotoSrc } from "@/lib/listings/photo-src";
 import {
+  soldEvidencePrice,
+  valuateSoldComparables,
+} from "@/lib/cma/valuation";
+import {
   POWERED_BY_HOUZZATPRO_LABEL,
   buildTenantFooterModel,
 } from "@/lib/tenancy/platform-footer";
@@ -54,6 +58,7 @@ export type CmaPresentationComp = {
   matchExplanation: string;
   adjustmentAmount: number | null;
   adjustmentReason: string | null;
+  adjustedPrice: number | null;
 };
 
 export type CmaPresentationField = {
@@ -80,10 +85,17 @@ export type CmaPresentationDto = {
     sqft: number | null;
     listPrice: number | null;
   };
+  searchCriteria: string | null;
   analysis: {
     soldCompCount: number;
     activeCompCount: number;
+    conditionalCompCount: number;
     medianSoldPrice: number | null;
+    actualLow: number | null;
+    actualHigh: number | null;
+    adjustedMedian: number | null;
+    adjustedLow: number | null;
+    adjustedHigh: number | null;
     medianPricePerSqft: number | null;
     observedSoldLow: number | null;
     observedSoldHigh: number | null;
@@ -94,6 +106,7 @@ export type CmaPresentationDto = {
     confidenceReasons: string[];
     marketContext: string;
     limitedInventory: boolean;
+    searchWidened: boolean;
   } | null;
   soldComps: CmaPresentationComp[];
   competitionComps: CmaPresentationComp[];
@@ -111,13 +124,20 @@ export type CmaPresentationDto = {
   brand: {
     displayName: string;
     logoUrl: string | null;
+    brokerageName: string | null;
+    brokerageLogoUrl: string | null;
+    website: string | null;
     primaryColor: string;
     secondaryColor: string;
+    accentColor: string;
   };
   agent: {
     name: string;
+    designation: string | null;
     email: string | null;
     phone: string | null;
+    photoUrl: string | null;
+    website: string | null;
   };
   disclaimer: string;
   mlsDisclaimer: string;
@@ -242,6 +262,7 @@ function mapComp(
     matchExplanation: matchParts.join(" · ") || "Selected comparable",
     adjustmentAmount: c.adjustmentAmount ?? null,
     adjustmentReason: c.adjustmentReason ?? null,
+    adjustedPrice: soldEvidencePrice(c),
   };
 }
 
@@ -290,17 +311,57 @@ function comparisonRows(
         c.maintenanceFee != null ? money(c.maintenanceFee) : "—",
     });
   }
-  labels.push({
-    label: "Sold price",
-    subject: subject.listPrice != null ? money(subject.listPrice) : "—",
-    pick: (c) =>
-      c.soldPrice != null ? money(c.soldPrice) : "Sold price unavailable",
-  });
+  if (subject.listPrice != null) {
+    labels.push({
+      label: "Asking price",
+      subject: money(subject.listPrice),
+      pick: (c) => (c.listPrice > 0 ? money(c.listPrice) : "—"),
+    });
+  }
+  labels.push(
+    {
+      label: "Sold price",
+      subject: "—",
+      pick: (c) =>
+        c.soldPrice != null && c.soldPrice > 0
+          ? money(c.soldPrice)
+          : "Sold price unavailable",
+    },
+    {
+      label: "Adjustment",
+      subject: "—",
+      pick: (c) =>
+        c.adjustmentAmount != null && (c.adjustmentReason?.trim().length ?? 0) >= 3
+          ? money(c.adjustmentAmount)
+          : "—",
+    },
+    {
+      label: "Adjusted price",
+      subject: "—",
+      pick: (c) => (c.adjustedPrice != null ? money(c.adjustedPrice) : "—"),
+    },
+  );
   return labels.map((row) => ({
     label: row.label,
     subject: row.subject,
-    comps: sold.slice(0, 5).map(row.pick),
+    comps: sold.map(row.pick),
   }));
+}
+
+function searchCriteria(
+  subject: CmaSubjectSnapshot,
+  widened: boolean,
+): string | null {
+  const session = subject.studioSession;
+  const expansion = widened
+    ? "Search criteria were widened."
+    : "Search criteria were not widened.";
+  if (!session) return widened ? expansion : null;
+  const area =
+    session.searchMode === "polygon"
+      ? `Drawn boundary, ${session.ring.length} points`
+      : `Radius ${session.radiusKm} km`;
+  return `${area}. Sold within ${session.soldAgeDays} days. ${expansion}`;
 }
 
 export type BuildCmaPresentationInput = {
@@ -323,7 +384,12 @@ export type BuildCmaPresentationInput = {
     name: string | null;
     email: string | null;
     phone: string | null;
+    designation?: string | null;
+    photoUrl?: string | null;
+    website?: string | null;
   };
+  brokerageName?: string | null;
+  website?: string | null;
   preparedForName?: string | null;
   /** Optional subject photo (canonical listing URL); never invents comps. */
   subjectPhotoUrl?: string | null;
@@ -370,6 +436,9 @@ export function buildCmaPresentationDto(
 
   const soldComps = soldRaw.map((c) => mapComp(c, origin));
   const competitionComps = competitionRaw.map((c) => mapComp(c, origin));
+  const live = valuateSoldComparables(soldRaw);
+  const frozenActual = analysis?.actualMedianSoldPrice !== undefined;
+  const searchWidened = (analysis?.widenStage ?? 0) >= 2;
 
   const footer = buildTenantFooterModel(input.brand);
 
@@ -396,23 +465,56 @@ export function buildCmaPresentationDto(
       sqft: fallbackSubject.sqft,
       listPrice: fallbackSubject.listPrice,
     },
-    analysis: analysis
-      ? {
-          soldCompCount: analysis.soldCompCount,
-          activeCompCount: analysis.activeCompCount,
-          medianSoldPrice: analysis.medianSoldPrice,
-          medianPricePerSqft: analysis.medianPricePerSqft,
-          observedSoldLow: analysis.observedSoldLow,
-          observedSoldHigh: analysis.observedSoldHigh,
-          indicatedLow: analysis.weightedIndicatedLow,
-          indicatedMid: analysis.weightedIndicatedMid,
-          indicatedHigh: analysis.weightedIndicatedHigh,
-          confidence: analysis.confidence,
-          confidenceReasons: analysis.confidenceReasons,
-          marketContext: analysis.marketContext,
-          limitedInventory: analysis.limitedInventory,
-        }
-      : null,
+    searchCriteria: searchCriteria(fallbackSubject, searchWidened),
+    analysis: {
+      soldCompCount: analysis?.soldCompCount ?? live.soldCount,
+      activeCompCount:
+        analysis?.activeCompCount ??
+        competitionRaw.filter((comp) => comp.role === "ACTIVE").length,
+      conditionalCompCount:
+        analysis?.conditionalCompCount ??
+        competitionRaw.filter((comp) => comp.role === "CONDITIONAL").length,
+      medianSoldPrice: frozenActual
+        ? (analysis?.actualMedianSoldPrice ?? null)
+        : live.actualMedian,
+      actualLow: frozenActual ? (analysis?.observedSoldLow ?? null) : live.actualLow,
+      actualHigh: frozenActual ? (analysis?.observedSoldHigh ?? null) : live.actualHigh,
+      adjustedMedian: frozenActual
+        ? (analysis?.adjustedMedianPrice ?? live.adjustedMedian)
+        : live.adjustedMedian,
+      adjustedLow: frozenActual
+        ? (analysis?.adjustedObservedLow ?? live.adjustedLow)
+        : live.adjustedLow,
+      adjustedHigh: frozenActual
+        ? (analysis?.adjustedObservedHigh ?? live.adjustedHigh)
+        : live.adjustedHigh,
+      medianPricePerSqft: frozenActual
+        ? (analysis?.medianPricePerSqft ?? null)
+        : live.medianPricePerSqft,
+      observedSoldLow: frozenActual
+        ? (analysis?.observedSoldLow ?? null)
+        : live.actualLow,
+      observedSoldHigh: frozenActual
+        ? (analysis?.observedSoldHigh ?? null)
+        : live.actualHigh,
+      indicatedLow: analysis?.weightedIndicatedLow ?? (analysis ? null : live.indicatedLow),
+      indicatedMid: analysis?.weightedIndicatedMid ?? (analysis ? null : live.indicatedMid),
+      indicatedHigh: analysis?.weightedIndicatedHigh ?? (analysis ? null : live.indicatedHigh),
+      confidence:
+        live.quality === "INSUFFICIENT" || live.quality === "LIMITED"
+          ? live.quality
+          : (analysis?.confidence ?? live.quality),
+      confidenceReasons: analysis?.confidenceReasons ?? [],
+      marketContext:
+        analysis?.marketContext ??
+        (competitionRaw.length > 0
+          ? "Current listings are competition context, not sold evidence."
+          : "No current competition was selected."),
+      limitedInventory:
+        analysis?.limitedInventory ??
+        (live.quality !== "HIGH" && live.quality !== "GOOD"),
+      searchWidened,
+    },
     soldComps,
     competitionComps,
     comparisonRows: comparisonRows(fallbackSubject, soldComps),
@@ -425,13 +527,20 @@ export function buildCmaPresentationDto(
     brand: {
       displayName: input.brand.displayName,
       logoUrl: absUrl(input.brand.logoUrl, origin),
+      brokerageName: input.brokerageName?.trim() || null,
+      brokerageLogoUrl: absUrl(input.brand.brokerageLogoUrl, origin),
+      website: input.website?.trim() || null,
       primaryColor: input.brand.colors.primary,
       secondaryColor: input.brand.colors.secondary,
+      accentColor: input.brand.colors.accent,
     },
     agent: {
       name: input.agent.name?.trim() || input.agent.email || "Agent",
+      designation: input.agent.designation?.trim() || null,
       email: input.agent.email,
       phone: input.agent.phone,
+      photoUrl: absUrl(input.agent.photoUrl, origin),
+      website: input.agent.website?.trim() || null,
     },
     disclaimer: CMA_MARKET_DISCLAIMER,
     mlsDisclaimer: MLS_DISCLAIMER_TEXT,
