@@ -52,6 +52,8 @@ export type CmaPresentationComp = {
   daysOnMarket: number;
   pricePerSqft: number | null;
   matchExplanation: string;
+  adjustmentAmount: number | null;
+  adjustmentReason: string | null;
 };
 
 export type CmaPresentationField = {
@@ -71,6 +73,7 @@ export type CmaPresentationDto = {
     postalCode: string | null;
     propertyType: string;
     photoUrl: string | null;
+    photos: string[];
     fields: CmaPresentationField[];
     beds: number | null;
     baths: number | null;
@@ -237,6 +240,8 @@ function mapComp(
     daysOnMarket: c.property.daysOnMarket,
     pricePerSqft: pps,
     matchExplanation: matchParts.join(" · ") || "Selected comparable",
+    adjustmentAmount: c.adjustmentAmount ?? null,
+    adjustmentReason: c.adjustmentReason ?? null,
   };
 }
 
@@ -322,6 +327,7 @@ export type BuildCmaPresentationInput = {
   preparedForName?: string | null;
   /** Optional subject photo (canonical listing URL); never invents comps. */
   subjectPhotoUrl?: string | null;
+  subjectPhotoUrls?: string[];
   siteOrigin?: string;
 };
 
@@ -382,7 +388,8 @@ export function buildCmaPresentationDto(
       community: fallbackSubject.community,
       postalCode: fallbackSubject.postalCode,
       propertyType: fallbackSubject.propertyType,
-      photoUrl: absUrl(input.subjectPhotoUrl, origin),
+      photoUrl: (input.subjectPhotoUrls ?? []).find((url) => url.trim()) ?? absUrl(input.subjectPhotoUrl, origin),
+      photos: (input.subjectPhotoUrls ?? []).filter((url) => url.trim()),
       fields: subjectFields(fallbackSubject),
       beds: fallbackSubject.beds,
       baths: fallbackSubject.baths,

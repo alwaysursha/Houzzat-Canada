@@ -89,6 +89,7 @@ export function CmaStudioClient() {
   const [lng, setLng] = useState("");
   const [draftId, setDraftId] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [shareRevoked, setShareRevoked] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [comps, setComps] = useState<CmaSelectedComp[]>([]);
   const [pool, setPool] = useState<CmaSelectedComp[]>([]);
@@ -130,7 +131,7 @@ export function CmaStudioClient() {
   });
   const sold = visible.filter((comp) => comp.role === "SOLD");
   const competition = visible.filter((comp) => comp.role !== "SOLD");
-  const delivery = deliveryReadiness({ token, leadId, revoked: false });
+  const delivery = deliveryReadiness({ token, leadId, revoked: shareRevoked });
 
   function toggleComp(mlsNumber: string) {
     setComps((current) => {
@@ -253,6 +254,7 @@ export function CmaStudioClient() {
       id: string;
       token: string;
       updatedAt: string;
+      revoked?: boolean;
       leadId: string | null;
       recommendedListPrice: number | null;
       recommendationNote: string | null;
@@ -287,6 +289,7 @@ export function CmaStudioClient() {
     const session = data.subject.studioSession;
     setDraftId(data.id);
     setToken(data.token);
+    setShareRevoked(data.revoked === true);
     setUpdatedAt(data.updatedAt);
     setLeadId(data.leadId);
     setOrigin(data.subject.origin ?? "MANUAL");
@@ -327,6 +330,7 @@ export function CmaStudioClient() {
     forgetDraftPointer();
     setDraftId(null);
     setToken(null);
+    setShareRevoked(false);
     setUpdatedAt(null);
     setStep(0);
     setOrigin("MLS");
@@ -541,6 +545,35 @@ export function CmaStudioClient() {
     }
     setMessage(data.stubbed ? "Email was logged without leaving this workspace." : "Email sent with the link only.");
     await loadEvents();
+  }
+
+  async function setShareState(action: "revoke" | "restore") {
+    const expected = updatedAtRef.current;
+    if (!draftId || !expected) return;
+    setPending(true);
+    const res = await fetch(`/api/agent/cma/studio/${draftId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedUpdatedAt: expected,
+        ...(action === "revoke" ? { revoke: true } : { restoreShare: true }),
+      }),
+    });
+    const data = (await res.json()) as { error?: string; updatedAt?: string; revoked?: boolean };
+    setPending(false);
+    if (res.status === 409) {
+      setMessage("Report revision changed. Another device saved a newer draft.");
+      return;
+    }
+    if (!res.ok || !data.updatedAt) {
+      setMessage(data.error ?? "The share link could not be updated.");
+      return;
+    }
+    updatedAtRef.current = data.updatedAt;
+    setUpdatedAt(data.updatedAt);
+    setShareRevoked(data.revoked === true);
+    setMessage(data.revoked ? "Public link revoked. This draft is unchanged." : "Public link restored.");
+    void loadDraftList();
   }
 
   async function loadBrand() {
@@ -830,7 +863,15 @@ export function CmaStudioClient() {
             <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void shareNative()}>Share</button>
             <CmaPrintButton />
             <a className="rounded-lg border px-4 py-2 text-sm" href={`/api/agent/cma/studio/${draftId}/pdf`}>Download PDF</a>
+            <button
+              type="button"
+              className="rounded-lg border px-4 py-2 text-sm"
+              onClick={() => void setShareState(shareRevoked ? "restore" : "revoke")}
+            >
+              {shareRevoked ? "Restore public link" : "Revoke public link"}
+            </button>
           </div>
+          {shareRevoked ? <p className="text-sm">The public link is revoked. The draft remains in this studio.</p> : null}
           <p className="text-sm text-[#1c1917]/60">The PDF link uses the existing renderer. It succeeds only when that account accepts the request. A requested attachment is not described as sent when the renderer fails.</p>
           <div className="flex gap-2">
             <input className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Search a CRM client" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} />

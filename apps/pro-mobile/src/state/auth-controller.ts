@@ -201,8 +201,11 @@ export class MobileAuthController {
         );
 
         if (!refreshRes.ok) {
-          // Only hard sign-out when the refresh credential itself is dead.
-          if (refreshRes.code === "AUTH_REQUIRED") {
+          // A dead or rejected credential cannot be retried. A network failure can.
+          if (
+            refreshRes.code === "AUTH_REQUIRED" ||
+            refreshRes.code === "INVALID_CREDENTIALS"
+          ) {
             await this.signOut();
           }
           return false;

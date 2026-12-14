@@ -154,26 +154,32 @@ export async function generateCmaPdfForReport(input: {
 
   const brand = await resolveWorkspaceBrand(report.workspaceId);
   const snapshot = parseSubjectSnapshot(delivered.subjectSnapshot);
-  const cover = snapshot?.photos?.find((photo) => photo.cover) ?? snapshot?.photos?.[0];
-  let subjectPhotoUrl = await loadSubjectPhotoUrl(report.subjectMls ?? report.listingMls);
-  if (
-    cover &&
-    subjectPhotoKeyMatches({
-      objectKey: cover.objectKey,
-      workspaceId: report.workspaceId,
-      reportId: report.id,
-      photoId: cover.id,
-    })
-  ) {
+  const subjectPhotoUrls: string[] = [];
+  for (const photo of snapshot?.photos ?? []) {
+    if (
+      !subjectPhotoKeyMatches({
+        objectKey: photo.objectKey,
+        workspaceId: report.workspaceId,
+        reportId: report.id,
+        photoId: photo.id,
+      })
+    ) {
+      continue;
+    }
     try {
-      const object = await getChatMediaObject({ objectKey: cover.objectKey });
+      const object = await getChatMediaObject({ objectKey: photo.objectKey });
       if (object) {
-        subjectPhotoUrl = `data:image/jpeg;base64,${Buffer.from(object.bytes).toString("base64")}`;
+        subjectPhotoUrls.push(
+          `data:image/jpeg;base64,${Buffer.from(object.bytes).toString("base64")}`,
+        );
       }
     } catch {
       // Private storage can be unconfigured. The report still renders without this photo.
     }
   }
+  const subjectPhotoUrl =
+    subjectPhotoUrls[0] ??
+    (await loadSubjectPhotoUrl(report.subjectMls ?? report.listingMls));
 
   const dto = buildCmaPresentationDto({
     report: delivered,
@@ -185,6 +191,7 @@ export async function generateCmaPdfForReport(input: {
     },
     preparedForName: report.lead?.customer?.name ?? null,
     subjectPhotoUrl,
+    subjectPhotoUrls,
     siteOrigin: SITE_URL,
   });
 

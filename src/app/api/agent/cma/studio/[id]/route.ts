@@ -55,6 +55,10 @@ const patchSchema = z.object({
   recommendationNote: z.string().max(4000).nullable().optional(),
   narrative: z.string().max(8000).nullable().optional(),
   studioSession: cmaStudioSessionSchema.optional(),
+  revoke: z.literal(true).optional(),
+  restoreShare: z.literal(true).optional(),
+}).refine((value) => !(value.revoke && value.restoreShare), {
+  message: "Choose revoke or restore",
 });
 
 async function loadOwned(request: Request, id: string) {
@@ -102,6 +106,7 @@ export async function GET(request: Request, ctx: Ctx) {
     subjectMls: report.subjectMls,
     leadId: report.leadId,
     summary: report.summary,
+    revoked: Boolean(report.revokedAt),
     recommendedListPrice: report.recommendedListPrice,
     recommendationNote: report.recommendationNote,
     narrative: report.narrative,
@@ -235,11 +240,14 @@ export async function PATCH(request: Request, ctx: Ctx) {
       ...(parsed.data.narrative !== undefined
         ? { narrative: parsed.data.narrative }
         : {}),
+      ...(parsed.data.revoke ? { revokedAt: new Date() } : {}),
+      ...(parsed.data.restoreShare ? { revokedAt: null } : {}),
       ...(nextSnapshot ? { subjectSnapshot: nextSnapshot } : {}),
     },
   });
   return NextResponse.json({
     updatedAt: updated.updatedAt.toISOString(),
+    revoked: Boolean(updated.revokedAt),
     analysis: analysis ?? loaded.report.analysis,
   });
 }

@@ -16,10 +16,12 @@ import { HouzzatProMark, HouzzatProWordmark } from "../components/BrandMark";
 export function SplashScreen({
   error,
   onRetry,
+  onSignOut,
   retrying,
 }: {
   error?: string | null;
   onRetry?: () => void;
+  onSignOut?: () => void;
   retrying?: boolean;
 } = {}) {
   return (
@@ -45,6 +47,16 @@ export function SplashScreen({
                 <Text style={styles.retryBtnText}>
                   {retrying ? "Retrying…" : "Retry connection"}
                 </Text>
+              </TouchableOpacity>
+            ) : null}
+            {onSignOut ? (
+              <TouchableOpacity
+                style={styles.signOutBtn}
+                onPress={onSignOut}
+                disabled={retrying}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.signOutBtnText}>Sign out</Text>
               </TouchableOpacity>
             ) : null}
           </>
@@ -113,5 +125,17 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "700",
+  },
+  signOutBtn: {
+    marginTop: 4,
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  signOutBtnText: {
+    color: "#0B5C49",
+    fontSize: 13,
+    fontWeight: "700",
+    textDecorationLine: "underline",
   },
 });

@@ -45,6 +45,8 @@ export function CmaRadiusMap({
   const markersRef = useRef(markers);
   const modeRef = useRef(mode);
   const drawRef = useRef<(() => void) | null>(null);
+  const draggingRef = useRef(false);
+  const suppressClickRef = useRef(false);
   onRingChangeRef.current = onRingChange;
   onToggleRef.current = onToggle;
   ringRef.current = ring;
@@ -72,7 +74,7 @@ export function CmaRadiusMap({
         .setPopup(new maplibregl.Popup({ offset: 16 }).setText("Subject"))
         .addTo(map);
       const draw = () => {
-        if (!map?.isStyleLoaded()) return;
+        if (!map?.isStyleLoaded() || draggingRef.current) return;
         for (const handle of handles) handle.remove();
         handles.length = 0;
         for (const marker of markersRef.current) {
@@ -93,15 +95,50 @@ export function CmaRadiusMap({
             const vertex = new maplibregl.Marker({ color: "#0f766e", draggable: true })
               .setLngLat([point.lng, point.lat])
               .addTo(map!);
-            vertex.getElement().addEventListener("click", (event) => {
+            const element = vertex.getElement();
+            element.style.touchAction = "none";
+            element.addEventListener("click", (event) => {
               event.stopPropagation();
             });
-            vertex.on("dragend", () => {
-              const position = vertex.getLngLat();
-              const next = ringRef.current.map((item, itemIndex) =>
-                itemIndex === index ? { lng: position.lng, lat: position.lat } : item,
-              );
-              onRingChangeRef.current?.(next);
+            element.addEventListener("pointerdown", (event) => {
+              if (!map) return;
+              event.preventDefault();
+              event.stopPropagation();
+              draggingRef.current = true;
+              map.dragPan.disable();
+              const pointerId = event.pointerId;
+              const move = (moveEvent: PointerEvent) => {
+                if (moveEvent.pointerId !== pointerId || !map) return;
+                const rect = map.getCanvas().getBoundingClientRect();
+                const position = map.unproject([
+                  moveEvent.clientX - rect.left,
+                  moveEvent.clientY - rect.top,
+                ]);
+                vertex.setLngLat(position);
+                const live = ringRef.current.map((item, itemIndex) =>
+                  itemIndex === index ? { lng: position.lng, lat: position.lat } : item,
+                );
+                const source = map.getSource("boundary") as import("maplibre-gl").GeoJSONSource | undefined;
+                source?.setData(ringFeature(live));
+              };
+              const finish = (endEvent: PointerEvent) => {
+                if (endEvent.pointerId !== pointerId) return;
+                window.removeEventListener("pointermove", move);
+                window.removeEventListener("pointerup", finish);
+                window.removeEventListener("pointercancel", finish);
+                draggingRef.current = false;
+                suppressClickRef.current = true;
+                map?.dragPan.enable();
+                const position = vertex.getLngLat();
+                onRingChangeRef.current?.(
+                  ringRef.current.map((item, itemIndex) =>
+                    itemIndex === index ? { lng: position.lng, lat: position.lat } : item,
+                  ),
+                );
+              };
+              window.addEventListener("pointermove", move);
+              window.addEventListener("pointerup", finish);
+              window.addEventListener("pointercancel", finish);
             });
             handles.push(vertex);
           });
@@ -128,6 +165,10 @@ export function CmaRadiusMap({
         draw();
       });
       map.on("click", (event) => {
+        if (suppressClickRef.current) {
+          suppressClickRef.current = false;
+          return;
+        }
         if (modeRef.current !== "polygon") return;
         const target = event.originalEvent.target;
         if (target instanceof Element && target.closest(".maplibregl-marker")) return;

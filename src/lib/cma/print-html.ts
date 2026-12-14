@@ -5,7 +5,8 @@
 import { formatPrice } from "@/lib/listings/constants";
 import type { CmaPresentationDto } from "@/lib/cma/presentation";
 
-function esc(s: string): string {
+function esc(value: unknown): string {
+  const s = typeof value === "string" ? value : value == null ? "" : String(value);
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -36,7 +37,7 @@ function compCard(c: CmaPresentationDto["soldComps"][number], kind: "sold" | "ac
       : money(c.listPrice);
   const priceLabel = kind === "sold" ? "Sold" : "Asking";
   const meta: string[] = [
-    `${c.distanceKm.toFixed(1)} km`,
+    `${Number.isFinite(c.distanceKm) ? c.distanceKm.toFixed(1) : "—"} km`,
     `${c.beds} bd / ${c.baths} ba`,
   ];
   if (c.sqft != null) meta.push(`${c.sqft.toLocaleString("en-CA")} sqft`);
@@ -60,6 +61,11 @@ function compCard(c: CmaPresentationDto["soldComps"][number], kind: "sold" | "ac
         <p class="comp-price"><span>${priceLabel}</span> ${esc(price)}</p>
         <p class="comp-meta">${esc(meta.join(" · "))}</p>
         <p class="comp-match">${esc(c.matchExplanation)}</p>
+        ${
+          c.adjustmentAmount != null
+            ? `<p class="comp-meta">Adjustment ${c.adjustmentAmount > 0 ? "+" : ""}${esc(money(c.adjustmentAmount))}${c.adjustmentReason ? ` · ${esc(c.adjustmentReason)}` : ""}</p>`
+            : ""
+        }
         ${c.outlier ? `<p class="outlier">Possible outlier${c.outlierReason ? `: ${esc(c.outlierReason)}` : ""}</p>` : ""}
         ${c.source === "AGENT" ? `<p class="badge">Agent selected</p>` : ""}
       </div>
@@ -379,6 +385,7 @@ export function renderCmaPrintHtml(dto: CmaPresentationDto): string {
   <section class="page">
     <h2>Subject property</h2>
     ${photoBlock(dto.subject.photoUrl, subjectFull, "subject-hero")}
+    ${(dto.subject.photos ?? []).slice(dto.subject.photoUrl ? 1 : 0).map((url) => photoBlock(url, subjectFull, "subject-hero")).join("")}
     <h3>${esc(subjectFull)}</h3>
     <p class="section-note">${esc(dto.subject.propertyType)}${dto.subject.community ? ` · ${esc(dto.subject.community)}` : ""}${dto.subject.postalCode ? ` · ${esc(dto.subject.postalCode)}` : ""}</p>
     <div class="fields">
