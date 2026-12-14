@@ -4,7 +4,7 @@
  * CMA calls go to an isolated test server, not the production API.
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Linking,
   Platform,
@@ -50,6 +50,9 @@ type Comp = {
 };
 
 type DraftPhoto = { id: string; cover: boolean };
+type DraftListItem = { id: string; subjectAddress: string | null; city: string; updatedAt: string };
+
+let activeCmaDraftId: string | null = null;
 
 export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [step, setStep] = useState(0);
@@ -73,6 +76,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [attachPdf, setAttachPdf] = useState(false);
   const [pdfFallback, setPdfFallback] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [savedDrafts, setSavedDrafts] = useState<DraftListItem[]>([]);
 
   function studioBase(): string | null {
     const decision = cmaStudioApiBase(testOrigin);
@@ -121,9 +125,112 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     setUpdatedAt(saved.updatedAt);
     setToken(saved.token ?? null);
     setShareUrl(saved.shareUrl ?? null);
+    activeCmaDraftId = saved.id;
     setStep(2);
     setMessage("Draft saved. A manual property stays on this report.");
   }
+
+  async function openDraft(id: string) {
+    const apiBase = studioBase();
+    if (!apiBase) return;
+    const res = await mobileApiClient.get<unknown>(`/cma/${id}`, { apiBase });
+    if (!res.ok) {
+      if (activeCmaDraftId === id) activeCmaDraftId = null;
+      setMessage(res.code === "NOT_FOUND" ? "That draft is no longer available." : res.message || "The draft could not be opened.");
+      return;
+    }
+    const body = res.data as {
+      data?: {
+        id: string;
+        token: string;
+        shareUrl: string;
+        updatedAt: string;
+        subjectAddress: string | null;
+        city: string;
+        recommendedListPrice: number | null;
+        recommendationNote: string | null;
+        subjectSnapshot: {
+          origin?: Origin;
+          addressLine: string;
+          city: string;
+          lat: number;
+          lng: number;
+          mlsNumber: string | null;
+          photos?: DraftPhoto[];
+          studioSession?: {
+            step: number;
+            searchMode: SearchMode;
+            ring: Array<{ lat: number; lng: number }>;
+          };
+        } | null;
+        selectedComps: { items: Comp[] } | null;
+      };
+    };
+    const draft = body.data;
+    if (!draft?.subjectSnapshot) {
+      setMessage("That draft is no longer available.");
+      return;
+    }
+    activeCmaDraftId = draft.id;
+    setDraftId(draft.id);
+    setUpdatedAt(draft.updatedAt);
+    setToken(draft.token);
+    setShareUrl(draft.shareUrl);
+    setAddress(draft.subjectSnapshot.addressLine);
+    setCity(draft.subjectSnapshot.city);
+    setLat(String(draft.subjectSnapshot.lat));
+    setLng(String(draft.subjectSnapshot.lng));
+    setMlsNumber(draft.subjectSnapshot.mlsNumber ?? "");
+    setOrigin(draft.subjectSnapshot.origin ?? "MANUAL");
+    setPhotos(draft.subjectSnapshot.photos ?? []);
+    setComps(draft.selectedComps?.items ?? []);
+    setPrice(draft.recommendedListPrice == null ? "" : String(draft.recommendedListPrice));
+    setNote(draft.recommendationNote ?? "");
+    const session = draft.subjectSnapshot.studioSession;
+    if (session) {
+      setStep(session.step);
+      setSearchMode(session.searchMode);
+      setRing(session.ring);
+    } else {
+      setStep((draft.selectedComps?.items.length ?? 0) > 0 ? 3 : 1);
+    }
+    setMessage("Draft restored.");
+  }
+
+  function startNewCma() {
+    activeCmaDraftId = null;
+    setDraftId(null);
+    setUpdatedAt(null);
+    setToken(null);
+    setShareUrl(null);
+    setStep(0);
+    setAddress("");
+    setCity("");
+    setLat("");
+    setLng("");
+    setPhotos([]);
+    setComps([]);
+    setRing([]);
+    setPrice("");
+    setNote("");
+    setMessage("Started a new CMA. The previous draft is unchanged.");
+  }
+
+  useEffect(() => {
+    const decision = cmaStudioApiBase(testOrigin);
+    if (!decision.ok) return;
+    void mobileApiClient.get<unknown>("/cma", { apiBase: decision.base }).then((res) => {
+      if (!res.ok) return;
+      const body = res.data as { data?: { items?: DraftListItem[] } };
+      const items = body.data?.items ?? [];
+      setSavedDrafts(items);
+      if (!activeCmaDraftId && items[0]) void openDraft(items[0].id);
+    });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional mount load
+    if (activeCmaDraftId) void openDraft(activeCmaDraftId);
+    // Resume the in-memory draft after navigation. The server list covers a restart.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function findComps() {
     const apiBase = studioBase();
@@ -314,7 +421,26 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       </View>
       <ScrollView horizontal contentContainerStyle={styles.steps}>
         {STEPS.map((label, index) => (
-          <TouchableOpacity key={label} onPress={() => setStep(index)} style={[styles.step, step === index && styles.stepOn]}>
+          <TouchableOpacity key={label} onPress={() => {
+            setStep(index);
+            const decision = cmaStudioApiBase(testOrigin);
+            if (!decision.ok || !draftId || !updatedAt) return;
+            void mobileApiClient.patch(`/cma/${draftId}`, {
+              expectedUpdatedAt: updatedAt,
+              studioSession: {
+                step: index,
+                searchMode,
+                radiusKm: 1.5,
+                soldAgeDays: 90,
+                expand: searchMode === "radius",
+                ring,
+              },
+            }, { apiBase: decision.base }).then((res) => {
+              if (!res.ok) return;
+              const body = res.data as { data?: { updatedAt?: string } };
+              if (body.data?.updatedAt) setUpdatedAt(body.data.updatedAt);
+            });
+          }} style={[styles.step, step === index && styles.stepOn]}>
             <Text style={[styles.stepText, step === index && styles.stepTextOn]}>{index + 1} {label}</Text>
           </TouchableOpacity>
         ))}
@@ -322,6 +448,13 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       <ScrollView contentContainerStyle={styles.body}>
         {step === 0 ? (
           <View>
+            <TouchableOpacity style={styles.card} onPress={startNewCma}><Text style={styles.cardTitle}>New CMA</Text></TouchableOpacity>
+            {savedDrafts.slice(0, 8).map((draft) => (
+              <TouchableOpacity key={draft.id} style={styles.card} onPress={() => void openDraft(draft.id)}>
+                <Text style={styles.cardTitle}>{draft.subjectAddress || "Untitled draft"}</Text>
+                <Text style={styles.meta}>{draft.city}</Text>
+              </TouchableOpacity>
+            ))}
             {(["MLS", "HISTORICAL", "MANUAL"] as const).map((value) => (
               <TouchableOpacity key={value} style={[styles.card, origin === value && styles.cardOn]} onPress={() => setOrigin(value)}>
                 <Text style={styles.cardTitle}>{value === "MANUAL" ? "Add manually" : value === "MLS" ? "Search MLS" : "Historical listing"}</Text>
