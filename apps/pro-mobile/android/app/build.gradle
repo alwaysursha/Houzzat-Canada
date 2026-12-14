@@ -150,7 +150,13 @@ tasks.register("assertRedesignBaseline", Exec) {
 tasks.register("generateAndroidJsBundle", Exec) {
     workingDir mobileRoot
     environment "COPYFILE_DISABLE", "1"
-    commandLine "node", "scripts/generate-android-bundle.mjs"
+    def bundleFlavor = (project.findProperty("bundleFlavor") ?: "").toString()
+    if (bundleFlavor != "" && bundleFlavor != "dev" && bundleFlavor != "production") {
+        throw new GradleException("bundleFlavor must be dev or production")
+    }
+    def command = ["node", "scripts/generate-android-bundle.mjs"]
+    if (bundleFlavor != "") command.addAll(["--flavor", bundleFlavor])
+    commandLine command
     dependsOn("rejectStaleAndroidJsBundle", "assertRedesignBaseline")
 }
 

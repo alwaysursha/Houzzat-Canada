@@ -225,22 +225,24 @@ export function readFlavorVersion(gradleText, flavor) {
   };
 }
 
-export function packagingAllowed(gradleText, bundleSha256) {
+export function packagingAllowed(gradleText, bundleSha256, flavor) {
   const production = readFlavorVersion(gradleText, "production");
   const dev = readFlavorVersion(gradleText, "dev");
   const failures = [];
+  const lockProduction = flavor !== "dev";
+  const lockDev = flavor !== "production";
   if (production.versionCode !== "20023" && Number(production.versionCode) < 20023) {
     failures.push(`production versionCode ${production.versionCode || "missing"} is below 20023`);
   }
   if (dev.versionCode !== "30053" && Number(dev.versionCode) < 30053) {
     failures.push(`dev versionCode ${dev.versionCode || "missing"} is below 30053`);
   }
-  if (production.versionCode === "20023" && bundleSha256 !== ACCEPTED_BUNDLE_SHA256) {
+  if (lockProduction && production.versionCode === "20023" && bundleSha256 !== ACCEPTED_BUNDLE_SHA256) {
     failures.push(
       "versionCode 20023 is the accepted production candidate and this bundle does not match its packaged SHA-256",
     );
   }
-  if (dev.versionCode === "30053" && bundleSha256 !== ACCEPTED_BUNDLE_SHA256) {
+  if (lockDev && dev.versionCode === "30053" && bundleSha256 !== ACCEPTED_BUNDLE_SHA256) {
     failures.push(
       "versionCode 30053 is the accepted development candidate and this bundle does not match its packaged SHA-256",
     );
@@ -267,6 +269,7 @@ export function verifyBundleState({
   manifest,
   sourceFingerprint: fingerprint,
   gradleText,
+  flavor,
 }) {
   const failures = [];
   if (!bundleBuffer || bundleBuffer.length === 0) failures.push("JavaScript bundle is missing");
@@ -281,7 +284,7 @@ export function verifyBundleState({
     }
     const text = bundleBuffer.toString("utf8");
     failures.push(...assessBundleText(text));
-    if (gradleText) failures.push(...packagingAllowed(gradleText, digest).failures);
+    if (gradleText) failures.push(...packagingAllowed(gradleText, digest, flavor).failures);
   }
   if (manifest && fingerprint && manifest.sourceFingerprint !== fingerprint) {
     failures.push("bundle manifest does not match the current source fingerprint");
