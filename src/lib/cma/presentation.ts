@@ -3,7 +3,7 @@
  * Used by public HTML CMA and print/PDF — never re-runs find-comps.
  */
 
-import { MLS_DISCLAIMER_TEXT } from "@/components/compliance/MlsDisclaimer";
+import { MLS_DISCLAIMER_TEXT } from "@/lib/compliance/mls-disclaimer-text";
 import {
   parseCmaAnalysis,
   parseSelectedComps,

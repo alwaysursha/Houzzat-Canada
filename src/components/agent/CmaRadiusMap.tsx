@@ -92,7 +92,7 @@ export function CmaRadiusMap({
         }
         if (modeRef.current === "polygon") {
           ringRef.current.forEach((point, index) => {
-            const vertex = new maplibregl.Marker({ color: "#0f766e", draggable: true })
+            const vertex = new maplibregl.Marker({ color: "#0f766e", draggable: false })
               .setLngLat([point.lng, point.lat])
               .addTo(map!);
             const element = vertex.getElement();
@@ -147,23 +147,27 @@ export function CmaRadiusMap({
         source?.setData(ringFeature(modeRef.current === "polygon" ? ringRef.current : []));
       };
       drawRef.current = draw;
-      map.on("load", () => {
-        if (!map || map.getSource("boundary")) return;
-        map.addSource("boundary", { type: "geojson", data: ringFeature([]) });
-        map.addLayer({
-          id: "boundary-fill",
-          type: "fill",
-          source: "boundary",
-          paint: { "fill-color": "#0f766e", "fill-opacity": 0.12 },
-        });
-        map.addLayer({
-          id: "boundary-line",
-          type: "line",
-          source: "boundary",
-          paint: { "line-color": "#0f766e", "line-width": 2 },
-        });
+      const boot = () => {
+        if (!map || cancelled || !map.isStyleLoaded()) return;
+        if (!map.getSource("boundary")) {
+          map.addSource("boundary", { type: "geojson", data: ringFeature([]) });
+          map.addLayer({
+            id: "boundary-fill",
+            type: "fill",
+            source: "boundary",
+            paint: { "fill-color": "#0f766e", "fill-opacity": 0.12 },
+          });
+          map.addLayer({
+            id: "boundary-line",
+            type: "line",
+            source: "boundary",
+            paint: { "line-color": "#0f766e", "line-width": 2 },
+          });
+        }
         draw();
-      });
+      };
+      map.on("load", boot);
+      if (map.isStyleLoaded()) boot();
       map.on("click", (event) => {
         if (suppressClickRef.current) {
           suppressClickRef.current = false;

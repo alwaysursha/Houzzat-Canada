@@ -111,7 +111,10 @@ const map = new maplibregl.Map({
   center: [state.lng, state.lat],
   zoom: 13
 });
-map.on("load", function () {
+let boundaryReady = false;
+function drawBoundary() {
+  if (boundaryReady || !map.isStyleLoaded()) return;
+  boundaryReady = true;
   new maplibregl.Marker({ color: "#1c1917" }).setLngLat([state.lng, state.lat]).addTo(map);
   state.markers.forEach(function (marker) {
     const pin = new maplibregl.Marker({ color: marker.selected ? colors[marker.role] : "#a8a29e" })
@@ -168,7 +171,9 @@ map.on("load", function () {
       });
     });
   }
-});
+}
+map.on("load", drawBoundary);
+if (map.isStyleLoaded()) drawBoundary();
 map.on("click", function (event) {
   if (state.mode !== "polygon") return;
   const target = event.originalEvent.target;
