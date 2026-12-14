@@ -72,8 +72,8 @@ export type CmaPresentationDto = {
     propertyType: string;
     photoUrl: string | null;
     fields: CmaPresentationField[];
-    beds: number;
-    baths: number;
+    beds: number | null;
+    baths: number | null;
     sqft: number | null;
     listPrice: number | null;
   };
@@ -155,8 +155,8 @@ function pricePerSqft(
 function subjectFields(subject: CmaSubjectSnapshot): CmaPresentationField[] {
   const condo = isCondoLike(subject.propertyType);
   const fields: CmaPresentationField[] = [
-    { label: "Beds", value: String(subject.beds) },
-    { label: "Baths", value: String(subject.baths) },
+    { label: "Beds", value: subject.beds == null ? "Not recorded" : String(subject.beds) },
+    { label: "Baths", value: subject.baths == null ? "Not recorded" : String(subject.baths) },
   ];
   if (subject.sqft != null) {
     fields.push({ label: "Sqft", value: subject.sqft.toLocaleString("en-CA") });
@@ -252,12 +252,12 @@ function comparisonRows(
   }> = [
     {
       label: "Beds",
-      subject: String(subject.beds),
+      subject: subject.beds == null ? "Not recorded" : String(subject.beds),
       pick: (c) => String(c.beds),
     },
     {
       label: "Baths",
-      subject: String(subject.baths),
+      subject: subject.baths == null ? "Not recorded" : String(subject.baths),
       pick: (c) => String(c.baths),
     },
     {
