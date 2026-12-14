@@ -74,7 +74,7 @@ export function CmaRadiusMap({
         .setPopup(new maplibregl.Popup({ offset: 16 }).setText("Subject"))
         .addTo(map);
       const draw = () => {
-        if (!map?.isStyleLoaded() || draggingRef.current) return;
+        if (!map || draggingRef.current) return;
         for (const handle of handles) handle.remove();
         handles.length = 0;
         for (const marker of markersRef.current) {
@@ -143,30 +143,45 @@ export function CmaRadiusMap({
             handles.push(vertex);
           });
         }
-        const source = map.getSource("boundary") as import("maplibre-gl").GeoJSONSource | undefined;
-        source?.setData(ringFeature(modeRef.current === "polygon" ? ringRef.current : []));
+        if (map.isStyleLoaded()) {
+          const source = map.getSource("boundary") as import("maplibre-gl").GeoJSONSource | undefined;
+          source?.setData(ringFeature(modeRef.current === "polygon" ? ringRef.current : []));
+        }
       };
       drawRef.current = draw;
+      const ensureBoundary = () => {
+        if (!map || cancelled || !map.isStyleLoaded() || map.getSource("boundary")) return;
+        map.addSource("boundary", { type: "geojson", data: ringFeature([]) });
+        map.addLayer({
+          id: "boundary-fill",
+          type: "fill",
+          source: "boundary",
+          paint: { "fill-color": "#0f766e", "fill-opacity": 0.12 },
+        });
+        map.addLayer({
+          id: "boundary-line",
+          type: "line",
+          source: "boundary",
+          paint: { "line-color": "#0f766e", "line-width": 2 },
+        });
+      };
       const boot = () => {
-        if (!map || cancelled || !map.isStyleLoaded()) return;
-        if (!map.getSource("boundary")) {
-          map.addSource("boundary", { type: "geojson", data: ringFeature([]) });
-          map.addLayer({
-            id: "boundary-fill",
-            type: "fill",
-            source: "boundary",
-            paint: { "fill-color": "#0f766e", "fill-opacity": 0.12 },
-          });
-          map.addLayer({
-            id: "boundary-line",
-            type: "line",
-            source: "boundary",
-            paint: { "line-color": "#0f766e", "line-width": 2 },
-          });
-        }
+        if (!map || cancelled) return;
+        ensureBoundary();
         draw();
       };
       map.on("load", boot);
+      map.on("idle", () => {
+        if (!map || cancelled || draggingRef.current) return;
+        if (handles.length === 0) {
+          boot();
+          return;
+        }
+        ensureBoundary();
+        if (!map.isStyleLoaded()) return;
+        const source = map.getSource("boundary") as import("maplibre-gl").GeoJSONSource | undefined;
+        source?.setData(ringFeature(modeRef.current === "polygon" ? ringRef.current : []));
+      });
       if (map.isStyleLoaded()) boot();
       map.on("click", (event) => {
         if (suppressClickRef.current) {
