@@ -17,6 +17,7 @@ import {
   isReservedPlatformHostname,
 } from "../src/lib/tenancy/reserved-domains";
 import { isPlatformMobileBootstrapHost } from "../src/lib/mobile/platform-bootstrap";
+import { isTenantHostnameBoundCrmHost } from "../src/lib/tenancy/tenant-staff-context";
 
 function testDeterministicPlatformHostname() {
   const houzzat = platformHostnameForWorkspaceSlug("houzzat");
@@ -82,6 +83,13 @@ function testUnknownPlatformTenantDeniedWithoutDbRow() {
   assert.equal(blocksTenantHostnameResolution("staging.houzzatpro.com"), "platform_cma_staging");
   assert.equal(parsePlatformTenantHostname("staging.houzzatpro.com"), null);
   assert.equal(platformHostnameForWorkspaceSlug("staging").ok, false);
+  assert.equal(isPlatformMobileBootstrapHost("staging.houzzatpro.com"), false);
+  const previousDomainScope = process.env.TENANT_DOMAIN_SCOPE;
+  process.env.TENANT_DOMAIN_SCOPE = "workspace";
+  assert.equal(isTenantHostnameBoundCrmHost("staging.houzzatpro.com"), false);
+  assert.equal(isTenantHostnameBoundCrmHost("tenant-canary.houzzatpro.com"), true);
+  if (previousDomainScope === undefined) delete process.env.TENANT_DOMAIN_SCOPE;
+  else process.env.TENANT_DOMAIN_SCOPE = previousDomainScope;
 }
 
 function testParsePlatformTenantHostname() {

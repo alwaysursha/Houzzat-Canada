@@ -24,6 +24,7 @@ import type {
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isPlatformMobileBootstrapHost } from "@/lib/mobile/platform-bootstrap";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 import {
   isHouzzatVercelTestHost,
   isVercelTestMasterAdminCredentialsException,
@@ -88,7 +89,8 @@ export async function validateTenantCredentialsAuth(input: {
     (input.request ? extractTrustedRequestHostname(input.request) : null);
 
   // Platform bootstrap host (app.houzzatpro.com) authenticates platform identity globally.
-  if (isPlatformMobileBootstrapHost(hostname)) {
+  // CMA staging uses the same password-proven workspace discovery. It is not a tenant.
+  if (isPlatformMobileBootstrapHost(hostname) || isCmaStagingHostname(hostname)) {
     return { ok: true, isPlatform: true };
   }
 

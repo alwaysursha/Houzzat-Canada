@@ -17,6 +17,7 @@ import { isActiveHostnameBoundReadMode } from "@/lib/crm-read-scope";
 import { isTenantDomainScopeWorkspace } from "@/lib/tenancy/tenant-scope-flags";
 import { isHouzzatProPlatformRoot } from "@/lib/tenancy/reserved-domains";
 import { isPlatformMobileBootstrapHost } from "@/lib/mobile/platform-bootstrap";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 import { executeTenantAuthorityShadow } from "@/lib/tenancy/tenant-authority-shadow";
 
 /**
@@ -55,6 +56,7 @@ export function isTenantHostnameBoundCrmHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase();
   if (isHouzzatProPlatformRoot(host)) return false;
   if (isPlatformMobileBootstrapHost(host)) return false;
+  if (isCmaStagingHostname(host)) return false;
   if (!isTenantDomainScopeWorkspace()) return false;
   // Platform tenant subdomains (*.houzzatpro.com) and verified custom domains
   // (e.g. houzzat.com) are candidate tenant hosts; membership proves access.
