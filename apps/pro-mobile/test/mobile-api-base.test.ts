@@ -105,6 +105,6 @@ assert.equal(beforeFlavors.includes('STAGING_WEB_ORIGIN", "\\"\\"'), true);
 assert.equal(productionFlavor.includes("houzzat-vercel-test"), false);
 assert.equal(devFlavor.includes(approvedStagingOrigin), true);
 assert.equal(devFlavor.includes('STAGING_WEB_ORIGIN", "\\"\\"'), false);
-assert.equal(gradle.includes("versionCode 30055"), true);
+assert.equal(gradle.includes("versionCode 30056"), true);
 
 console.log("mobile-api-base-ok");
