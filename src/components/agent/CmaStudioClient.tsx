@@ -114,6 +114,9 @@ export function CmaStudioClient() {
   const [drafts, setDrafts] = useState<SavedDraft[]>([]);
   const updatedAtRef = useRef<string | null>(null);
   const holdPersist = useRef(false);
+  const saveInFlight = useRef(false);
+  const persistTimer = useRef<number | null>(null);
+  const persistPromise = useRef(Promise.resolve());
   updatedAtRef.current = updatedAt;
 
   const evidence: EvidenceSummary = useMemo(() => summarizeSoldEvidence(comps), [comps]);
@@ -364,36 +367,46 @@ export function CmaStudioClient() {
       holdPersist.current = false;
       return;
     }
-    if (!draftId || !updatedAtRef.current) return;
+    if (saveInFlight.current || !draftId || !updatedAtRef.current) return;
     const session = currentStudioSession({ step, searchMode, radiusKm, soldDays, expand, ring });
-    const handle = window.setTimeout(() => {
+    const reportId = draftId;
+    persistTimer.current = window.setTimeout(() => {
+      if (saveInFlight.current) return;
       const expected = updatedAtRef.current;
       if (!expected) return;
-      void fetch(`/api/agent/cma/studio/${draftId}`, {
+      persistPromise.current = fetch(`/api/agent/cma/studio/${reportId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expectedUpdatedAt: expected, studioSession: session }),
       }).then(async (res) => {
         const data = (await res.json().catch(() => null)) as { updatedAt?: string; error?: string } | null;
-        if (res.status === 409) {
-          setMessage("Report revision changed. Reload this draft before continuing.");
+        if (res.ok && data?.updatedAt) {
+          updatedAtRef.current = data.updatedAt;
+          if (!saveInFlight.current) setUpdatedAt(data.updatedAt);
           return;
         }
-        if (res.ok && data?.updatedAt) setUpdatedAt(data.updatedAt);
+        if (res.status === 409 && !saveInFlight.current) {
+          setMessage("Report revision changed. Reload this draft before continuing.");
+        }
       });
     }, 400);
-    return () => window.clearTimeout(handle);
+    return () => {
+      if (persistTimer.current != null) window.clearTimeout(persistTimer.current);
+    };
   }, [draftId, step, searchMode, radiusKm, soldDays, expand, ring]);
 
   async function findComps() {
-    if (!draftId || !updatedAt) return;
+    if (persistTimer.current != null) window.clearTimeout(persistTimer.current);
+    await persistPromise.current;
+    const expected = updatedAtRef.current;
+    if (!draftId || !expected) return;
     setPending(true);
     setMessage(null);
     const res = await fetch(`/api/agent/cma/studio/${draftId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        expectedUpdatedAt: updatedAt,
+        expectedUpdatedAt: expected,
         radiusKm: Number(radiusKm),
         soldAgeDays: Number(soldDays),
         expand,
@@ -418,6 +431,7 @@ export function CmaStudioClient() {
       setMessage(data.error ?? "Comparable search is unavailable.");
       return;
     }
+    updatedAtRef.current = data.updatedAt;
     setUpdatedAt(data.updatedAt);
     setPool(data.selectedComps ?? []);
     setComps(data.selectedComps ?? []);
@@ -425,22 +439,28 @@ export function CmaStudioClient() {
   }
 
   async function saveEdits(): Promise<boolean> {
-    if (!draftId || !updatedAt) return false;
+    if (persistTimer.current != null) window.clearTimeout(persistTimer.current);
+    await persistPromise.current;
+    const expected = updatedAtRef.current;
+    if (!draftId || !expected) return false;
+    saveInFlight.current = true;
     setPending(true);
     const priceNumber = price.trim() === "" ? null : Number(price);
     const res = await fetch(`/api/agent/cma/studio/${draftId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        expectedUpdatedAt: updatedAt,
+        expectedUpdatedAt: expected,
         selectedComps: comps,
         recommendedListPrice: priceNumber,
         recommendationNote: note.trim() || null,
         leadId,
+        studioSession: currentStudioSession({ step, searchMode, radiusKm, soldDays, expand, ring }),
       }),
     });
     const data = (await res.json()) as { error?: string; updatedAt?: string };
     setPending(false);
+    saveInFlight.current = false;
     if (res.status === 409) {
       setMessage("Report revision changed. Another device saved a newer draft.");
       return false;
@@ -449,6 +469,7 @@ export function CmaStudioClient() {
       setMessage(data.error ?? "The draft could not be saved.");
       return false;
     }
+    updatedAtRef.current = data.updatedAt;
     setUpdatedAt(data.updatedAt);
     setMessage("Draft saved.");
     return true;
@@ -738,7 +759,7 @@ export function CmaStudioClient() {
               ) : null}
             </article>
           ))}
-          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => { void saveEdits(); setStep(4); }}>Save and price</button>
+          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => { void (async () => { const saved = await saveEdits(); if (saved) setStep(4); })(); }}>Save and price</button>
         </section>
       ) : null}
 
@@ -763,7 +784,7 @@ export function CmaStudioClient() {
           <label className="block text-sm">Reasoning
             <textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={4} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
-          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => { void saveEdits(); setStep(5); void loadBrand(); }}>Save and preview</button>
+          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => { void (async () => { const saved = await saveEdits(); if (saved) { setStep(5); void loadBrand(); } })(); }}>Save and preview</button>
         </section>
       ) : null}
 
