@@ -3,6 +3,8 @@
  * so node tests can load callers. index.js copies the native values in once.
  */
 
+import { isApprovedStagingWebOrigin } from "./mobile-api-base";
+
 let devFlavor = false;
 let perfLogs = true;
 let appName = "HouzzatPRO";
@@ -34,4 +36,9 @@ export function appDisplayName(): string {
 
 export function configuredStagingWebOrigin(): string {
   return stagingWebOrigin;
+}
+
+/** Development build whose selected server is the approved staging deployment. */
+export function isStagingMode(): boolean {
+  return devFlavor && isApprovedStagingWebOrigin(stagingWebOrigin);
 }

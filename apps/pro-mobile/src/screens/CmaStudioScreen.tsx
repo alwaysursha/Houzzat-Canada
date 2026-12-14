@@ -25,6 +25,7 @@ import {
 import { mobileApiClient } from "../api/client";
 import { CmaStudioMap, type CmaMapMarker } from "../components/CmaStudioMap";
 import { cmaStudioApiBase, defaultCmaStudioOrigin } from "../lib/cma-studio-api";
+import { isStagingMode } from "../lib/variant-flags";
 import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
 
 const STEPS = ["Subject", "Details", "Comparables", "Adjust", "Pricing", "Preview", "Deliver"] as const;
@@ -327,8 +328,12 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
                 <Text style={styles.meta}>{value === "MANUAL" ? "Never written into the MLS inventory" : "Uses the listing record"}</Text>
               </TouchableOpacity>
             ))}
-            <Field label="Isolated test server" value={testOrigin} onChange={setTestOrigin} />
-            <Text style={styles.meta}>CMA Studio does not call the production API.</Text>
+            {isStagingMode() ? (
+              <Text style={styles.meta}>Staging · {testOrigin}</Text>
+            ) : (
+              <Field label="Isolated test server" value={testOrigin} onChange={setTestOrigin} />
+            )}
+            <Text style={styles.meta}>{isStagingMode() ? "Every request in this build uses staging." : "CMA Studio does not call the production API."}</Text>
             <TouchableOpacity style={styles.primary} onPress={() => setStep(1)}><Text style={styles.primaryText}>Continue</Text></TouchableOpacity>
           </View>
         ) : null}

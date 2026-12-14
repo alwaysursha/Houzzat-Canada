@@ -4,9 +4,9 @@
  * Shell always houzzatpro. No second device model. Prefs unchanged (Stage 5.10).
  */
 
-import { Platform } from "react-native";
 import { mobileApiClient } from "../api/client";
 import { SecureStorage, SECURE_STORAGE_KEYS } from "../storage/secure-storage";
+import { isStagingMode } from "./variant-flags";
 import {
   ensureProAlertsChannel,
   getFcmToken,
@@ -41,6 +41,7 @@ async function readStoredToken(): Promise<string | null> {
 }
 
 export async function registerHouzzatProPush(userId: string): Promise<void> {
+  if (isStagingMode()) return;
   if (!isFcmBridgeAvailable()) return;
   if (!userId) return;
 
@@ -68,7 +69,7 @@ export async function registerHouzzatProPush(userId: string): Promise<void> {
       shell?: string;
     }>("/push/register", {
       token,
-      platform: Platform.OS === "ios" ? "ios" : "android",
+      platform: "android",
       shell: "houzzatpro",
     });
 
@@ -89,10 +90,11 @@ export async function onFcmTokenRefresh(
   token: string,
   userId: string | null,
 ): Promise<void> {
+  if (isStagingMode()) return;
   if (!userId || !token || token.length < 16) return;
   const res = await mobileApiClient.post("/push/register", {
     token,
-    platform: Platform.OS === "ios" ? "ios" : "android",
+    platform: "android",
     shell: "houzzatpro",
   });
   if (res.ok) {
@@ -108,6 +110,7 @@ export async function unregisterHouzzatProPushForLogout(
   userId: string | null,
   accessToken: string | null,
 ): Promise<void> {
+  if (isStagingMode()) return;
   if (!userId) {
     await clearBinding();
     return;

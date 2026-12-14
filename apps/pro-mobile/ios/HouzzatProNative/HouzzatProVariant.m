@@ -24,12 +24,21 @@ RCT_EXPORT_MODULE();
 
 - (NSDictionary *)constantsToExport
 {
+#ifdef DEBUG
+  return @{
+    @"devFlavor": @YES,
+    @"perfLogs": @YES,
+    @"appName": @"HouzzatPRO Staging",
+    @"stagingWebOrigin": @"https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
+  };
+#else
   return @{
     @"devFlavor": @YES,
     @"perfLogs": @YES,
     @"appName": @"HouzzatPRO",
     @"stagingWebOrigin": @"",
   };
+#endif
 }
 
 RCT_EXPORT_METHOD(consumeLegacyWebSessionReset:(RCTPromiseResolveBlock)resolve
