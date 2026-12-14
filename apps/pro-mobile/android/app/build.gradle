@@ -37,9 +37,10 @@ android {
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30056
+            versionCode 30057
             versionName "3.0.0-dev"
-            // versionCode 30055 is the accepted Dev-UI-051 package. 30056 is not built yet.
+            // versionCode 30056 is the accepted Dev-UI-052 package.
+            // versionCode 30055 is the accepted Dev-UI-051 package.
             // versionCode 30054 is the accepted Dev-UI-050 bundle.
             // versionCode 30053 stays reserved for the accepted Dev-UI-049 bundle.
             buildConfigField "boolean", "PUSH_ENABLED", "false"
