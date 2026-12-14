@@ -1,3 +1,4 @@
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 import { Resend } from "resend";
 import {
   fromForStream,
@@ -37,6 +38,9 @@ export async function sendRenderedEmail(input: {
   headers?: Record<string, string>;
   attachments?: { filename: string; content: Buffer }[];
 }): Promise<SendEmailResult> {
+  if (isIsolatedCmaStagingRuntime()) {
+    return { ok: false, status: "failed", error: "Email is disabled on staging." };
+  }
   if (!isResendConfigured()) {
     console.info(
       "[email:stub]",

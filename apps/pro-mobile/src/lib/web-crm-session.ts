@@ -43,6 +43,7 @@ const RESERVED_SLUGS = [
   "cdn",
   "static",
   "assets",
+  "staging",
 ] as const;
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

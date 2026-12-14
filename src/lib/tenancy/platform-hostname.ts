@@ -28,6 +28,7 @@ export const RESERVED_PLATFORM_WORKSPACE_SLUGS = [
   "cdn",
   "static",
   "assets",
+  "staging",
 ] as const;
 
 const WORKSPACE_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

@@ -117,6 +117,49 @@ dependencies {
 
 apply plugin: "com.google.gms.google-services"
 
+// Dedicated staging builds must name an approved non-production origin.
+// Production variants do not depend on this task.
+def approvedDevStagingOrigin = "https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app"
+
+tasks.register("assertDevStagingOrigin") {
+    doLast {
+        def text = file("build.gradle").getText("UTF-8")
+        def devSection = text.substring(text.indexOf("dev {"))
+        def matcher = (devSection =~ /STAGING_WEB_ORIGIN", "\\"([^"]*)\\"/)
+        def origins = []
+        while (matcher.find()) {
+            origins << matcher.group(1)
+        }
+        def origin = origins ? origins[0].trim() : ""
+        def host = ""
+        try {
+            host = origin ? new URI(origin).host?.toLowerCase() : ""
+        } catch (Exception ignored) {
+            host = ""
+        }
+        def pointsAtProduction = (
+            !host ||
+            host == "app.houzzatpro.com" ||
+            host == "houzzat.com" ||
+            host == "www.houzzat.com" ||
+            host == "houzzatpro.com" ||
+            host == "www.houzzatpro.com"
+        )
+        if (!origin || pointsAtProduction || origin != approvedDevStagingOrigin) {
+            throw new GradleException(
+                "Dedicated staging build refused: staging origin is missing, empty, or points at production."
+            )
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    def n = task.name
+    if (n.startsWith("preDev") && n.endsWith("Build")) {
+        task.dependsOn("assertDevStagingOrigin")
+    }
+}
+
 // Dev has no Firebase Android client yet. Skip its Google Services task so the
 // production client in google-services.json is left unchanged and login can
 // still be tested. Production variants still process that file.

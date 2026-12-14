@@ -23,6 +23,7 @@ import {
 } from "@/lib/roles";
 import { HIGH_OCTANE_COMMUNITY_GUIDES } from "@/lib/tenancy/templates/high-octane-community-guides";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 import { NextResponse, type NextRequest } from "next/server";
 
 const HIGH_OCTANE_COMMUNITY_SLUGS = new Set(
@@ -54,6 +55,13 @@ function isHouzzatProPlatformRootHost(host: string): boolean {
   return normalized === "houzzatpro.com" || normalized === "www.houzzatpro.com";
 }
 
+function withStagingRobots(request: NextRequest, response: NextResponse) {
+  if (isCmaStagingHostname(request.headers.get("host"))) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
+  return response;
+}
+
 function redirectToSignIn(
   request: NextRequest,
   callbackPath: string,
@@ -63,14 +71,14 @@ function redirectToSignIn(
   signInUrl.pathname = options?.pro ? "/pro/sign-in" : "/auth/sign-in";
   signInUrl.search = "";
   signInUrl.searchParams.set("callbackUrl", callbackPath);
-  return NextResponse.redirect(signInUrl);
+  return withStagingRobots(request, NextResponse.redirect(signInUrl));
 }
 
 function redirectToPath(request: NextRequest, pathname: string) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
   url.search = "";
-  return NextResponse.redirect(url);
+  return withStagingRobots(request, NextResponse.redirect(url));
 }
 
 function isComingSoonBypass(pathname: string) {
@@ -122,7 +130,7 @@ export default auth((request) => {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     url.search = "";
-    return NextResponse.redirect(url, 308);
+    return withStagingRobots(request, NextResponse.redirect(url, 308));
   }
   const session = request.auth;
   const shellHint = readShellHint(request);
@@ -132,7 +140,7 @@ export default auth((request) => {
     if (host && !isHouzzatProPlatformRootHost(host)) {
       const url = request.nextUrl.clone();
       url.pathname = "/api/tenancy/favicon";
-      return NextResponse.rewrite(url);
+      return withStagingRobots(request, NextResponse.rewrite(url));
     }
   }
 
@@ -189,7 +197,7 @@ export default auth((request) => {
     if (!session?.user) {
       return redirectToSignIn(request, HOUZZATPRO_START_PATH, { pro: true });
     }
-    return NextResponse.next();
+    return withStagingRobots(request, NextResponse.next());
   }
 
   if (pathname.startsWith("/admin")) {
@@ -310,6 +318,9 @@ export default auth((request) => {
     },
   });
   response.headers.set("x-houzzat-request-path", pathname);
+  if (isCmaStagingHostname(request.headers.get("host"))) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
   // Private commercial proposals must never be shared-cacheable across users.
   if (pathname.startsWith("/subscribe/") || pathname.startsWith("/cma/")) {
     response.headers.set(

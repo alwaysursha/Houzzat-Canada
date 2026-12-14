@@ -3,8 +3,10 @@ import {
   EMAIL_VERIFY_NUDGE_CRON,
   runVerifyEmailNudgeJob,
 } from "@/lib/auth/verify-email-nudge";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 function authorizeVerifyEmailNudgeCron(request: Request): boolean {
+  if (isIsolatedCmaStagingRuntime()) return false;
   const secret =
     process.env.VERIFY_EMAIL_NUDGE_CRON_SECRET?.trim() ||
     process.env.MONITOR_CRON_SECRET?.trim() ||

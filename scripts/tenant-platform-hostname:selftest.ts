@@ -79,6 +79,9 @@ function testUnknownPlatformTenantDeniedWithoutDbRow() {
   assert.equal(parsePlatformTenantHostname("unknown.houzzatpro.com")?.slug, "unknown");
   assert.equal(blocksTenantHostnameResolution("unknown.houzzatpro.com"), null);
   assert.equal(blocksTenantHostnameResolution("tenant-canary.houzzatpro.com"), null);
+  assert.equal(blocksTenantHostnameResolution("staging.houzzatpro.com"), "platform_cma_staging");
+  assert.equal(parsePlatformTenantHostname("staging.houzzatpro.com"), null);
+  assert.equal(platformHostnameForWorkspaceSlug("staging").ok, false);
 }
 
 function testParsePlatformTenantHostname() {
