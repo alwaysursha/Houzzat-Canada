@@ -91,8 +91,12 @@ export class MobileApiClient {
 
   private endpointUrl(
     endpoint: string,
+    apiBase?: string,
   ): { ok: true; url: string } | { ok: false; code: ApiErrorCode; message: string } {
     const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+    if (apiBase) {
+      return { ok: true, url: `${apiBase.replace(/\/+$/, "")}${cleanEndpoint}` };
+    }
     if (this.baseUrl !== MOBILE_V2_API_BASE_URL) {
       return { ok: true, url: `${this.baseUrl}${cleanEndpoint}` };
     }
@@ -110,7 +114,7 @@ export class MobileApiClient {
     endpoint: string,
     options: RequestOptions = {},
   ): Promise<ApiResponse<T>> {
-    const located = this.endpointUrl(endpoint);
+    const located = this.endpointUrl(endpoint, options.apiBase);
     if (!located.ok) return located;
     const url = located.url;
     const timeoutMs = options.timeoutMs ?? 15000;

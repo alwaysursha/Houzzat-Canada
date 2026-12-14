@@ -93,4 +93,6 @@ export interface RequestOptions extends RequestInit {
   cache?: "default" | "reload";
   /** Return the body bytes instead of JSON. Do not cache. */
   binary?: boolean;
+  /** CMA Studio calls an isolated test server. Other CRM calls ignore this. */
+  apiBase?: string;
 }

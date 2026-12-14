@@ -32,8 +32,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>HouzzatPRO uses the camera so you can photograph the subject property for a CMA.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>HouzzatPRO uses the microphone so you can record a voice message in a conversation.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>HouzzatPRO uses your photo library so you can add subject property photos to a CMA.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
