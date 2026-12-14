@@ -29,7 +29,7 @@ RCT_EXPORT_MODULE();
     @"devFlavor": @YES,
     @"perfLogs": @YES,
     @"appName": @"HouzzatPRO Staging",
-    @"stagingWebOrigin": @"https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
+    @"stagingWebOrigin": @"https://staging.houzzatpro.com",
   };
 #else
   return @{

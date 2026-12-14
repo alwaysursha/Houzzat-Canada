@@ -4,7 +4,7 @@
  * Every other build rejects the production API, which does not contain this feature branch.
  */
 
-import { isApprovedStagingWebOrigin, resolveMobileApiBase } from "./mobile-api-base";
+import { isApprovedStagingWebOrigin, isBlockedStagingPage, resolveMobileApiBase } from "./mobile-api-base";
 import { configuredStagingWebOrigin, isStagingMode } from "./variant-flags";
 
 const PRODUCTION_HOSTS = new Set([
@@ -55,6 +55,12 @@ export function cmaStudioApiBase(
     return { ok: false, reason: "The test server address is not valid." };
   }
   const host = url.hostname.toLowerCase();
+  if (isBlockedStagingPage(raw)) {
+    return {
+      ok: false,
+      reason: "That server is not the permanent HouzzatPRO staging host.",
+    };
+  }
   if (
     PRODUCTION_HOSTS.has(host) ||
     host.endsWith(".houzzatpro.com") ||

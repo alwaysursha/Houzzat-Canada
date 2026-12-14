@@ -8,9 +8,9 @@
 export const PRODUCTION_WEB_ORIGIN = "https://app.houzzatpro.com";
 export const PRODUCTION_MOBILE_API_BASE = `${PRODUCTION_WEB_ORIGIN}/api/mobile/v2`;
 
-/** Branch preview for feat/cma-studio-v2. Deployment-specific hosts are not approved. */
+/** Permanent staging host. The protected branch alias is not approved. */
 export const APPROVED_STAGING_WEB_ORIGINS = [
-  "https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
+  "https://staging.houzzatpro.com",
 ] as const;
 
 /** Hosts that belong to another staging effort. Mobile Dev must not call them. */
@@ -18,6 +18,7 @@ export const BLOCKED_STAGING_WEB_ORIGINS = [
   "http://localhost:3010",
   "http://127.0.0.1:3010",
   "https://high-octane-staging-git-feature-high-octane-roya-f9a2c5-houzzat.vercel.app",
+  "https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
 ] as const;
 
 export type ApiBaseDecision =
