@@ -37,13 +37,14 @@ android {
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30054
+            versionCode 30055
             versionName "3.0.0-dev"
+            // versionCode 30054 is the accepted Dev-UI-050 bundle.
             // versionCode 30053 stays reserved for the accepted Dev-UI-049 bundle.
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"
             buildConfigField "boolean", "PERF_LOGS", "true"
-            buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+            buildConfigField "String", "STAGING_WEB_ORIGIN", "\"https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app\""
             manifestPlaceholders = [usesCleartextTraffic: "true"]
         }
     }

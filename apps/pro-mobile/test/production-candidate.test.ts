@@ -100,7 +100,7 @@ assert.equal(mainManifest.includes("houzzat_pro_alerts"), true);
 assert.equal(mainManifest.includes('tools:node="remove"'), false);
 
 assert.equal(mainStrings.includes(">HouzzatPRO<"), true);
-assert.equal(devStrings.includes(">HouzzatPRO Dev<"), true);
+assert.equal(devStrings.includes(">HouzzatPRO Staging<"), true);
 
 assert.equal(variant.includes("consumeLegacyWebSessionReset"), true);
 assert.equal(variant.includes("document.cookie"), false);

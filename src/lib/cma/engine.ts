@@ -598,7 +598,10 @@ export async function findAdvancedCompsFromSubject(input: {
       soldAt: Prisma.ListingWhereInput["soldAt"];
     },
   ): Prisma.ListingWhereInput => ({
-    dataSource: "mls",
+    dataSource:
+      process.env.STAGING_DATABASE_BRANCH_ID === "br-divine-base-axlbztal"
+        ? { in: ["mls", "synthetic"] }
+        : "mls",
     transactionType: "SALE",
     segment: { in: ["RESIDENTIAL", "COMMERCIAL"] },
     propertyType: { in: types },

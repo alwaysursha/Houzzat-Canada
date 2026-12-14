@@ -97,6 +97,10 @@ const productionApi = cmaStudioApiBase("https://app.houzzatpro.com");
 assert.equal(productionApi.ok, false);
 const testApi = cmaStudioApiBase("http://10.0.2.2:3456");
 assert.equal(testApi.ok && testApi.base, "http://10.0.2.2:3456/api/mobile/v2");
+const stagingHost = cmaStudioApiBase(
+  "https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
+);
+assert.equal(stagingHost.ok, false);
 const live = {
   subjectSnapshot: { version: 1 },
   selectedComps: { version: 1, items: [] },

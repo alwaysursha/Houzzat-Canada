@@ -6,6 +6,7 @@
 
 import { mobileApiClient } from "../api/client";
 import { SecureStorage, SECURE_STORAGE_KEYS } from "../storage/secure-storage";
+import { isStagingMode } from "./variant-flags";
 import {
   ensureProAlertsChannel,
   getFcmToken,
@@ -40,6 +41,7 @@ async function readStoredToken(): Promise<string | null> {
 }
 
 export async function registerHouzzatProPush(userId: string): Promise<void> {
+  if (isStagingMode()) return;
   if (!isFcmBridgeAvailable()) return;
   if (!userId) return;
 
@@ -88,6 +90,7 @@ export async function onFcmTokenRefresh(
   token: string,
   userId: string | null,
 ): Promise<void> {
+  if (isStagingMode()) return;
   if (!userId || !token || token.length < 16) return;
   const res = await mobileApiClient.post("/push/register", {
     token,
@@ -107,6 +110,7 @@ export async function unregisterHouzzatProPushForLogout(
   userId: string | null,
   accessToken: string | null,
 ): Promise<void> {
+  if (isStagingMode()) return;
   if (!userId) {
     await clearBinding();
     return;
