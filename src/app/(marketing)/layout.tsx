@@ -77,11 +77,27 @@ import {
 import { PlatformMarketingFooter } from "@/components/platform/public/PlatformMarketingFooter";
 import { PlatformMarketingHeader } from "@/components/platform/public/PlatformMarketingHeader";
 import { isHouzzatProOwnedChromeRequest } from "@/lib/platform/public/public-site-paths";
+import { isPublicCmaSharePath } from "@/lib/cma/share-access";
 
 /** Hostname-aware tenancy — must not be statically generated (see tenancy-cache-policy). */
 export const dynamic = "force-dynamic";
 
+/** The report page owns its brand. A preview host is not a tenant website. */
+async function isPublicCmaShareRequest(): Promise<boolean> {
+  const headerStore = await headers();
+  const raw =
+    headerStore.get("x-houzzat-request-path") ??
+    headerStore.get("next-url") ??
+    "";
+  return isPublicCmaSharePath(raw);
+}
+
 export async function generateMetadata(): Promise<Metadata> {
+  if (await isPublicCmaShareRequest()) {
+    return {
+      robots: { index: false, follow: false, nocache: true },
+    };
+  }
   if (await isHouzzatProPlatformBootstrapRequest()) {
     return { title: PLATFORM_PRODUCT_NAME, robots: { index: false, follow: false } };
   }
@@ -157,6 +173,10 @@ export default async function MarketingLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  if (await isPublicCmaShareRequest()) {
+    return <>{children}</>;
+  }
+
   if (await isHouzzatProPlatformBootstrapRequest()) {
     return <>{children}</>;
   }

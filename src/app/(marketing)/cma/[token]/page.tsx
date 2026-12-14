@@ -18,19 +18,31 @@ import { buildLegacyHouzzatBrand } from "@/lib/tenancy/legacy-houzzat-brand";
 
 type Params = { params: Promise<{ token: string }> };
 
+export const dynamic = "force-dynamic";
+
+function cmaShareMetadata(title: string, description: string): Metadata {
+  return {
+    ...noIndexMetadata(title),
+    description,
+    openGraph: { title, description },
+    twitter: { title, description },
+  };
+}
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { token } = await params;
   const report = await prisma.cmaReport.findUnique({ where: { token } });
-  if (!report) return noIndexMetadata("CMA");
+  if (!report) return cmaShareMetadata("CMA", "This report is unavailable.");
   const subjectSnap = parseSubjectSnapshot(report.subjectSnapshot);
   const access = shareLinkState({
     revokedAt: report.revokedAt,
     shareExpiresAt: subjectSnap?.shareExpiresAt,
     now: new Date(),
   });
-  if (access !== "open") return noIndexMetadata("CMA");
-  return noIndexMetadata(
+  if (access !== "open") return cmaShareMetadata("CMA", "This report is unavailable.");
+  return cmaShareMetadata(
     `CMA · ${report.subjectAddress ?? report.city}`,
+    "Comparable market analysis",
   );
 }
 

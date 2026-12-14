@@ -16,7 +16,7 @@ import {
 import { clearCmaPdfCache, cmaPdfCacheKey, renderCachedPdf } from "../../../src/lib/cma/pdf-cache.ts";
 import { emailDeliveryDecision, planCmaPdfAttachment } from "../../../src/lib/cma/pdf-attachment.ts";
 import { reportForPublicDelivery } from "../../../src/lib/cma/published-revision.ts";
-import { shareLinkState } from "../../../src/lib/cma/share-access.ts";
+import { shareLinkState, isPublicCmaSharePath } from "../../../src/lib/cma/share-access.ts";
 import { cmaStudioApiBase } from "../src/lib/cma-studio-api.ts";
 
 const ring = [
@@ -78,6 +78,10 @@ assert.equal(
   "expired",
 );
 assert.equal(shareLinkState({ revokedAt: null, shareExpiresAt: null, now }), "open");
+assert.equal(isPublicCmaSharePath("/cma/cmxmqyjdb000002lrdpmvc81l"), true);
+assert.equal(isPublicCmaSharePath("/cma/cmxmqyjdb000002lrdpmvc81l?open=1"), true);
+assert.equal(isPublicCmaSharePath("/agent/cma/studio"), false);
+assert.equal(isPublicCmaSharePath("/cma"), false);
 const agentStudio = readFileSync(
   new URL("../../../src/app/api/agent/cma/studio/[id]/route.ts", import.meta.url),
   "utf8",

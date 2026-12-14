@@ -22,3 +22,19 @@ export function shareLinkState(input: {
 export function defaultShareExpiry(now: Date): string {
   return new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
 }
+
+/** Public share document. Not a tenant website path and not the agent studio. */
+export function isPublicCmaSharePath(raw: string): boolean {
+  const withoutQuery = raw.split("?")[0] ?? "";
+  const path = withoutQuery.startsWith("http")
+    ? (() => {
+        try {
+          return new URL(withoutQuery).pathname;
+        } catch {
+          return withoutQuery;
+        }
+      })()
+    : withoutQuery;
+  const normalized = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  return /^\/cma\/[a-z0-9]{8,}$/i.test(normalized);
+}

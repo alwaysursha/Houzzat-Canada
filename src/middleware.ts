@@ -311,7 +311,7 @@ export default auth((request) => {
   });
   response.headers.set("x-houzzat-request-path", pathname);
   // Private commercial proposals must never be shared-cacheable across users.
-  if (pathname.startsWith("/subscribe/")) {
+  if (pathname.startsWith("/subscribe/") || pathname.startsWith("/cma/")) {
     response.headers.set(
       "Cache-Control",
       "private, no-store, no-cache, max-age=0, must-revalidate",
