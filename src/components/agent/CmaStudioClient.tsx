@@ -5,12 +5,10 @@ import { CmaRadiusMap } from "@/components/agent/CmaRadiusMap";
 import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
 import { buildAgentComparable } from "@/lib/cma/studio-manual-comp";
 import { STUDIO_PROPERTY_TYPES } from "@/lib/cma/studio-subject";
-import {
-  cmaNativeShare,
-  cmaShareUrl,
-  cmaWhatsAppHref,
-  deliveryReadiness,
-} from "@/lib/cma/studio-share";
+import { deliveryReadiness } from "@/lib/cma/studio-share";
+
+const LEAD_ATTESTATION =
+  "I confirm I have documented the applicable permission or lawful basis to contact this lead.";
 import {
   summarizeSoldEvidence,
   soldEvidencePrice,
@@ -124,15 +122,19 @@ export function CmaStudioClient() {
   const [searchMode, setSearchMode] = useState<"radius" | "polygon">("radius");
   const [ring, setRing] = useState<Array<{ lat: number; lng: number }>>([]);
   const [photos, setPhotos] = useState<Array<{ id: string; cover: boolean }>>([]);
-  const [attachPdf, setAttachPdf] = useState(false);
-  const [pdfFallback, setPdfFallback] = useState(false);
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
   const [clientQuery, setClientQuery] = useState("");
   const [clients, setClients] = useState<ClientHit[]>([]);
   const [leadId, setLeadId] = useState<string | null>(null);
   const [brand, setBrand] = useState<Brand | null>(null);
-  const [clientPhone, setClientPhone] = useState<string | null>(null);
+  const [recipientName, setRecipientName] = useState("");
+  const [invitationExpiresAt, setInvitationExpiresAt] = useState<string | null>(null);
+  const [newLeadName, setNewLeadName] = useState("");
+  const [newLeadEmail, setNewLeadEmail] = useState("");
+  const [newLeadPhone, setNewLeadPhone] = useState("");
+  const [newLeadAddress, setNewLeadAddress] = useState("");
+  const [newLeadAttested, setNewLeadAttested] = useState(false);
   const [events, setEvents] = useState<Array<{ action: string; summary: string; createdAt: string }>>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -242,6 +244,7 @@ export function CmaStudioClient() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         leadId,
+        recipientName: recipientName.trim() || null,
         subject: subjectFields(originOverride),
       }),
     });
@@ -347,6 +350,8 @@ export function CmaStudioClient() {
       updatedAt: string;
       revoked?: boolean;
       leadId: string | null;
+      recipientName?: string | null;
+      invitationExpiresAt?: string | null;
       recommendedListPrice: number | null;
       recommendationNote: string | null;
       subject: {
@@ -391,6 +396,8 @@ export function CmaStudioClient() {
     setShareRevoked(data.revoked === true);
     setUpdatedAt(data.updatedAt);
     setLeadId(data.leadId);
+    setRecipientName(data.recipientName ?? "");
+    setInvitationExpiresAt(data.invitationExpiresAt ?? null);
     setOrigin(data.subject.origin ?? "MANUAL");
     setAddressLine(data.subject.addressLine);
     setCity(data.subject.city);
@@ -594,6 +601,7 @@ export function CmaStudioClient() {
         recommendedListPrice: priceNumber,
         recommendationNote: note.trim() || null,
         leadId,
+        recipientName: recipientName.trim() || null,
         studioSession: currentStudioSession({ step, searchMode, radiusKm, soldDays, expand, ring }),
       }),
     });
@@ -622,63 +630,91 @@ export function CmaStudioClient() {
     setEvents(data.events ?? []);
   }
 
-  async function copyLink() {
-    if (!token || !draftId) return;
-    const url = cmaShareUrl(window.location.origin, token);
-    await navigator.clipboard.writeText(url);
-    setMessage("Share link copied.");
-    const copied = await fetch(`/api/agent/cma/studio/${draftId}/engagement`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "CMA_LINK_COPIED" }),
-    });
-    const copiedBody = (await copied.json().catch(() => null)) as { updatedAt?: string | null } | null;
-    if (copiedBody?.updatedAt) setUpdatedAt(copiedBody.updatedAt);
-    await loadEvents();
-  }
-
-  async function shareNative() {
-    if (!token) return;
-    const url = cmaShareUrl(window.location.origin, token);
-    const payload = cmaNativeShare({ address: addressLine || city, url });
-    if (typeof navigator.share === "function") {
-      await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
+  async function createProspect() {
+    if (!newLeadAttested) {
+      setMessage("Confirm permission to contact this lead before creating it.");
       return;
     }
-    await navigator.clipboard.writeText(payload.text);
-    setMessage("Sharing is unavailable in this browser. The message was copied.");
+    setPending(true);
+    const res = await fetch("/api/agent/leads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newLeadName.trim(),
+        email: newLeadEmail.trim() || undefined,
+        phone: newLeadPhone.trim() || undefined,
+        sendWelcomeEmail: false,
+        profiles: { buyer: true, seller: Boolean(newLeadAddress.trim()) },
+        ...(newLeadAddress.trim()
+          ? { sellerProperty: { address: newLeadAddress.trim() } }
+          : {}),
+        attestation: { confirmed: true, statement: LEAD_ATTESTATION },
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      error?: string;
+      message?: string;
+      leadId?: string;
+      matches?: Array<{ leadId?: string }>;
+    } | null;
+    setPending(false);
+    if (res.status === 409) {
+      const existing = data?.matches?.find((match) => match.leadId)?.leadId;
+      if (existing) {
+        setLeadId(existing);
+        setMessage("That contact already exists in this workspace. The existing lead was selected.");
+        return;
+      }
+      setMessage(data?.message ?? data?.error ?? "A matching lead already exists.");
+      return;
+    }
+    if (!res.ok || !data?.leadId) {
+      setMessage(data?.error ?? data?.message ?? "The lead was not created.");
+      return;
+    }
+    setLeadId(data.leadId);
+    setNewLeadAttested(false);
+    setMessage("Prospective lead created. No welcome email was sent.");
   }
 
-  async function emailClient() {
-    if (!draftId || !delivery.canEmail) {
-      setMessage(delivery.emailBlock);
+  async function sendInvitation(
+    channel: "email" | "sms" | "whatsapp" | "chat" | "link",
+    renew = false,
+  ) {
+    if (!draftId) return;
+    if (!renew && !delivery.canShare) {
+      setMessage(delivery.shareBlock);
       return;
     }
     const saved = await saveEdits();
     if (!saved) return;
     setPending(true);
-    const res = await fetch(`/api/agent/cma/studio/${draftId}/email`, {
+    const res = await fetch(`/api/agent/cma/studio/${draftId}/invitation`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attachPdf, pdfFallback: pdfFallback ? "link" : "none" }),
+      body: JSON.stringify(renew ? { channel: "link", renew: true } : { channel }),
     });
-    const data = (await res.json()) as { error?: string; stubbed?: boolean; attachment?: string };
+    const data = (await res.json()) as {
+      error?: string;
+      message?: string;
+      url?: string;
+      whatsAppHref?: string | null;
+      expiresAt?: string;
+    };
     setPending(false);
     if (!res.ok) {
-      setMessage(data.error ?? "The email was not sent.");
+      setMessage(data.error ?? "The invitation was not sent.");
       return;
     }
-    if (data.attachment === "unavailable") {
-      setMessage("The PDF attachment could not be generated. The link was sent because link-only fallback was selected.");
-      await loadEvents();
-      return;
+    if (data.expiresAt) setInvitationExpiresAt(data.expiresAt);
+    setShareRevoked(false);
+    if (channel === "whatsapp" && data.whatsAppHref) {
+      window.open(data.whatsAppHref, "_blank", "noopener,noreferrer");
     }
-    if (data.attachment === "pdf") {
-      setMessage(data.stubbed ? "The PDF attachment was recorded without leaving this workspace." : "Email sent with the PDF attached.");
-      await loadEvents();
-      return;
+    if (channel === "link" && data.url && !renew) {
+      await navigator.clipboard.writeText(data.url).catch(() => undefined);
     }
-    setMessage(data.stubbed ? "Email was logged without leaving this workspace." : "Email sent with the link only.");
+    setMessage(data.message ?? "Invitation ready.");
     await loadEvents();
   }
 
@@ -1091,59 +1127,66 @@ export function CmaStudioClient() {
       {showWorkflow && step === 6 && token ? (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <h2 className="text-xl">Deliver</h2>
-          <p className="text-sm">Share link <span className="font-medium">/cma/{token}</span>. The public page uses this workspace’s branding and refuses a revoked report.</p>
+          <p className="text-sm">Download or print the full report yourself. A client sees sold information only after you invite their lead and they sign in.</p>
           <div className="flex flex-wrap gap-2">
-            <a className="rounded-lg border px-4 py-2 text-sm" href={`/cma/${token}`} target="_blank" rel="noreferrer">Open branded report</a>
-            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void copyLink()}>Copy link</button>
-            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => {
-              const href = cmaWhatsAppHref({
-                url: cmaShareUrl(window.location.origin, token),
-                address: addressLine || city,
-                phone: clientPhone,
-              });
-              window.open(href, "_blank", "noopener,noreferrer");
-            }}>WhatsApp</button>
-            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void shareNative()}>Share</button>
             <CmaPrintButton />
             <a className="rounded-lg border px-4 py-2 text-sm" href={`/api/agent/cma/studio/${draftId}/pdf`}>Download PDF</a>
             <button
               type="button"
               className="rounded-lg border px-4 py-2 text-sm"
-              onClick={() => void setShareState(shareRevoked ? "restore" : "revoke")}
+              disabled={!leadId || pending}
+              onClick={() => void setShareState("revoke")}
             >
-              {shareRevoked ? "Restore public link" : "Revoke public link"}
+              Revoke invitation
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border px-4 py-2 text-sm"
+              disabled={!leadId || pending}
+              onClick={() => void sendInvitation("link", true)}
+            >
+              Renew access
             </button>
           </div>
-          {shareRevoked ? <p className="text-sm">The public link is revoked. The draft remains in this studio.</p> : null}
-          <p className="text-sm text-[#1c1917]/60">The PDF link uses the existing renderer. It succeeds only when that account accepts the request. A requested attachment is not described as sent when the renderer fails.</p>
+          {shareRevoked ? <p className="text-sm">The invitation is revoked. This draft remains available to you.</p> : null}
+          {invitationExpiresAt ? <p className="text-sm text-[#1c1917]/60">Invitation expires {new Date(invitationExpiresAt).toLocaleString()}.</p> : null}
+          <label className="block text-sm">Recipient name on the PDF (optional)
+            <input className="mt-1 w-full rounded-lg border px-3 py-2" value={recipientName} onChange={(event) => setRecipientName(event.target.value)} />
+          </label>
           <div className="flex gap-2">
-            <input className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Search a CRM client" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} />
-            <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white" onClick={() => void searchClients()}>Find client</button>
+            <input className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" placeholder="Search an existing lead" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} />
+            <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white" onClick={() => void searchClients()}>Find lead</button>
           </div>
           <ul className="space-y-2 text-sm">
             {clients.map((client) => (
               <li key={client.id}>
-                <button type="button" className="rounded-lg border px-3 py-2" onClick={() => { setLeadId(client.id); setClientPhone(client.phone); setMessage(`Client selected: ${client.name ?? client.phone ?? client.email ?? "lead"}`); }}>
+                <button type="button" className="rounded-lg border px-3 py-2" onClick={() => { setLeadId(client.id); setRecipientName(client.name ?? recipientName); setMessage(`Lead selected: ${client.name ?? client.phone ?? client.email ?? "lead"}`); }}>
                   {client.name ?? "Unnamed"} · {client.email ?? client.phone ?? "No email"}
                 </button>
               </li>
             ))}
           </ul>
-          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white disabled:opacity-40" disabled={!delivery.canEmail || pending} onClick={() => void emailClient()}>Email the selected client</button>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={attachPdf} onChange={(event) => setAttachPdf(event.target.checked)} />
-            Attach a PDF
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={pdfFallback}
-              disabled={!attachPdf}
-              onChange={(event) => setPdfFallback(event.target.checked)}
-            />
-            If the PDF cannot be created, send the link without an attachment
-          </label>
-          {delivery.emailBlock ? <p className="text-sm text-[#1c1917]/60">{delivery.emailBlock}</p> : null}
+          <div className="space-y-2 rounded-xl bg-[#f7f5f1] p-3">
+            <p className="text-sm font-medium">New prospective lead</p>
+            <input className="w-full rounded-lg border px-3 py-2 text-sm" placeholder="Name" value={newLeadName} onChange={(event) => setNewLeadName(event.target.value)} />
+            <input className="w-full rounded-lg border px-3 py-2 text-sm" placeholder="Email (optional if phone is set)" value={newLeadEmail} onChange={(event) => setNewLeadEmail(event.target.value)} />
+            <input className="w-full rounded-lg border px-3 py-2 text-sm" placeholder="Phone (optional if email is set)" value={newLeadPhone} onChange={(event) => setNewLeadPhone(event.target.value)} />
+            <input className="w-full rounded-lg border px-3 py-2 text-sm" placeholder="Property address (optional)" value={newLeadAddress} onChange={(event) => setNewLeadAddress(event.target.value)} />
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={newLeadAttested} onChange={(event) => setNewLeadAttested(event.target.checked)} />
+              <span>{LEAD_ATTESTATION}</span>
+            </label>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm" disabled={pending} onClick={() => void createProspect()}>Create prospective lead</button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-sm text-white disabled:opacity-40" disabled={!delivery.canEmail || pending} onClick={() => void sendInvitation("email")}>Email invitation</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm disabled:opacity-40" disabled={!delivery.canShare || pending} onClick={() => void sendInvitation("sms")}>SMS</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm disabled:opacity-40" disabled={!delivery.canShare || pending} onClick={() => void sendInvitation("whatsapp")}>WhatsApp</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm disabled:opacity-40" disabled={!delivery.canShare || pending} onClick={() => void sendInvitation("chat")}>CRM chat</button>
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm disabled:opacity-40" disabled={!delivery.canShare || pending} onClick={() => void sendInvitation("link")}>Copy secure link</button>
+          </div>
+          {delivery.shareBlock ? <p className="text-sm text-[#1c1917]/60">{delivery.shareBlock}</p> : null}
+          <p className="text-sm text-[#1c1917]/60">Invitations last seven days, contain no sold prices, and do not attach the PDF. You distribute a downloaded PDF yourself.</p>
           {events.length > 0 ? (
             <ul className="space-y-1 text-sm text-[#1c1917]/70">
               {events.map((event) => (

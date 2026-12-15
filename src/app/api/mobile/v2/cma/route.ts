@@ -11,7 +11,9 @@ import {
   authorizeMobileCmaWorkspace,
 } from "@/lib/cma/access";
 import { findAdvancedComps } from "@/lib/cma/engine";
+import { recordCmaCreated } from "@/lib/cma/issue-invitation";
 import { CMA_JSON_VERSION } from "@/lib/cma/schema";
+import { dropShareGrant } from "@/lib/cma/share-grant";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -19,6 +21,7 @@ export const runtime = "nodejs";
 const createSchema = z.object({
   subjectMls: z.string().trim().min(1).max(64),
   leadId: z.string().trim().min(1).max(128).optional(),
+  recipientName: z.string().trim().max(120).nullable().optional(),
 });
 
 export async function GET(request: Request) {
@@ -201,7 +204,10 @@ export async function POST(request: Request) {
           daysOnMarket: c.property.daysOnMarket,
           soldAt: c.property.soldAt,
         })) as Prisma.InputJsonValue,
-        subjectSnapshot: found.subject as unknown as Prisma.InputJsonValue,
+        subjectSnapshot: {
+          ...dropShareGrant(found.subject),
+          recipientName: parsed.data.recipientName?.trim() || null,
+        } as unknown as Prisma.InputJsonValue,
         selectedComps: {
           version: CMA_JSON_VERSION,
           items: found.selectedComps,
@@ -209,6 +215,14 @@ export async function POST(request: Request) {
         analysis: found.analysis as unknown as Prisma.InputJsonValue,
       },
     });
+
+    if (report.leadId) {
+      await recordCmaCreated({
+        leadId: report.leadId,
+        reportId: report.id,
+        actorUserId: access.userId,
+      });
+    }
 
     return NextResponse.json({
       ok: true,

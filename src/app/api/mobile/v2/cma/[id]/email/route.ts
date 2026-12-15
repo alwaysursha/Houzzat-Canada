@@ -8,8 +8,7 @@ import {
   canAccessCmaInWorkspace,
   findWorkspaceCma,
 } from "@/lib/cma/access";
-import { generateCmaPdfForReport } from "@/lib/cma/pdf";
-import { emailDeliveryDecision, planCmaPdfAttachment } from "@/lib/cma/pdf-attachment";
+import { issueCmaInvitation, recordCmaTimeline } from "@/lib/cma/issue-invitation";
 import { publishDeliveredRevision } from "@/lib/cma/published-revision";
 import { sendCmaEmailToLead } from "@/lib/cma/send-cma-email";
 
@@ -46,44 +45,25 @@ export async function POST(request: Request, ctx: Ctx) {
       );
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      attachPdf?: unknown;
-      pdfFallback?: unknown;
-    } | null;
-    const plan = await planCmaPdfAttachment({
-      attachPdf: body?.attachPdf === true,
-      render: async () => {
-        const pdf = await generateCmaPdfForReport({
-          reportId: report.id,
-          workspaceId: access.workspaceId,
-        });
-        if (!pdf.ok) return { ok: false as const, code: pdf.code };
-        return { ok: true as const, filename: pdf.filename, bytes: pdf.bytes };
-      },
+    await publishDeliveredRevision(report);
+    const issued = await issueCmaInvitation({
+      reportId: report.id,
+      workspaceId: access.workspaceId,
+      actorUserId: access.userId,
     });
-    const decision = emailDeliveryDecision(plan, body?.pdfFallback);
-    if (!decision.send) {
+    if (!issued.ok) {
       return NextResponse.json(
-        {
-          ok: false,
-          code: "PDF_UNAVAILABLE",
-          message: decision.error,
-          attachment: "unavailable",
-          pdfCode: decision.code,
-        },
-        { status: 422 },
+        { ok: false, code: "VALIDATION_ERROR", message: issued.message },
+        { status: issued.status },
       );
     }
-    await publishDeliveredRevision(report);
     const result = await sendCmaEmailToLead({
       cmaId: id,
       workspaceId: access.workspaceId,
       actorUserId: access.userId,
       role: access.role,
-      pdfAttachment:
-        plan.attachment === "pdf"
-          ? { filename: plan.filename, bytes: plan.bytes }
-          : null,
+      invitationOnly: true,
+      skipActivity: true,
     });
 
     if (!result.ok) {
@@ -92,6 +72,12 @@ export async function POST(request: Request, ctx: Ctx) {
         { status: result.status },
       );
     }
+    await recordCmaTimeline({
+      leadId: issued.leadId,
+      actorUserId: access.userId,
+      type: "cma_invitation_sent",
+      body: "CMA invitation sent by email.",
+    });
 
     return NextResponse.json({
       ok: true,
@@ -99,12 +85,9 @@ export async function POST(request: Request, ctx: Ctx) {
         emailed: true,
         emailLogId: result.emailLogId ?? null,
         stubbed: result.stubbed,
-        attachment: plan.attachment === "pdf" ? "pdf" : plan.attachment,
-        pdfCode: plan.attachment === "unavailable" ? plan.code : null,
-        message:
-          plan.attachment === "unavailable"
-            ? "The PDF attachment could not be generated. The link was sent because link-only fallback was selected."
-            : null,
+        attachment: "omitted",
+        expiresAt: issued.expiresAt,
+        message: "Invitation sent. The email contains the secure link and no sold data.",
       },
     });
   } catch (err: unknown) {

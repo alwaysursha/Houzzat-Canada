@@ -23,11 +23,18 @@ import {
   type ImagePickerResponse,
 } from "react-native-image-picker";
 import { mobileApiClient } from "../api/client";
+import {
+  arrayBufferToBase64,
+  printCmaPdf,
+  saveCmaPdfToDevice,
+  shareCmaPdf,
+} from "../lib/cma-pdf-native";
 import { CmaStudioMap, type CmaMapMarker } from "../components/CmaStudioMap";
 import { cmaStudioApiBase, defaultCmaStudioOrigin } from "../lib/cma-studio-api";
 import { isDevFlavor, isStagingMode } from "../lib/variant-flags";
 import { buildAgentComparable } from "../../../../src/lib/cma/studio-manual-comp";
-import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
+const LEAD_ATTESTATION =
+  "I confirm I have documented the applicable permission or lawful basis to contact this lead.";
 
 const STEPS = ["Subject", "Details", "Comparables", "Adjust", "Pricing", "Preview", "Deliver"] as const;
 
@@ -112,7 +119,12 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [draftId, setDraftId] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [leadId, setLeadId] = useState<string | null>(null);
+  const [recipientName, setRecipientName] = useState("");
+  const [newLeadName, setNewLeadName] = useState("");
+  const [newLeadEmail, setNewLeadEmail] = useState("");
+  const [newLeadPhone, setNewLeadPhone] = useState("");
+  const [newLeadAttested, setNewLeadAttested] = useState(false);
   const [comps, setComps] = useState<Comp[]>([]);
   const [pool, setPool] = useState<Comp[]>([]);
   const [analysis, setAnalysis] = useState<Valuation | null>(null);
@@ -123,8 +135,6 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
-  const [attachPdf, setAttachPdf] = useState(false);
-  const [pdfFallback, setPdfFallback] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [savedDrafts, setSavedDrafts] = useState<DraftListItem[]>([]);
 
@@ -147,9 +157,11 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     const chosen = originOverride ?? origin;
     const latitude = Number(lat);
     const longitude = Number(lng);
-    const res = await mobileApiClient.post<{ id?: string; token?: string; updatedAt?: string; shareUrl?: string }>(
+    const res = await mobileApiClient.post<{ id?: string; token?: string; updatedAt?: string }>(
       "/cma/draft",
       {
+        leadId,
+        recipientName: recipientName.trim() || null,
         subject: {
           origin: chosen,
           mlsNumber: chosen === "MANUAL" ? null : mlsNumber.trim(),
@@ -187,7 +199,6 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     setDraftId(saved.id);
     setUpdatedAt(saved.updatedAt);
     setToken(saved.token ?? null);
-    setShareUrl(saved.shareUrl ?? null);
     activeCmaDraftId = saved.id;
     setStep(nextStep);
     setMessage("Draft saved. A manual property stays on this report.");
@@ -216,8 +227,9 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       data?: {
         id: string;
         token: string;
-        shareUrl: string;
         updatedAt: string;
+        leadId?: string | null;
+        recipientName?: string | null;
         subjectAddress: string | null;
         city: string;
         recommendedListPrice: number | null;
@@ -249,7 +261,8 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     setDraftId(draft.id);
     setUpdatedAt(draft.updatedAt);
     setToken(draft.token);
-    setShareUrl(draft.shareUrl);
+    setLeadId(draft.leadId ?? null);
+    setRecipientName(draft.recipientName ?? "");
     setAddress(draft.subjectSnapshot.addressLine);
     setCity(draft.subjectSnapshot.city);
     setLat(String(draft.subjectSnapshot.lat));
@@ -369,6 +382,8 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       selectedComps: comps,
       recommendedListPrice: price.trim() === "" ? null : Number(price),
       recommendationNote: note.trim() || null,
+      leadId,
+      recipientName: recipientName.trim() || null,
     }, { apiBase });
     if (!res.ok) {
       setMessage(res.message.includes("revision") ? "Report revision changed. Another device saved a newer draft." : res.message || "Save failed.");
@@ -816,23 +831,27 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
         ) : null}
         {(creationMode === "manual" || step >= 3) && step === 6 ? (
           <View>
-            <Text style={styles.meta}>{token ? "A share link is ready on the test server." : "Save a draft to create the share link."}</Text>
-            <TouchableOpacity style={styles.secondary} onPress={() => {
-              if (!shareUrl) return;
-              const payload = cmaNativeShare({ address, url: shareUrl });
-              void Share.share({ title: payload.title, message: payload.text, url: payload.url });
-            }}><Text>Share link</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} onPress={() => {
-              if (!shareUrl) return;
-              void Linking.openURL(cmaWhatsAppHref({ url: shareUrl, address }));
-            }}><Text>WhatsApp</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} onPress={() => setAttachPdf((value) => !value)}>
-              <Text>{attachPdf ? "PDF attachment on" : "PDF attachment off"}</Text>
+            <Text style={styles.meta}>{token ? "Download the PDF yourself, or invite a lead. The link does not open sold data until that client signs in." : "Save a draft before delivery."}</Text>
+            <Field label="Recipient name (optional)" value={recipientName} onChange={setRecipientName} />
+            <Field label="Existing lead ID (optional)" value={leadId ?? ""} onChange={(value) => setLeadId(value.trim() || null)} />
+            <Text style={styles.cardTitle}>New prospective lead</Text>
+            <Field label="Name" value={newLeadName} onChange={setNewLeadName} />
+            <Field label="Email" value={newLeadEmail} onChange={setNewLeadEmail} />
+            <Field label="Phone" value={newLeadPhone} onChange={setNewLeadPhone} />
+            <TouchableOpacity style={styles.secondary} onPress={() => setNewLeadAttested((value) => !value)}>
+              <Text>{newLeadAttested ? "Permission confirmed" : "Confirm permission to contact this lead"}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} disabled={!attachPdf} onPress={() => setPdfFallback((value) => !value)}>
-              <Text>{pdfFallback ? "Link fallback selected" : "If the PDF fails, ask before sending the link"}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.primary} onPress={() => void emailDraft()}><Text style={styles.primaryText}>Email the linked client</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => void createProspect()}><Text>Create prospective lead</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => void downloadStudioPdf()}><Text>Download PDF</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => void printStudioPdf()}><Text>Print PDF</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => void shareStudioPdf()}><Text>Share PDF file</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.primary} disabled={!leadId} onPress={() => void sendInvitation("email")}><Text style={styles.primaryText}>Email invitation</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} disabled={!leadId} onPress={() => void sendInvitation("sms")}><Text>SMS invitation</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} disabled={!leadId} onPress={() => void sendInvitation("whatsapp")}><Text>WhatsApp invitation</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} disabled={!leadId} onPress={() => void sendInvitation("chat")}><Text>CRM chat invitation</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} disabled={!leadId} onPress={() => void sendInvitation("link")}><Text>Copy secure link</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} disabled={!leadId} onPress={() => void sendInvitation("link", true)}><Text>Renew access</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} disabled={!leadId} onPress={() => void revokeInvitation()}><Text>Revoke invitation</Text></TouchableOpacity>
           </View>
         ) : null}
         {message ? <Text style={styles.meta}>{message}</Text> : null}
@@ -840,20 +859,124 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     </View>
   );
 
-  async function emailDraft() {
+  async function createProspect() {
     const apiBase = studioBase();
-    if (!apiBase || !draftId) return;
-    const res = await mobileApiClient.post<{ attachment?: string; message?: string | null }>(
-      `/cma/${draftId}/email`,
-      { attachPdf, pdfFallback: pdfFallback ? "link" : "none" },
+    if (!apiBase) return;
+    if (!newLeadAttested) {
+      setMessage("Confirm permission to contact this lead before creating it.");
+      return;
+    }
+    const res = await mobileApiClient.post<{ leadId?: string; matches?: Array<{ leadId?: string }>; message?: string }>(
+      "/leads",
+      {
+        name: newLeadName.trim(),
+        email: newLeadEmail.trim() || undefined,
+        phone: newLeadPhone.trim() || undefined,
+        sendWelcomeEmail: false,
+        profiles: { buyer: true, seller: false },
+        attestation: { confirmed: true, statement: LEAD_ATTESTATION },
+      },
       { apiBase },
     );
     if (!res.ok) {
-      setMessage(res.message || "The email was not sent.");
+      const details = res.details as { matches?: Array<{ leadId?: string }> } | undefined;
+      const existing = details?.matches?.find((match) => match.leadId)?.leadId;
+      if (existing) {
+        setLeadId(existing);
+        setMessage("That contact already exists. The existing lead was selected.");
+        return;
+      }
+      setMessage(res.message || "The lead was not created.");
       return;
     }
-    const body = res.data as { data?: { attachment?: string; message?: string | null } };
-    setMessage(body.data?.message || (body.data?.attachment === "pdf" ? "Email sent with the PDF attached." : "Email sent with the link only."));
+    const body = res.data as { data?: { leadId?: string }; leadId?: string };
+    const created = body.data?.leadId ?? body.leadId;
+    if (!created) {
+      setMessage("The lead was not created.");
+      return;
+    }
+    setLeadId(created);
+    setNewLeadAttested(false);
+    setMessage("Prospective lead created. No welcome email was sent.");
+  }
+
+  async function studioPdf() {
+    const apiBase = studioBase();
+    if (!apiBase || !draftId) return null;
+    const res = await mobileApiClient.getPdf(`/cma/${draftId}/pdf`, { apiBase, timeoutMs: 90000 });
+    if (!res.ok) {
+      setMessage(res.message || "Couldn't generate PDF");
+      return null;
+    }
+    return {
+      base64: arrayBufferToBase64(res.bytes),
+      filename: res.filename || "CMA.pdf",
+    };
+  }
+
+  async function downloadStudioPdf() {
+    const pdf = await studioPdf();
+    if (!pdf) return;
+    const saved = await saveCmaPdfToDevice(pdf.filename, pdf.base64);
+    setMessage(saved.ok ? "PDF saved on this device." : saved.message);
+  }
+
+  async function printStudioPdf() {
+    const pdf = await studioPdf();
+    if (!pdf) return;
+    const printed = await printCmaPdf(pdf.filename, pdf.base64);
+    setMessage(printed.ok ? "Print sheet opened." : printed.message);
+  }
+
+  async function shareStudioPdf() {
+    const pdf = await studioPdf();
+    if (!pdf) return;
+    const shared = await shareCmaPdf(pdf.filename, pdf.base64);
+    setMessage(shared.ok ? "PDF ready to share." : shared.message);
+  }
+
+  async function sendInvitation(channel: "email" | "sms" | "whatsapp" | "chat" | "link", renew = false) {
+    const apiBase = studioBase();
+    if (!apiBase || !draftId) return;
+    if (!leadId) {
+      setMessage("Attach a lead before sending a client invitation. Download the PDF for a standalone report.");
+      return;
+    }
+    await saveEdits();
+    const res = await mobileApiClient.post<{ message?: string; url?: string; whatsAppHref?: string | null }>(
+      `/cma/${draftId}/invitation`,
+      renew ? { channel: "link", renew: true } : { channel },
+      { apiBase },
+    );
+    if (!res.ok) {
+      setMessage(res.message || "The invitation was not sent.");
+      return;
+    }
+    const body = res.data as { data?: { message?: string; url?: string; whatsAppHref?: string | null } };
+    const data = body.data;
+    if (channel === "whatsapp" && data?.whatsAppHref) {
+      void Linking.openURL(data.whatsAppHref);
+    }
+    if (channel === "link" && data?.url && !renew) {
+      await Share.share({ message: data.url });
+    }
+    setMessage(data?.message || "Invitation ready.");
+  }
+
+  async function revokeInvitation() {
+    const apiBase = studioBase();
+    if (!apiBase || !draftId || !updatedAt) return;
+    const res = await mobileApiClient.patch(`/cma/${draftId}`, {
+      expectedUpdatedAt: updatedAt,
+      revoke: true,
+    }, { apiBase });
+    if (!res.ok) {
+      setMessage(res.message || "The invitation was not revoked.");
+      return;
+    }
+    const body = res.data as { data?: { updatedAt?: string } };
+    if (body.data?.updatedAt) setUpdatedAt(body.data.updatedAt);
+    setMessage("Invitation revoked. This report remains available to you.");
   }
 }
 

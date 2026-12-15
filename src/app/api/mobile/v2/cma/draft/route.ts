@@ -9,6 +9,7 @@ import {
   assertLeadInWorkspace,
   authorizeMobileCmaWorkspace,
 } from "@/lib/cma/access";
+import { recordCmaCreated } from "@/lib/cma/issue-invitation";
 import { saveStudioDraft } from "@/lib/cma/studio-draft";
 import {
   STUDIO_PROPERTY_TYPES,
@@ -19,6 +20,7 @@ export const runtime = "nodejs";
 
 const draftSchema = z.object({
   leadId: z.string().trim().min(1).max(128).nullable().optional(),
+  recipientName: z.string().trim().max(120).nullable().optional(),
   subject: z.object({
     origin: z.enum(["MLS", "HISTORICAL", "MANUAL"]),
     mlsNumber: z.string().trim().max(64).nullable().optional(),
@@ -107,8 +109,16 @@ export async function POST(request: Request) {
       workspaceId: access.workspaceId,
       agentId: access.userId,
       leadId: parsed.data.leadId ?? null,
+      recipientName: parsed.data.recipientName,
       subject: subject.subject,
     });
+    if (report.leadId) {
+      await recordCmaCreated({
+        leadId: report.leadId,
+        reportId: report.id,
+        actorUserId: access.userId,
+      });
+    }
 
     return NextResponse.json({
       ok: true,

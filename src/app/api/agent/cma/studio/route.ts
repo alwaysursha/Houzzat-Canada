@@ -8,6 +8,7 @@ import { z } from "zod";
 import { requireAgentContextForRequest } from "@/lib/agent";
 import { assertLeadInWorkspace } from "@/lib/cma/access";
 import { toSubjectSnapshot } from "@/lib/cma/engine";
+import { recordCmaCreated } from "@/lib/cma/issue-invitation";
 import { saveStudioDraft } from "@/lib/cma/studio-draft";
 import {
   STUDIO_PROPERTY_TYPES,
@@ -19,6 +20,7 @@ export const runtime = "nodejs";
 
 const draftSchema = z.object({
   leadId: z.string().trim().min(1).max(128).nullable().optional(),
+  recipientName: z.string().trim().max(120).nullable().optional(),
   subject: z.object({
     origin: z.enum(["MLS", "HISTORICAL", "MANUAL"]),
     mlsNumber: z.string().trim().max(64).nullable().optional(),
@@ -217,8 +219,16 @@ export async function POST(request: Request) {
     workspaceId: agent.workspaceId,
     agentId: agent.user.id,
     leadId: parsed.data.leadId ?? null,
+    recipientName: parsed.data.recipientName,
     subject: subjectResult.subject,
   });
+  if (report.leadId) {
+    await recordCmaCreated({
+      leadId: report.leadId,
+      reportId: report.id,
+      actorUserId: agent.user.id,
+    });
+  }
   return NextResponse.json({
     id: report.id,
     token: report.token,

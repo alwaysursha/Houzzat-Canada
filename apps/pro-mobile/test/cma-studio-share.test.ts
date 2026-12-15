@@ -44,8 +44,9 @@ assert.equal(blocked.canShare, false);
 assert.equal(blocked.canEmail, false);
 
 const shareOnly = deliveryReadiness({ token: "abc", leadId: null, revoked: false });
-assert.equal(shareOnly.canShare, true);
+assert.equal(shareOnly.canShare, false);
 assert.equal(shareOnly.canEmail, false);
+assert.match(shareOnly.shareBlock ?? "", /Download the PDF/);
 
 const ready = deliveryReadiness({ token: "abc", leadId: "lead", revoked: false });
 assert.equal(ready.canEmail, true);
@@ -73,7 +74,8 @@ const emailSource = readFileSync(
   new URL("../../../src/app/api/agent/cma/studio/[id]/email/route.ts", import.meta.url),
   "utf8",
 );
-assert.equal(emailSource.includes("attachment: \"link-only\""), true);
-assert.equal(emailSource.includes("renderCmaPdf"), false);
+assert.equal(emailSource.includes("invitationOnly: true"), true);
+assert.equal(emailSource.includes("generateCmaPdfForReport"), false);
+assert.equal(emailSource.includes("attachment: \"omitted\""), true);
 
 console.log("cma-studio-share: ok");

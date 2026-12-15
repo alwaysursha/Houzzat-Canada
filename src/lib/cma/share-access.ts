@@ -20,7 +20,7 @@ export function shareLinkState(input: {
 }
 
 export function defaultShareExpiry(now: Date): string {
-  return new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
+  return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
 }
 
 /** Public share document. Not a tenant website path and not the agent studio. */

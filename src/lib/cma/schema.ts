@@ -57,6 +57,19 @@ export const cmaSubjectSnapshotSchema = z.object({
   province: z.string().optional(),
   coverImageUrl: z.string().optional(),
   shareExpiresAt: z.string().datetime().optional(),
+  /** Printed personalization. Not an authorization decision. */
+  recipientName: z.string().max(120).nullable().optional(),
+  /**
+   * Server-written invitation. Ordinary client snapshot edits must not replace it.
+   */
+  shareGrant: z
+    .object({
+      recipientUserId: z.string().min(1).max(128),
+      leadId: z.string().min(1).max(128),
+      expiresAt: z.string().datetime(),
+      viewedAt: z.string().datetime().optional(),
+    })
+    .optional(),
   photos: z
     .array(
       z.object({
