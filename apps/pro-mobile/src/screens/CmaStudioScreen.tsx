@@ -292,7 +292,6 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     setDraftId(null);
     setUpdatedAt(null);
     setToken(null);
-    setShareUrl(null);
     setCreationMode(null);
     setStep(0);
     setPropertyType("");
