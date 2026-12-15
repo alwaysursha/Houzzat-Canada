@@ -140,6 +140,7 @@ export function CmaStudioClient() {
   const updatedAtRef = useRef<string | null>(null);
   const holdPersist = useRef(false);
   const saveInFlight = useRef(false);
+  const searchInFlight = useRef(false);
   const persistTimer = useRef<number | null>(null);
   const persistPromise = useRef(Promise.resolve());
   updatedAtRef.current = updatedAt;
@@ -262,11 +263,16 @@ export function CmaStudioClient() {
 
   async function generateCma() {
     setOrigin("MANUAL");
-    const saved = await saveDraft(2, true, "MANUAL");
-    if (!saved) return;
-    await findComps(saved);
-    setStep(3);
-    setMessage("Draft prepared. Review the comparables and confirm the recommended price before sharing.");
+    searchInFlight.current = true;
+    try {
+      const saved = await saveDraft(2, true, "MANUAL");
+      if (!saved) return;
+      await findComps(saved);
+      setStep(3);
+      setMessage("Draft prepared. Review the comparables and confirm the recommended price before sharing.");
+    } finally {
+      searchInFlight.current = false;
+    }
   }
 
   function addAgentComparable() {
@@ -480,11 +486,11 @@ export function CmaStudioClient() {
       holdPersist.current = false;
       return;
     }
-    if (saveInFlight.current || !draftId || !updatedAtRef.current) return;
+    if (searchInFlight.current || saveInFlight.current || !draftId || !updatedAtRef.current) return;
     const session = currentStudioSession({ step, searchMode, radiusKm, soldDays, expand, ring });
     const reportId = draftId;
     persistTimer.current = window.setTimeout(() => {
-      if (saveInFlight.current) return;
+      if (searchInFlight.current || saveInFlight.current) return;
       const expected = updatedAtRef.current;
       if (!expected) return;
       persistPromise.current = fetch(`/api/agent/cma/studio/${reportId}`, {
@@ -498,7 +504,12 @@ export function CmaStudioClient() {
           if (!saveInFlight.current) setUpdatedAt(data.updatedAt);
           return;
         }
-        if (res.status === 409 && !saveInFlight.current) {
+        if (
+          res.status === 409 &&
+          updatedAtRef.current === expected &&
+          !saveInFlight.current &&
+          !searchInFlight.current
+        ) {
           setMessage("Report revision changed. Reload this draft before continuing.");
         }
       });
@@ -509,55 +520,61 @@ export function CmaStudioClient() {
   }, [draftId, step, searchMode, radiusKm, soldDays, expand, ring]);
 
   async function findComps(override?: { id: string; updatedAt: string }) {
+    const ownsSearch = !searchInFlight.current;
+    searchInFlight.current = true;
     if (persistTimer.current != null) window.clearTimeout(persistTimer.current);
-    await persistPromise.current;
-    const id = override?.id ?? draftId;
-    const expected = override?.updatedAt ?? updatedAtRef.current;
-    if (!id || !expected) return;
-    setPending(true);
-    setMessage(null);
-    const res = await fetch(`/api/agent/cma/studio/${id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        expectedUpdatedAt: expected,
-        radiusKm: Number(radiusKm),
-        soldAgeDays: Number(soldDays),
-        expand,
-        soldLimit: optionalNumber(soldLimit) ?? 10,
-        competitionLimit: competitionOn ? 6 : 0,
-        boundary:
-          searchMode === "polygon"
-            ? { mode: "polygon", ring }
-            : { mode: "radius" },
-      }),
-    });
-    const data = (await res.json()) as {
-      error?: string;
-      updatedAt?: string;
-      expansionNote?: string;
-      selectedComps?: CmaSelectedComp[];
-      alternates?: CmaSelectedComp[];
-    };
-    setPending(false);
-    if (res.status === 409) {
-      setMessage("Report revision changed. Reload this draft before searching again.");
-      return;
+    try {
+      await persistPromise.current;
+      const id = override?.id ?? draftId;
+      const expected = override?.updatedAt ?? updatedAtRef.current;
+      if (!id || !expected) return;
+      setPending(true);
+      setMessage(null);
+      const res = await fetch(`/api/agent/cma/studio/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedUpdatedAt: expected,
+          radiusKm: Number(radiusKm),
+          soldAgeDays: Number(soldDays),
+          expand,
+          soldLimit: optionalNumber(soldLimit) ?? 10,
+          competitionLimit: competitionOn ? 6 : 0,
+          boundary:
+            searchMode === "polygon"
+              ? { mode: "polygon", ring }
+              : { mode: "radius" },
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        updatedAt?: string;
+        expansionNote?: string;
+        selectedComps?: CmaSelectedComp[];
+        alternates?: CmaSelectedComp[];
+      };
+      setPending(false);
+      if (res.status === 409) {
+        setMessage("Report revision changed. Reload this draft before searching again.");
+        return;
+      }
+      if (!res.ok || !data.updatedAt) {
+        setMessage(data.error ?? "Comparable search is unavailable.");
+        return;
+      }
+      updatedAtRef.current = data.updatedAt;
+      setUpdatedAt(data.updatedAt);
+      const selected = data.selectedComps ?? [];
+      const kept = comps.filter(
+        (comp) => comp.source === "AGENT" && !selected.some((item) => item.mlsNumber === comp.mlsNumber),
+      );
+      const next = [...selected, ...kept];
+      setPool([...next, ...(data.alternates ?? [])]);
+      setComps(next);
+      setExpansion(data.expansionNote ?? null);
+    } finally {
+      if (ownsSearch) searchInFlight.current = false;
     }
-    if (!res.ok || !data.updatedAt) {
-      setMessage(data.error ?? "Comparable search is unavailable.");
-      return;
-    }
-    updatedAtRef.current = data.updatedAt;
-    setUpdatedAt(data.updatedAt);
-    const selected = data.selectedComps ?? [];
-    const kept = comps.filter(
-      (comp) => comp.source === "AGENT" && !selected.some((item) => item.mlsNumber === comp.mlsNumber),
-    );
-    const next = [...selected, ...kept];
-    setPool([...next, ...(data.alternates ?? [])]);
-    setComps(next);
-    setExpansion(data.expansionNote ?? null);
   }
 
   async function saveEdits(): Promise<boolean> {
