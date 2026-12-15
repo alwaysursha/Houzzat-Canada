@@ -36,6 +36,11 @@ const draftSchema = z.object({
     lng: z.number(),
     yearBuilt: z.number().int().nullable().optional(),
     parkingSpaces: z.number().int().nonnegative().nullable().optional(),
+    lotSizeArea: z.string().trim().max(80).nullable().optional(),
+    garageType: z.string().trim().max(80).nullable().optional(),
+    features: z.string().trim().max(500).nullable().optional(),
+    conditionNote: z.string().trim().max(500).nullable().optional(),
+    agentNotes: z.string().trim().max(2000).nullable().optional(),
   }),
 });
 
@@ -187,7 +192,21 @@ export async function POST(request: Request) {
     );
     subjectResult = {
       ok: true,
-      subject: { ...snapshot, origin: incoming.origin, province: incoming.province ?? "ON" },
+      subject: {
+        ...snapshot,
+        origin: incoming.origin,
+        province: incoming.province ?? snapshot.province ?? "ON",
+        beds: incoming.beds ?? snapshot.beds,
+        baths: incoming.baths ?? snapshot.baths,
+        sqft: incoming.sqft ?? snapshot.sqft,
+        yearBuilt: incoming.yearBuilt ?? snapshot.yearBuilt,
+        parkingSpaces: incoming.parkingSpaces ?? snapshot.parkingSpaces,
+        lotSizeArea: incoming.lotSizeArea ?? snapshot.lotSizeArea ?? null,
+        garageType: incoming.garageType ?? snapshot.garageType ?? null,
+        features: incoming.features ?? snapshot.features ?? null,
+        conditionNote: incoming.conditionNote ?? snapshot.conditionNote ?? null,
+        agentNotes: incoming.agentNotes ?? snapshot.agentNotes ?? null,
+      },
     };
   }
   if (!subjectResult.ok) {

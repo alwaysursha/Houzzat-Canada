@@ -12,6 +12,7 @@ import {
   findWorkspaceCma,
 } from "@/lib/cma/access";
 import {
+  analyzeSelectedComps,
   findAdvancedComps,
   findAdvancedCompsFromSubject,
 } from "@/lib/cma/engine";
@@ -31,6 +32,8 @@ const criteriaSchema = z.object({
   radiusKm: z.number().min(0.5).max(12).default(1.5),
   soldAgeDays: z.number().int().min(30).max(365).default(90),
   expand: z.boolean().default(true),
+  soldLimit: z.number().int().min(1).max(15).optional(),
+  competitionLimit: z.number().int().min(0).max(12).optional(),
   boundary: z
     .discriminatedUnion("mode", [
       z.object({ mode: z.literal("radius") }),
@@ -95,6 +98,8 @@ export async function POST(request: Request, ctx: Ctx) {
           radiusKm: parsed.data.radiusKm,
           soldAgeDays: parsed.data.soldAgeDays,
           expand: parsed.data.expand,
+          soldLimit: parsed.data.soldLimit,
+          competitionLimit: parsed.data.competitionLimit,
           boundary: parsed.data.boundary,
         }
       : undefined;
@@ -127,6 +132,7 @@ export async function POST(request: Request, ctx: Ctx) {
       ),
       ...agentKept,
     ];
+    const analysis = analyzeSelectedComps(merged, found.analysis.widenStage);
 
     const updated = await prisma.cmaReport.update({
       where: { id: report.id },
@@ -136,7 +142,7 @@ export async function POST(request: Request, ctx: Ctx) {
           version: CMA_JSON_VERSION,
           items: merged,
         } as unknown as Prisma.InputJsonValue,
-        analysis: found.analysis as unknown as Prisma.InputJsonValue,
+        analysis: analysis as unknown as Prisma.InputJsonValue,
         summary: found.summary,
         comps: merged.map((c) => ({
           mlsNumber: c.mlsNumber,
@@ -163,7 +169,8 @@ export async function POST(request: Request, ctx: Ctx) {
       data: {
         id: updated.id,
         selectedComps: merged,
-        analysis: found.analysis,
+        alternates: found.alternates.filter((comp) => !exclude.includes(comp.mlsNumber)),
+        analysis,
         summary: found.summary,
         expansionNote: found.expansionNote,
         updatedAt: updated.updatedAt.toISOString(),

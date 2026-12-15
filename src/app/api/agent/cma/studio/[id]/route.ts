@@ -38,6 +38,8 @@ const criteriaSchema = z.object({
   radiusKm: z.number().min(0.5).max(12).default(1.5),
   soldAgeDays: z.number().int().min(30).max(365).default(90),
   expand: z.boolean().default(true),
+  soldLimit: z.number().int().min(1).max(15).optional(),
+  competitionLimit: z.number().int().min(0).max(12).optional(),
   boundary: z
     .discriminatedUnion("mode", [
       z.object({ mode: z.literal("radius") }),
@@ -158,17 +160,22 @@ export async function POST(request: Request, ctx: Ctx) {
   }
   const snapshot = parseSubjectSnapshot(loaded.report.subjectSnapshot);
   const subjectMls = loaded.report.subjectMls ?? loaded.report.listingMls;
+  const existing = parseSelectedComps(loaded.report.selectedComps);
+  const agentKept = existing?.items.filter((comp) => comp.source === "AGENT") ?? [];
+  const agentIds = agentKept.map((comp) => comp.mlsNumber);
   const criteria = {
     radiusKm: parsed.data.radiusKm,
     soldAgeDays: parsed.data.soldAgeDays,
     expand: parsed.data.expand,
+    soldLimit: parsed.data.soldLimit,
+    competitionLimit: parsed.data.competitionLimit,
     boundary: parsed.data.boundary,
   };
   const found = snapshot
     ? await findAdvancedCompsFromSubject({
         subject: snapshot,
         criteria,
-        excludeMls: subjectMls ? [subjectMls] : [],
+        excludeMls: [...(subjectMls ? [subjectMls] : []), ...agentIds],
       })
     : subjectMls
       ? await findAdvancedComps({ subjectMls })
@@ -176,16 +183,21 @@ export async function POST(request: Request, ctx: Ctx) {
   if ("error" in found) {
     return NextResponse.json({ error: found.error }, { status: 404 });
   }
+  const merged = [
+    ...found.selectedComps.filter((comp) => !agentIds.includes(comp.mlsNumber)),
+    ...agentKept,
+  ];
+  const analysis = analyzeSelectedComps(merged, found.analysis.widenStage);
   const updated = await prisma.cmaReport.update({
     where: { id: loaded.report.id },
     data: {
       summary: `${found.summary} ${found.expansionNote}`,
       selectedComps: {
         version: CMA_JSON_VERSION,
-        items: found.selectedComps,
+        items: merged,
       } as unknown as Prisma.InputJsonValue,
-      analysis: found.analysis as unknown as Prisma.InputJsonValue,
-      comps: found.selectedComps.map((comp) => ({
+      analysis: analysis as unknown as Prisma.InputJsonValue,
+      comps: merged.map((comp) => ({
         mlsNumber: comp.mlsNumber,
         addressLine: comp.property.addressLine,
         status: comp.property.status,
@@ -201,8 +213,9 @@ export async function POST(request: Request, ctx: Ctx) {
   return NextResponse.json({
     updatedAt: updated.updatedAt.toISOString(),
     expansionNote: found.expansionNote,
-    selectedComps: found.selectedComps,
-    analysis: found.analysis,
+    selectedComps: merged,
+    alternates: found.alternates.filter((comp) => !agentIds.includes(comp.mlsNumber)),
+    analysis,
   });
 }
 

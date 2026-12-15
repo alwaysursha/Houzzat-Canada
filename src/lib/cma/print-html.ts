@@ -325,11 +325,12 @@ function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): strin
     <div class="comp-media">${image || `<p class="quiet fallback">Photo unavailable</p>`}</div>
     <div class="card-copy">
       <h3>${esc([comp.addressLine, comp.city].filter(Boolean).join(", "))}</h3>
+      ${comp.source === "AGENT" ? `<p class="quiet">Agent-provided. Not an MLS record.</p>` : ""}
       ${price}
       ${kind === "sold" && comp.listPrice > 0 ? `<p class="asking">Original asking ${esc(money(comp.listPrice))}</p>` : ""}
       ${specs([
-        { label: "Beds", value: String(comp.beds) },
-        { label: "Baths", value: String(comp.baths) },
+        { label: "Beds", value: comp.beds == null ? null : String(comp.beds) },
+        { label: "Baths", value: comp.baths == null ? null : String(comp.baths) },
         {
           label: "Interior",
           value: comp.sqft != null ? `${comp.sqft.toLocaleString("en-CA")} sq ft` : null,

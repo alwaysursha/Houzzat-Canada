@@ -37,6 +37,11 @@ export type StudioSubjectInput = {
   lng: number;
   yearBuilt?: number | null;
   parkingSpaces?: number | null;
+  lotSizeArea?: string | null;
+  garageType?: string | null;
+  features?: string | null;
+  conditionNote?: string | null;
+  agentNotes?: string | null;
 };
 
 export type StudioSubjectResult =
@@ -100,6 +105,11 @@ export function buildStudioSubject(input: StudioSubjectInput): StudioSubjectResu
     livingAreaRange: null,
     parkingSpaces: input.parkingSpaces ?? null,
     yearBuilt: input.yearBuilt ?? null,
+    lotSizeArea: blankToNull(input.lotSizeArea),
+    garageType: blankToNull(input.garageType),
+    features: blankToNull(input.features),
+    conditionNote: blankToNull(input.conditionNote),
+    agentNotes: blankToNull(input.agentNotes),
     taxes: null,
     maintenanceFee: null,
     listPrice: null,

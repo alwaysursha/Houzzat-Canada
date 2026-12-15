@@ -12,6 +12,7 @@ import { haversineKm } from "@/lib/geo/distance";
 import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
 import { boundaryNote, pointInPolygon, searchBox } from "@/lib/cma/geo-boundary";
 import {
+  resolveSelectionLimits,
   studioPasses,
   valuateSoldComparables,
   type StudioCriteria,
@@ -503,6 +504,8 @@ function buildAnalysis(
 export type FindAdvancedCompsResult = {
   subject: CmaSubjectSnapshot;
   selectedComps: CmaSelectedComp[];
+  /** Ranked matches beyond the agent's selected count. Not written as selected. */
+  alternates: CmaSelectedComp[];
   analysis: CmaAnalysis;
   candidateCount: number;
   expansionNote: string;
@@ -658,7 +661,8 @@ export async function findAdvancedCompsFromSubject(input: {
     if (chosenSold.length >= CMA_ENGINE_CONFIG.minStrongSoldForGood) break;
   }
 
-  const scoredSold = chosenSold
+  const limits = resolveSelectionLimits(input.criteria);
+  const rankedSold = chosenSold
     .map((row) => {
       const s = scoreCandidate(subject, row, now);
       return {
@@ -673,28 +677,33 @@ export async function findAdvancedCompsFromSubject(input: {
         property: toCompProperty(row),
       } satisfies CmaSelectedComp;
     })
-    .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm)
-    .slice(0, CMA_ENGINE_CONFIG.defaultSoldLimit);
+    .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm);
+  const rankedComp =
+    limits.competitionLimit === 0
+      ? []
+      : chosenComp
+          .map((row) => {
+            const s = scoreCandidate(subject, row, now);
+            return {
+              mlsNumber: row.mlsNumber,
+              source: "AUTO" as const,
+              role: s.role,
+              score: s.score,
+              reasons: s.reasons,
+              negativeReasons: s.negativeReasons,
+              outlier: false,
+              distanceKm: s.distanceKm,
+              property: toCompProperty(row),
+            } satisfies CmaSelectedComp;
+          })
+          .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm);
 
-  const scoredComp = chosenComp
-    .map((row) => {
-      const s = scoreCandidate(subject, row, now);
-      return {
-        mlsNumber: row.mlsNumber,
-        source: "AUTO" as const,
-        role: s.role,
-        score: s.score,
-        reasons: s.reasons,
-        negativeReasons: s.negativeReasons,
-        outlier: false,
-        distanceKm: s.distanceKm,
-        property: toCompProperty(row),
-      } satisfies CmaSelectedComp;
-    })
-    .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm)
-    .slice(0, CMA_ENGINE_CONFIG.defaultCompetitionLimit);
-
-  const soldFlagged = flagOutliers(scoredSold);
+  const soldFlagged = flagOutliers(rankedSold.slice(0, limits.soldLimit));
+  const scoredComp = rankedComp.slice(0, limits.competitionLimit);
+  const alternates = [
+    ...rankedSold.slice(limits.soldLimit, limits.soldLimit + 8),
+    ...rankedComp.slice(limits.competitionLimit, limits.competitionLimit + 8),
+  ];
   const selectedComps = [...soldFlagged, ...scoredComp];
   const analysis = buildAnalysis(
     soldFlagged,
@@ -720,6 +729,7 @@ export async function findAdvancedCompsFromSubject(input: {
   return {
     subject,
     selectedComps,
+    alternates,
     analysis,
     candidateCount,
     expansionNote: boundaryNote({

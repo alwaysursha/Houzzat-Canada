@@ -36,6 +36,11 @@ const draftSchema = z.object({
     lng: z.number(),
     yearBuilt: z.number().int().nullable().optional(),
     parkingSpaces: z.number().int().nonnegative().nullable().optional(),
+    lotSizeArea: z.string().trim().max(80).nullable().optional(),
+    garageType: z.string().trim().max(80).nullable().optional(),
+    features: z.string().trim().max(500).nullable().optional(),
+    conditionNote: z.string().trim().max(500).nullable().optional(),
+    agentNotes: z.string().trim().max(2000).nullable().optional(),
   }),
 });
 

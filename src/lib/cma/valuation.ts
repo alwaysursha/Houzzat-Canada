@@ -30,6 +30,10 @@ export type StudioCriteria = {
   radiusKm: number;
   soldAgeDays: number;
   expand: boolean;
+  /** How many ranked sold comparables to keep. Omitted uses the engine default. */
+  soldLimit?: number;
+  /** How many ranked active and conditional listings to keep. Zero skips competition. */
+  competitionLimit?: number;
   boundary?: { mode: "radius" } | { mode: "polygon"; ring: { lat: number; lng: number }[] };
 };
 
@@ -232,6 +236,16 @@ export function summarizeSoldEvidence(comps: CmaSelectedComp[]): EvidenceSummary
     indicatedHigh: valuation.indicatedHigh,
     quality: valuation.quality,
     note: valuation.note,
+  };
+}
+
+export function resolveSelectionLimits(criteria: StudioCriteria | undefined): {
+  soldLimit: number;
+  competitionLimit: number;
+} {
+  return {
+    soldLimit: clamp(criteria?.soldLimit ?? 10, 1, 15),
+    competitionLimit: clamp(criteria?.competitionLimit ?? 6, 0, 12),
   };
 }
 

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CmaRadiusMap } from "@/components/agent/CmaRadiusMap";
 import { CmaPrintButton } from "@/components/cma/CmaPrintButton";
+import { buildAgentComparable } from "@/lib/cma/studio-manual-comp";
 import { STUDIO_PROPERTY_TYPES } from "@/lib/cma/studio-subject";
 import {
   cmaNativeShare,
@@ -71,18 +72,41 @@ function money(value: number | null | undefined): string {
   return `$${Math.round(value).toLocaleString()}`;
 }
 
+function optionalNumber(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const number = Number(trimmed);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function CmaStudioClient() {
   const [step, setStep] = useState(0);
+  const [creationMode, setCreationMode] = useState<"manual" | "auto" | null>(null);
   const [origin, setOrigin] = useState<Origin>("MLS");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [selected, setSelected] = useState<Hit | null>(null);
   const [addressLine, setAddressLine] = useState("");
   const [city, setCity] = useState("");
-  const [propertyType, setPropertyType] = useState<(typeof STUDIO_PROPERTY_TYPES)[number]>("DETACHED");
+  const [propertyType, setPropertyType] = useState<"" | (typeof STUDIO_PROPERTY_TYPES)[number]>("");
   const [beds, setBeds] = useState("");
   const [baths, setBaths] = useState("");
   const [sqft, setSqft] = useState("");
+  const [lotSize, setLotSize] = useState("");
+  const [garage, setGarage] = useState("");
+  const [parking, setParking] = useState("");
+  const [yearBuilt, setYearBuilt] = useState("");
+  const [features, setFeatures] = useState("");
+  const [conditionNote, setConditionNote] = useState("");
+  const [agentNotes, setAgentNotes] = useState("");
+  const [soldLimit, setSoldLimit] = useState("10");
+  const [competitionOn, setCompetitionOn] = useState(true);
+  const [manualAddress, setManualAddress] = useState("");
+  const [manualCity, setManualCity] = useState("");
+  const [manualRole, setManualRole] = useState<"SOLD" | "ACTIVE" | "CONDITIONAL">("SOLD");
+  const [manualSold, setManualSold] = useState("");
+  const [manualList, setManualList] = useState("");
+  const [manualNote, setManualNote] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [minBeds, setMinBeds] = useState("");
   const [lat, setLat] = useState("");
@@ -125,7 +149,7 @@ export function CmaStudioClient() {
     if (typeFilter !== "ALL" && comp.property.propertyType !== typeFilter) return false;
     if (minBeds.trim() !== "") {
       const min = Number(minBeds);
-      if (Number.isFinite(min) && comp.property.beds < min) return false;
+      if (Number.isFinite(min) && comp.property.beds != null && comp.property.beds < min) return false;
     }
     return true;
   });
@@ -178,7 +202,38 @@ export function CmaStudioClient() {
     }
   }
 
-  async function saveDraft() {
+  function subjectFields(originOverride?: Origin) {
+    const chosen = originOverride ?? origin;
+    return {
+      origin: chosen,
+      mlsNumber: chosen === "MANUAL" ? null : selected?.mlsNumber ?? null,
+      addressLine,
+      city,
+      propertyType,
+      beds: optionalNumber(beds),
+      baths: optionalNumber(baths),
+      sqft: optionalNumber(sqft),
+      lat: Number(lat),
+      lng: Number(lng),
+      yearBuilt: optionalNumber(yearBuilt),
+      parkingSpaces: optionalNumber(parking),
+      lotSizeArea: lotSize.trim() || null,
+      garageType: garage.trim() || null,
+      features: features.trim() || null,
+      conditionNote: conditionNote.trim() || null,
+      agentNotes: agentNotes.trim() || null,
+    };
+  }
+
+  async function saveDraft(
+    nextStep = 2,
+    quiet = false,
+    originOverride?: Origin,
+  ): Promise<{ id: string; updatedAt: string } | null> {
+    if (!propertyType) {
+      setMessage("Choose the property category. An unknown category is not filled in automatically.");
+      return null;
+    }
     setPending(true);
     setMessage(null);
     const res = await fetch("/api/agent/cma/studio", {
@@ -186,32 +241,62 @@ export function CmaStudioClient() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         leadId,
-        subject: {
-          origin,
-          mlsNumber: origin === "MANUAL" ? null : selected?.mlsNumber ?? null,
-          addressLine,
-          city,
-          propertyType,
-          beds: beds.trim() === "" ? null : Number(beds),
-          baths: baths.trim() === "" ? null : Number(baths),
-          sqft: sqft.trim() === "" ? null : Number(sqft),
-          lat: Number(lat),
-          lng: Number(lng),
-        },
+        subject: subjectFields(originOverride),
       }),
     });
     const data = (await res.json()) as { error?: string; id?: string; token?: string; updatedAt?: string };
     setPending(false);
     if (!res.ok || !data.id || !data.token || !data.updatedAt) {
       setMessage(data.error ?? "The draft could not be saved.");
-      return;
+      return null;
     }
     setDraftId(data.id);
     setToken(data.token);
+    updatedAtRef.current = data.updatedAt;
     setUpdatedAt(data.updatedAt);
-    setStep(2);
+    setStep(nextStep);
     rememberDraft(data.id);
-    setMessage("Draft saved.");
+    if (!quiet) setMessage("Draft saved.");
+    return { id: data.id, updatedAt: data.updatedAt };
+  }
+
+  async function generateCma() {
+    setOrigin("MANUAL");
+    const saved = await saveDraft(2, true, "MANUAL");
+    if (!saved) return;
+    await findComps(saved);
+    setStep(3);
+    setMessage("Draft prepared. Review the comparables and confirm the recommended price before sharing.");
+  }
+
+  function addAgentComparable() {
+    const built = buildAgentComparable({
+      id: `agent-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      role: manualRole,
+      addressLine: manualAddress,
+      city: manualCity,
+      propertyType: "UNKNOWN",
+      beds: null,
+      baths: null,
+      sqft: null,
+      lat: null,
+      lng: null,
+      listPrice: optionalNumber(manualList),
+      soldPrice: optionalNumber(manualSold),
+      soldAt: null,
+      note: manualNote,
+    });
+    if (!built.ok) {
+      setMessage(built.message);
+      return;
+    }
+    setComps((current) => [...current, built.comp]);
+    setPool((current) => [...current, built.comp]);
+    setManualAddress("");
+    setManualSold("");
+    setManualList("");
+    setManualNote("");
+    setMessage("Agent-provided comparable added. It is not an MLS record and is not written into MLS inventory.");
   }
 
   function rememberDraft(id: string) {
@@ -269,6 +354,13 @@ export function CmaStudioClient() {
         sqft: number | null;
         lat: number;
         lng: number;
+        lotSizeArea?: string | null;
+        garageType?: string | null;
+        parkingSpaces?: number | null;
+        yearBuilt?: number | null;
+        features?: string | null;
+        conditionNote?: string | null;
+        agentNotes?: string | null;
         photos?: Array<{ id: string; cover: boolean }>;
         studioSession?: {
           step: number;
@@ -287,6 +379,7 @@ export function CmaStudioClient() {
       return;
     }
     const session = data.subject.studioSession;
+    setCreationMode("manual");
     setDraftId(data.id);
     setToken(data.token);
     setShareRevoked(data.revoked === true);
@@ -298,11 +391,18 @@ export function CmaStudioClient() {
     setPropertyType(
       STUDIO_PROPERTY_TYPES.includes(data.subject.propertyType as (typeof STUDIO_PROPERTY_TYPES)[number])
         ? (data.subject.propertyType as (typeof STUDIO_PROPERTY_TYPES)[number])
-        : "DETACHED",
+        : "",
     );
     setBeds(data.subject.beds == null ? "" : String(data.subject.beds));
     setBaths(data.subject.baths == null ? "" : String(data.subject.baths));
     setSqft(data.subject.sqft == null ? "" : String(data.subject.sqft));
+    setLotSize(data.subject.lotSizeArea ?? "");
+    setGarage(data.subject.garageType ?? "");
+    setParking(data.subject.parkingSpaces == null ? "" : String(data.subject.parkingSpaces));
+    setYearBuilt(data.subject.yearBuilt == null ? "" : String(data.subject.yearBuilt));
+    setFeatures(data.subject.features ?? "");
+    setConditionNote(data.subject.conditionNote ?? "");
+    setAgentNotes(data.subject.agentNotes ?? "");
     setLat(String(data.subject.lat));
     setLng(String(data.subject.lng));
     setPhotos((data.subject.photos ?? []).map((photo) => ({ id: photo.id, cover: photo.cover })));
@@ -332,6 +432,7 @@ export function CmaStudioClient() {
     setToken(null);
     setShareRevoked(false);
     setUpdatedAt(null);
+    setCreationMode(null);
     setStep(0);
     setOrigin("MLS");
     setSelected(null);
@@ -339,9 +440,17 @@ export function CmaStudioClient() {
     setHits([]);
     setAddressLine("");
     setCity("");
+    setPropertyType("");
     setBeds("");
     setBaths("");
     setSqft("");
+    setLotSize("");
+    setGarage("");
+    setParking("");
+    setYearBuilt("");
+    setFeatures("");
+    setConditionNote("");
+    setAgentNotes("");
     setLat("");
     setLng("");
     setPhotos([]);
@@ -399,14 +508,15 @@ export function CmaStudioClient() {
     };
   }, [draftId, step, searchMode, radiusKm, soldDays, expand, ring]);
 
-  async function findComps() {
+  async function findComps(override?: { id: string; updatedAt: string }) {
     if (persistTimer.current != null) window.clearTimeout(persistTimer.current);
     await persistPromise.current;
-    const expected = updatedAtRef.current;
-    if (!draftId || !expected) return;
+    const id = override?.id ?? draftId;
+    const expected = override?.updatedAt ?? updatedAtRef.current;
+    if (!id || !expected) return;
     setPending(true);
     setMessage(null);
-    const res = await fetch(`/api/agent/cma/studio/${draftId}`, {
+    const res = await fetch(`/api/agent/cma/studio/${id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -414,6 +524,8 @@ export function CmaStudioClient() {
         radiusKm: Number(radiusKm),
         soldAgeDays: Number(soldDays),
         expand,
+        soldLimit: optionalNumber(soldLimit) ?? 10,
+        competitionLimit: competitionOn ? 6 : 0,
         boundary:
           searchMode === "polygon"
             ? { mode: "polygon", ring }
@@ -425,6 +537,7 @@ export function CmaStudioClient() {
       updatedAt?: string;
       expansionNote?: string;
       selectedComps?: CmaSelectedComp[];
+      alternates?: CmaSelectedComp[];
     };
     setPending(false);
     if (res.status === 409) {
@@ -437,8 +550,13 @@ export function CmaStudioClient() {
     }
     updatedAtRef.current = data.updatedAt;
     setUpdatedAt(data.updatedAt);
-    setPool(data.selectedComps ?? []);
-    setComps(data.selectedComps ?? []);
+    const selected = data.selectedComps ?? [];
+    const kept = comps.filter(
+      (comp) => comp.source === "AGENT" && !selected.some((item) => item.mlsNumber === comp.mlsNumber),
+    );
+    const next = [...selected, ...kept];
+    setPool([...next, ...(data.alternates ?? [])]);
+    setComps(next);
     setExpansion(data.expansionNote ?? null);
   }
 
@@ -584,6 +702,9 @@ export function CmaStudioClient() {
     if (data.brand) setBrand(data.brand);
   }
 
+  const showWorkflow = creationMode === "manual" || (creationMode === "auto" && step >= 3);
+  const removed = pool.filter((comp) => !comps.some((item) => item.mlsNumber === comp.mlsNumber));
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -608,6 +729,21 @@ export function CmaStudioClient() {
           </label>
         ) : null}
       </div>
+      {creationMode == null ? (
+        <section className="grid gap-3 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-2">
+          <h2 className="md:col-span-2 text-xl text-[#1c1917]">Start a CMA</h2>
+          <button type="button" className="rounded-xl border border-[#1c1917]/10 p-4 text-left" onClick={() => { setCreationMode("manual"); setStep(0); }}>
+            <span className="block font-medium">Manual CMA</span>
+            <span className="mt-1 block text-sm text-[#1c1917]/60">Walk through subject, comparables, adjustments, pricing, and delivery.</span>
+          </button>
+          <button type="button" className="rounded-xl border border-[#0f766e] bg-[#f0fdfa] p-4 text-left" onClick={() => { setCreationMode("auto"); setStep(0); }}>
+            <span className="block font-medium">Auto Generate CMA</span>
+            <span className="mt-1 block text-sm text-[#1c1917]/60">Enter the subject and search preferences. One action prepares an editable draft. Nothing is published.</span>
+          </button>
+        </section>
+      ) : null}
+
+      {creationMode != null ? (
       <ol className="grid grid-cols-2 gap-2 md:grid-cols-7">
         {STEPS.map((label, index) => (
           <li key={label}>
@@ -622,8 +758,49 @@ export function CmaStudioClient() {
           </li>
         ))}
       </ol>
+      ) : null}
 
-      {step === 0 ? (
+      {creationMode === "auto" && step < 3 ? (
+        <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-2">
+          <h2 className="md:col-span-2 text-xl text-[#1c1917]">Auto Generate CMA</h2>
+          <p className="md:col-span-2 text-sm text-[#1c1917]/70">Unknown details stay blank. Generate searches, ranks, and prices a draft for review. It does not publish or share the report.</p>
+          <label className="text-sm md:col-span-2">Address<input className="mt-1 w-full rounded-lg border px-3 py-2" value={addressLine} onChange={(event) => setAddressLine(event.target.value)} /></label>
+          <label className="text-sm">City<input className="mt-1 w-full rounded-lg border px-3 py-2" value={city} onChange={(event) => setCity(event.target.value)} /></label>
+          <label className="text-sm">Category
+            <select className="mt-1 w-full rounded-lg border px-3 py-2" value={propertyType} onChange={(event) => setPropertyType(event.target.value as "" | (typeof STUDIO_PROPERTY_TYPES)[number])}>
+              <option value="">Choose a category</option>
+              {STUDIO_PROPERTY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+            </select>
+          </label>
+          <label className="text-sm">Bedrooms<input className="mt-1 w-full rounded-lg border px-3 py-2" value={beds} placeholder="Unknown" onChange={(event) => setBeds(event.target.value)} /></label>
+          <label className="text-sm">Bathrooms<input className="mt-1 w-full rounded-lg border px-3 py-2" value={baths} placeholder="Unknown" onChange={(event) => setBaths(event.target.value)} /></label>
+          <label className="text-sm">Living area sqft<input className="mt-1 w-full rounded-lg border px-3 py-2" value={sqft} placeholder="Unknown" onChange={(event) => setSqft(event.target.value)} /></label>
+          <label className="text-sm">Lot dimensions<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lotSize} placeholder="Unknown" onChange={(event) => setLotSize(event.target.value)} /></label>
+          <label className="text-sm">Garage<input className="mt-1 w-full rounded-lg border px-3 py-2" value={garage} placeholder="Unknown" onChange={(event) => setGarage(event.target.value)} /></label>
+          <label className="text-sm">Parking spaces<input className="mt-1 w-full rounded-lg border px-3 py-2" value={parking} placeholder="Unknown" onChange={(event) => setParking(event.target.value)} /></label>
+          <label className="text-sm">Year built<input className="mt-1 w-full rounded-lg border px-3 py-2" value={yearBuilt} placeholder="Unknown" onChange={(event) => setYearBuilt(event.target.value)} /></label>
+          <label className="text-sm">Latitude<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lat} onChange={(event) => setLat(event.target.value)} /></label>
+          <label className="text-sm">Longitude<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lng} onChange={(event) => setLng(event.target.value)} /></label>
+          <label className="text-sm md:col-span-2">Features<textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={2} value={features} placeholder="Unknown" onChange={(event) => setFeatures(event.target.value)} /></label>
+          <label className="text-sm md:col-span-2">Condition<textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={2} value={conditionNote} placeholder="Unknown" onChange={(event) => setConditionNote(event.target.value)} /></label>
+          <label className="text-sm md:col-span-2">Agent notes<textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={2} value={agentNotes} onChange={(event) => setAgentNotes(event.target.value)} /></label>
+          <label className="text-sm">Search radius km<input className="mt-1 w-full rounded-lg border px-3 py-2" value={radiusKm} onChange={(event) => setRadiusKm(event.target.value)} /></label>
+          <label className="text-sm">Sold within days<input className="mt-1 w-full rounded-lg border px-3 py-2" value={soldDays} onChange={(event) => setSoldDays(event.target.value)} /></label>
+          <label className="text-sm">Comparable count<input className="mt-1 w-full rounded-lg border px-3 py-2" value={soldLimit} onChange={(event) => setSoldLimit(event.target.value)} /></label>
+          <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={expand} onChange={(event) => setExpand(event.target.checked)} /> Allow search expansion</label>
+          <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={competitionOn} onChange={(event) => setCompetitionOn(event.target.checked)} /> Include active and conditional competition</label>
+          <label className="text-sm">Area
+            <select className="mt-1 rounded-lg border px-3 py-2" value={searchMode} onChange={(event) => setSearchMode(event.target.value as "radius" | "polygon")}>
+              <option value="radius">Radius</option>
+              <option value="polygon">Drawn boundary</option>
+            </select>
+          </label>
+          <p className="md:col-span-2 text-sm text-[#1c1917]/60">Photographs can be added on the details step after the draft is prepared. A manual subject is not added to MLS inventory.</p>
+          <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white disabled:opacity-40" disabled={pending} onClick={() => void generateCma()}>Generate CMA</button>
+        </section>
+      ) : null}
+
+      {creationMode === "manual" && step === 0 ? (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <h2 className="text-xl text-[#1c1917]">Choose the subject property</h2>
           <div className="grid gap-3 md:grid-cols-3">
@@ -673,18 +850,26 @@ export function CmaStudioClient() {
         </section>
       ) : null}
 
-      {step === 1 ? (
+      {showWorkflow && step === 1 ? (
         <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm md:grid-cols-2">
           <label className="text-sm">Address<input className="mt-1 w-full rounded-lg border px-3 py-2" value={addressLine} onChange={(event) => setAddressLine(event.target.value)} /></label>
           <label className="text-sm">City<input className="mt-1 w-full rounded-lg border px-3 py-2" value={city} onChange={(event) => setCity(event.target.value)} /></label>
           <label className="text-sm">Category
-            <select className="mt-1 w-full rounded-lg border px-3 py-2" value={propertyType} onChange={(event) => setPropertyType(event.target.value as (typeof STUDIO_PROPERTY_TYPES)[number])}>
-              {STUDIO_PROPERTY_TYPES.map((type) => <option key={type}>{type}</option>)}
+            <select className="mt-1 w-full rounded-lg border px-3 py-2" value={propertyType} onChange={(event) => setPropertyType(event.target.value as "" | (typeof STUDIO_PROPERTY_TYPES)[number])}>
+              <option value="">Choose a category</option>
+              {STUDIO_PROPERTY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
             </select>
           </label>
           <label className="text-sm">Bedrooms<input className="mt-1 w-full rounded-lg border px-3 py-2" value={beds} placeholder="Unknown" onChange={(event) => setBeds(event.target.value)} /></label>
           <label className="text-sm">Bathrooms<input className="mt-1 w-full rounded-lg border px-3 py-2" value={baths} placeholder="Unknown" onChange={(event) => setBaths(event.target.value)} /></label>
           <label className="text-sm">Living area sqft<input className="mt-1 w-full rounded-lg border px-3 py-2" value={sqft} placeholder="Unknown" onChange={(event) => setSqft(event.target.value)} /></label>
+          <label className="text-sm">Lot dimensions<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lotSize} placeholder="Unknown" onChange={(event) => setLotSize(event.target.value)} /></label>
+          <label className="text-sm">Garage<input className="mt-1 w-full rounded-lg border px-3 py-2" value={garage} placeholder="Unknown" onChange={(event) => setGarage(event.target.value)} /></label>
+          <label className="text-sm">Parking spaces<input className="mt-1 w-full rounded-lg border px-3 py-2" value={parking} placeholder="Unknown" onChange={(event) => setParking(event.target.value)} /></label>
+          <label className="text-sm">Year built<input className="mt-1 w-full rounded-lg border px-3 py-2" value={yearBuilt} placeholder="Unknown" onChange={(event) => setYearBuilt(event.target.value)} /></label>
+          <label className="text-sm md:col-span-2">Features<textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={2} value={features} placeholder="Unknown" onChange={(event) => setFeatures(event.target.value)} /></label>
+          <label className="text-sm md:col-span-2">Condition<textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={2} value={conditionNote} placeholder="Unknown" onChange={(event) => setConditionNote(event.target.value)} /></label>
+          <label className="text-sm md:col-span-2">Agent notes<textarea className="mt-1 w-full rounded-lg border px-3 py-2" rows={2} value={agentNotes} onChange={(event) => setAgentNotes(event.target.value)} /></label>
           <label className="text-sm">Latitude<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lat} onChange={(event) => setLat(event.target.value)} /></label>
           <label className="text-sm">Longitude<input className="mt-1 w-full rounded-lg border px-3 py-2" value={lng} onChange={(event) => setLng(event.target.value)} /></label>
           <div className="flex items-end gap-2">
@@ -695,19 +880,21 @@ export function CmaStudioClient() {
         </section>
       ) : null}
 
-      {step === 2 && !draftId ? (
+      {showWorkflow && step === 2 && !draftId ? (
         <section className="rounded-2xl bg-white p-5 shadow-sm">
           <h2 className="text-xl text-[#1c1917]">Comparables</h2>
           <p className="mt-2 text-sm text-[#1c1917]/70">Save the subject draft before searching. A manual property is not added to the MLS inventory.</p>
         </section>
       ) : null}
 
-      {step === 2 && draftId ? (
+      {showWorkflow && step === 2 && draftId ? (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <div className="flex flex-wrap gap-3">
             <label className="text-sm">Radius km<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={radiusKm} onChange={(event) => setRadiusKm(event.target.value)} /></label>
             <label className="text-sm">Sold within days<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={soldDays} onChange={(event) => setSoldDays(event.target.value)} /></label>
+            <label className="text-sm">Comparable count<input className="mt-1 w-24 rounded-lg border px-3 py-2" value={soldLimit} onChange={(event) => setSoldLimit(event.target.value)} /></label>
             <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={expand} onChange={(event) => setExpand(event.target.checked)} /> Allow expansion</label>
+            <label className="flex items-end gap-2 text-sm"><input type="checkbox" checked={competitionOn} onChange={(event) => setCompetitionOn(event.target.checked)} /> Active and conditional</label>
             <label className="text-sm">Area
               <select className="mt-1 rounded-lg border px-3 py-2" value={searchMode} onChange={(event) => setSearchMode(event.target.value as "radius" | "polygon")}>
                 <option value="radius">Radius</option>
@@ -757,20 +944,21 @@ export function CmaStudioClient() {
         </section>
       ) : null}
 
-      {step === 3 ? (
+      {showWorkflow && step === 3 ? (
         <section className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
           {comps.map((comp, index) => (
             <article key={comp.mlsNumber} className="rounded-xl border border-[#1c1917]/10 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-medium">{comp.property.addressLine}</p>
+                  {comp.source === "AGENT" ? <p className="text-xs text-[#0f766e]">Agent-provided. Not an MLS record.</p> : null}
                   <p className="text-sm text-[#1c1917]/60">
                     {comp.role === "SOLD"
                       ? soldEvidencePrice(comp) != null
                         ? `Sold ${money(soldEvidencePrice(comp))}`
                         : "Sold price unavailable"
                       : `Asking ${money(comp.property.listPrice)}`}
-                    {" · "}{comp.distanceKm} km
+                    {comp.distanceKm == null ? "" : ` · ${comp.distanceKm} km`}
                   </p>
                 </div>
                 <button type="button" className="text-sm text-[#0f766e]" onClick={() => setComps(comps.filter((_, item) => item !== index))}>Remove</button>
@@ -792,24 +980,50 @@ export function CmaStudioClient() {
               ) : null}
             </article>
           ))}
+          {removed.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Removed comparables</p>
+              {removed.map((comp) => (
+                <div key={comp.mlsNumber} className="flex items-center justify-between gap-3 text-sm">
+                  <span>{comp.property.addressLine}{comp.source === "AGENT" ? " · Agent-provided" : ""}</span>
+                  <button type="button" className="text-[#0f766e]" onClick={() => toggleComp(comp.mlsNumber)}>Restore</button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="grid gap-2 rounded-xl border border-dashed border-[#1c1917]/20 p-3 md:grid-cols-2">
+            <p className="md:col-span-2 text-sm font-medium">Add an agent-provided comparable</p>
+            <p className="md:col-span-2 text-xs text-[#1c1917]/60">Use this only when you have the transaction information. It stays on this report and is not written into MLS inventory.</p>
+            <input className="rounded-lg border px-3 py-2 text-sm" placeholder="Address" value={manualAddress} onChange={(event) => setManualAddress(event.target.value)} />
+            <input className="rounded-lg border px-3 py-2 text-sm" placeholder="City" value={manualCity} onChange={(event) => setManualCity(event.target.value)} />
+            <select className="rounded-lg border px-3 py-2 text-sm" value={manualRole} onChange={(event) => setManualRole(event.target.value as "SOLD" | "ACTIVE" | "CONDITIONAL")}>
+              <option value="SOLD">Sold</option>
+              <option value="ACTIVE">Active</option>
+              <option value="CONDITIONAL">Conditional</option>
+            </select>
+            <input className="rounded-lg border px-3 py-2 text-sm" placeholder="Recorded sold price" value={manualSold} onChange={(event) => setManualSold(event.target.value)} />
+            <input className="rounded-lg border px-3 py-2 text-sm" placeholder="Asking price" value={manualList} onChange={(event) => setManualList(event.target.value)} />
+            <input className="rounded-lg border px-3 py-2 text-sm md:col-span-2" placeholder="Where this information came from" value={manualNote} onChange={(event) => setManualNote(event.target.value)} />
+            <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={addAgentComparable}>Add comparable</button>
+          </div>
           <button type="button" className="rounded-lg bg-[#0f766e] px-4 py-2 text-white" onClick={() => { void (async () => { const saved = await saveEdits(); if (saved) setStep(4); })(); }}>Save and price</button>
         </section>
       ) : null}
 
-      {step === 4 ? (
+      {showWorkflow && step === 4 ? (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <h2 className="text-xl">Valuation</h2>
           {evidence.quality === "INSUFFICIENT" ? (
             <p className="rounded-xl bg-[#f4f1ea] p-4 text-sm">{evidence.note} You can still record a recommendation. No automated value will be shown.</p>
           ) : (
             <dl className="grid gap-3 md:grid-cols-3">
-              <Stat label="Recommended listing price" value={price.trim() ? money(Number(price)) : "Not set"} />
+              <Stat label="Agent-recommended listing price" value={price.trim() ? money(Number(price)) : "Not set"} />
               <Stat label="Sold comparables" value={String(evidence.soldCount)} />
               <Stat label="Actual median sold" value={money(evidence.median)} />
               <Stat label="Actual sold range" value={evidence.low != null && evidence.high != null ? `${money(evidence.low)} – ${money(evidence.high)}` : "—"} />
               <Stat label="Adjusted median" value={money(evidence.adjustedMedian)} />
               <Stat label="Adjusted range" value={evidence.adjustedLow != null && evidence.adjustedHigh != null ? `${money(evidence.adjustedLow)} – ${money(evidence.adjustedHigh)}` : "—"} />
-              <Stat label="Indicated range" value={`${money(evidence.indicatedLow)} – ${money(evidence.indicatedHigh)}`} />
+              <Stat label="System-supported indicated range" value={`${money(evidence.indicatedLow)} – ${money(evidence.indicatedHigh)}`} />
               <Stat label="Median sold per sq ft" value={evidence.pricePerSqft != null ? money(evidence.pricePerSqft) : "Not enough size data"} />
               <Stat label="Evidence" value={evidence.quality} />
             </dl>
@@ -825,7 +1039,7 @@ export function CmaStudioClient() {
         </section>
       ) : null}
 
-      {step === 5 ? (
+      {showWorkflow && step === 5 ? (
         <section className="overflow-hidden rounded-2xl bg-white shadow-sm" style={{ borderTop: `6px solid ${brand?.primaryColor ?? "#1c1917"}` }}>
           <div className="bg-[#1c1917] px-6 py-8 text-white">
             <p className="text-xs uppercase tracking-[0.2em] text-white/70">{brand?.displayName ?? "Workspace brand"}</p>
@@ -842,14 +1056,14 @@ export function CmaStudioClient() {
         </section>
       ) : null}
 
-      {step === 6 && !token ? (
+      {showWorkflow && step === 6 && !token ? (
         <section className="rounded-2xl bg-white p-5 shadow-sm">
           <h2 className="text-xl text-[#1c1917]">Deliver</h2>
           <p className="mt-2 text-sm text-[#1c1917]/70">{delivery.shareBlock}</p>
         </section>
       ) : null}
 
-      {step === 6 && token ? (
+      {showWorkflow && step === 6 && token ? (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
           <h2 className="text-xl">Deliver</h2>
           <p className="text-sm">Share link <span className="font-medium">/cma/{token}</span>. The public page uses this workspace’s branding and refuses a revoked report.</p>

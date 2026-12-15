@@ -26,6 +26,7 @@ import { mobileApiClient } from "../api/client";
 import { CmaStudioMap, type CmaMapMarker } from "../components/CmaStudioMap";
 import { cmaStudioApiBase, defaultCmaStudioOrigin } from "../lib/cma-studio-api";
 import { isStagingMode } from "../lib/variant-flags";
+import { buildAgentComparable } from "../../../../src/lib/cma/studio-manual-comp";
 import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
 
 const STEPS = ["Subject", "Details", "Comparables", "Adjust", "Pricing", "Preview", "Deliver"] as const;
@@ -33,20 +34,46 @@ const STEPS = ["Subject", "Details", "Comparables", "Adjust", "Pricing", "Previe
 type Origin = "MLS" | "HISTORICAL" | "MANUAL";
 type SearchMode = "radius" | "polygon";
 
+const PROPERTY_TYPES = [
+  "DETACHED",
+  "SEMI_DETACHED",
+  "TOWNHOUSE",
+  "CONDO_TOWNHOUSE",
+  "CONDO_APT",
+  "MULTIPLEX",
+] as const;
+
 type Comp = {
   mlsNumber: string;
+  source?: "AUTO" | "AGENT";
   role: "SOLD" | "ACTIVE" | "CONDITIONAL" | string;
-  distanceKm: number;
+  distanceKm: number | null;
   adjustmentAmount?: number;
   adjustmentReason?: string;
   property: {
     addressLine: string;
+    city?: string;
     soldPrice: number | null;
     listPrice: number;
-    beds: number;
-    lat?: number;
-    lng?: number;
+    beds: number | null;
+    baths?: number | null;
+    lat?: number | null;
+    lng?: number | null;
   };
+};
+
+type Valuation = {
+  soldCompCount?: number;
+  medianSoldPrice?: number | null;
+  actualMedianSoldPrice?: number | null;
+  observedSoldLow?: number | null;
+  observedSoldHigh?: number | null;
+  adjustedMedianPrice?: number | null;
+  adjustedObservedLow?: number | null;
+  adjustedObservedHigh?: number | null;
+  weightedIndicatedLow?: number | null;
+  weightedIndicatedHigh?: number | null;
+  confidence?: string;
 };
 
 type DraftPhoto = { id: string; cover: boolean };
@@ -56,7 +83,24 @@ let activeCmaDraftId: string | null = null;
 
 export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [step, setStep] = useState(0);
+  const [creationMode, setCreationMode] = useState<"manual" | "auto" | null>(null);
   const [origin, setOrigin] = useState<Origin>("MANUAL");
+  const [propertyType, setPropertyType] = useState("");
+  const [beds, setBeds] = useState("");
+  const [baths, setBaths] = useState("");
+  const [sqft, setSqft] = useState("");
+  const [lotSize, setLotSize] = useState("");
+  const [garage, setGarage] = useState("");
+  const [parking, setParking] = useState("");
+  const [yearBuilt, setYearBuilt] = useState("");
+  const [features, setFeatures] = useState("");
+  const [conditionNote, setConditionNote] = useState("");
+  const [agentNotes, setAgentNotes] = useState("");
+  const [radiusKm, setRadiusKm] = useState("1.5");
+  const [soldDays, setSoldDays] = useState("90");
+  const [soldLimit, setSoldLimit] = useState("10");
+  const [expand, setExpand] = useState(true);
+  const [competitionOn, setCompetitionOn] = useState(true);
   const [searchMode, setSearchMode] = useState<SearchMode>("radius");
   const [ring, setRing] = useState<Array<{ lat: number; lng: number }>>([]);
   const [mlsNumber, setMlsNumber] = useState("");
@@ -70,6 +114,12 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [token, setToken] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [comps, setComps] = useState<Comp[]>([]);
+  const [pool, setPool] = useState<Comp[]>([]);
+  const [analysis, setAnalysis] = useState<Valuation | null>(null);
+  const [manualAddress, setManualAddress] = useState("");
+  const [manualCity, setManualCity] = useState("");
+  const [manualSold, setManualSold] = useState("");
+  const [manualNote, setManualNote] = useState("");
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
@@ -87,31 +137,44 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     return decision.base;
   }
 
-  async function saveDraft() {
+  async function saveDraft(nextStep = 2, originOverride?: Origin): Promise<{ id: string; updatedAt: string } | null> {
     const apiBase = studioBase();
-    if (!apiBase) return;
+    if (!apiBase) return null;
+    if (!propertyType) {
+      setMessage("Choose the property category. An unknown category is not filled in automatically.");
+      return null;
+    }
+    const chosen = originOverride ?? origin;
     const latitude = Number(lat);
     const longitude = Number(lng);
     const res = await mobileApiClient.post<{ id?: string; token?: string; updatedAt?: string; shareUrl?: string }>(
       "/cma/draft",
       {
         subject: {
-          origin,
-          mlsNumber: origin === "MANUAL" ? null : mlsNumber.trim(),
+          origin: chosen,
+          mlsNumber: chosen === "MANUAL" ? null : mlsNumber.trim(),
           addressLine: address.trim(),
           city: city.trim(),
-          propertyType: "DETACHED",
-          beds: null,
-          baths: null,
+          propertyType,
+          beds: optionalNumber(beds),
+          baths: optionalNumber(baths),
+          sqft: optionalNumber(sqft),
           lat: latitude,
           lng: longitude,
+          yearBuilt: optionalNumber(yearBuilt),
+          parkingSpaces: optionalNumber(parking),
+          lotSizeArea: lotSize.trim() || null,
+          garageType: garage.trim() || null,
+          features: features.trim() || null,
+          conditionNote: conditionNote.trim() || null,
+          agentNotes: agentNotes.trim() || null,
         },
       },
       { apiBase },
     );
     if (!res.ok) {
       setMessage(res.message || "The draft could not be saved.");
-      return;
+      return null;
     }
     const body = res.data as {
       data?: { id?: string; token?: string; updatedAt?: string; shareUrl?: string };
@@ -119,15 +182,25 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     const saved = body.data;
     if (!saved?.id || !saved.updatedAt) {
       setMessage("The draft could not be saved.");
-      return;
+      return null;
     }
     setDraftId(saved.id);
     setUpdatedAt(saved.updatedAt);
     setToken(saved.token ?? null);
     setShareUrl(saved.shareUrl ?? null);
     activeCmaDraftId = saved.id;
-    setStep(2);
+    setStep(nextStep);
     setMessage("Draft saved. A manual property stays on this report.");
+    return { id: saved.id, updatedAt: saved.updatedAt };
+  }
+
+  async function generateCma() {
+    setOrigin("MANUAL");
+    const saved = await saveDraft(2, "MANUAL");
+    if (!saved) return;
+    await findComps(saved);
+    setStep(3);
+    setMessage("Draft prepared. Review the comparables and confirm the recommended price before sharing.");
   }
 
   async function openDraft(id: string) {
@@ -164,6 +237,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
           };
         } | null;
         selectedComps: { items: Comp[] } | null;
+        analysis?: Valuation | null;
       };
     };
     const draft = body.data;
@@ -183,7 +257,10 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     setMlsNumber(draft.subjectSnapshot.mlsNumber ?? "");
     setOrigin(draft.subjectSnapshot.origin ?? "MANUAL");
     setPhotos(draft.subjectSnapshot.photos ?? []);
+    setCreationMode("manual");
     setComps(draft.selectedComps?.items ?? []);
+    setPool(draft.selectedComps?.items ?? []);
+    setAnalysis(draft.analysis ?? null);
     setPrice(draft.recommendedListPrice == null ? "" : String(draft.recommendedListPrice));
     setNote(draft.recommendationNote ?? "");
     const session = draft.subjectSnapshot.studioSession;
@@ -203,7 +280,9 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     setUpdatedAt(null);
     setToken(null);
     setShareUrl(null);
+    setCreationMode(null);
     setStep(0);
+    setPropertyType("");
     setAddress("");
     setCity("");
     setLat("");
@@ -232,20 +311,24 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function findComps() {
+  async function findComps(override?: { id: string; updatedAt: string }) {
     const apiBase = studioBase();
-    if (!apiBase || !draftId || !updatedAt) return;
+    const id = override?.id ?? draftId;
+    const revision = override?.updatedAt ?? updatedAt;
+    if (!apiBase || !id || !revision) return;
     if (searchMode === "polygon" && ring.length < 3) {
       setMessage("Draw at least three boundary points.");
       return;
     }
     const res = await mobileApiClient.post<{ selectedComps?: Comp[]; updatedAt?: string; expansionNote?: string }>(
-      `/cma/${draftId}/find-comps`,
+      `/cma/${id}/find-comps`,
       {
-        expectedUpdatedAt: updatedAt,
-        radiusKm: 1.5,
-        soldAgeDays: 90,
-        expand: searchMode === "radius",
+        expectedUpdatedAt: revision,
+        radiusKm: Number(radiusKm),
+        soldAgeDays: Number(soldDays),
+        expand,
+        soldLimit: optionalNumber(soldLimit) ?? 10,
+        competitionLimit: competitionOn ? 6 : 0,
         boundary:
           searchMode === "polygon"
             ? { mode: "polygon", ring }
@@ -257,8 +340,23 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       setMessage(res.message.includes("revision") ? "Report revision changed. Reopen this draft." : res.message || "Search failed.");
       return;
     }
-    const body = res.data as { data?: { selectedComps?: Comp[]; updatedAt?: string; expansionNote?: string } };
-    setComps(body.data?.selectedComps ?? []);
+    const body = res.data as {
+      data?: {
+        selectedComps?: Comp[];
+        alternates?: Comp[];
+        analysis?: Valuation;
+        updatedAt?: string;
+        expansionNote?: string;
+      };
+    };
+    const selected = body.data?.selectedComps ?? [];
+    const kept = comps.filter(
+      (comp) => comp.source === "AGENT" && !selected.some((item) => item.mlsNumber === comp.mlsNumber),
+    );
+    const next = [...selected, ...kept];
+    setComps(next);
+    setPool([...next, ...(body.data?.alternates ?? [])]);
+    setAnalysis(body.data?.analysis ?? null);
     if (body.data?.updatedAt) setUpdatedAt(body.data.updatedAt);
     setMessage(body.data?.expansionNote ?? "Search finished.");
   }
@@ -276,9 +374,10 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       setMessage(res.message.includes("revision") ? "Report revision changed. Another device saved a newer draft." : res.message || "Save failed.");
       return;
     }
-    const body = res.data as { data?: { updatedAt?: string }; updatedAt?: string };
+    const body = res.data as { data?: { updatedAt?: string; analysis?: Valuation | null }; updatedAt?: string };
     const next = body.data?.updatedAt ?? body.updatedAt;
     if (next) setUpdatedAt(next);
+    if (body.data?.analysis) setAnalysis(body.data.analysis);
     setMessage("Draft saved.");
   }
 
@@ -389,16 +488,51 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   }
 
   function toggleComp(mlsNumberValue: string) {
-    setComps((current) =>
-      current.some((comp) => comp.mlsNumber === mlsNumberValue)
-        ? current.filter((comp) => comp.mlsNumber !== mlsNumberValue)
-        : current,
-    );
+    setComps((current) => {
+      if (current.some((comp) => comp.mlsNumber === mlsNumberValue)) {
+        return current.filter((comp) => comp.mlsNumber !== mlsNumberValue);
+      }
+      const found = pool.find((comp) => comp.mlsNumber === mlsNumberValue);
+      return found ? [...current, found] : current;
+    });
   }
 
-  const sold = comps.filter((comp) => comp.role === "SOLD" && (comp.property.soldPrice ?? 0) > 0);
-  const quality = evidenceLabel(sold.length);
-  const markers: CmaMapMarker[] = comps.flatMap((comp) => {
+  function addAgentComparable() {
+    const built = buildAgentComparable({
+      id: `agent-${Date.now().toString(36)}`,
+      role: "SOLD",
+      addressLine: manualAddress,
+      city: manualCity,
+      propertyType: "UNKNOWN",
+      beds: null,
+      baths: null,
+      sqft: null,
+      lat: null,
+      lng: null,
+      listPrice: null,
+      soldPrice: optionalNumber(manualSold),
+      soldAt: null,
+      note: manualNote,
+    });
+    if (!built.ok) {
+      setMessage(built.message);
+      return;
+    }
+    const comp = built.comp as Comp;
+    setComps((current) => [...current, comp]);
+    setPool((current) => [...current, comp]);
+    setManualAddress("");
+    setManualSold("");
+    setManualNote("");
+    setMessage("Agent-provided comparable added. It is not an MLS record.");
+  }
+
+  const removed = pool.filter((comp) => !comps.some((item) => item.mlsNumber === comp.mlsNumber));
+  const indicated = analysis?.weightedIndicatedLow != null && analysis.weightedIndicatedHigh != null
+    ? `${money(analysis.weightedIndicatedLow)} – ${money(analysis.weightedIndicatedHigh)}`
+    : "Not enough sold evidence";
+  const quality = analysis?.confidence ?? "Not calculated";
+  const markers: CmaMapMarker[] = pool.flatMap((comp) => {
     if (comp.property.lat == null || comp.property.lng == null) return [];
     const role = comp.role === "ACTIVE" || comp.role === "CONDITIONAL" || comp.role === "SOLD" ? comp.role : "ACTIVE";
     return [{
@@ -407,7 +541,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       role,
       label: comp.property.addressLine,
       mlsNumber: comp.mlsNumber,
-      selected: true,
+      selected: comps.some((item) => item.mlsNumber === comp.mlsNumber),
     }];
   });
   const subjectLat = Number(lat);
@@ -430,9 +564,9 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
               studioSession: {
                 step: index,
                 searchMode,
-                radiusKm: 1.5,
-                soldAgeDays: 90,
-                expand: searchMode === "radius",
+                radiusKm: Number(radiusKm) || 1.5,
+                soldAgeDays: Number(soldDays) || 90,
+                expand,
                 ring,
               },
             }, { apiBase: decision.base }).then((res) => {
@@ -446,7 +580,52 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
         ))}
       </ScrollView>
       <ScrollView contentContainerStyle={styles.body}>
-        {step === 0 ? (
+        {creationMode == null ? (
+          <View>
+            <TouchableOpacity style={styles.card} onPress={startNewCma}><Text style={styles.cardTitle}>New CMA</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.card} onPress={() => setCreationMode("manual")}>
+              <Text style={styles.cardTitle}>Manual CMA</Text>
+              <Text style={styles.meta}>Walk through each stage before delivery.</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.card} onPress={() => setCreationMode("auto")}>
+              <Text style={styles.cardTitle}>Auto Generate CMA</Text>
+              <Text style={styles.meta}>Enter the subject and search preferences. Nothing is published.</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        {creationMode === "auto" && step < 3 ? (
+          <View>
+            <Field label="Address" value={address} onChange={setAddress} />
+            <Field label="City" value={city} onChange={setCity} />
+            <Text style={styles.meta}>Category</Text>
+            {PROPERTY_TYPES.map((type) => (
+              <TouchableOpacity key={type} style={[styles.card, propertyType === type && styles.cardOn]} onPress={() => setPropertyType(type)}>
+                <Text>{type}</Text>
+              </TouchableOpacity>
+            ))}
+            <Field label="Bedrooms (blank if unknown)" value={beds} onChange={setBeds} />
+            <Field label="Bathrooms (blank if unknown)" value={baths} onChange={setBaths} />
+            <Field label="Living area sqft" value={sqft} onChange={setSqft} />
+            <Field label="Lot dimensions" value={lotSize} onChange={setLotSize} />
+            <Field label="Garage" value={garage} onChange={setGarage} />
+            <Field label="Parking spaces" value={parking} onChange={setParking} />
+            <Field label="Year built" value={yearBuilt} onChange={setYearBuilt} />
+            <Field label="Features" value={features} onChange={setFeatures} />
+            <Field label="Condition" value={conditionNote} onChange={setConditionNote} />
+            <Field label="Agent notes" value={agentNotes} onChange={setAgentNotes} />
+            <Field label="Latitude" value={lat} onChange={setLat} />
+            <Field label="Longitude" value={lng} onChange={setLng} />
+            <Field label="Search radius km" value={radiusKm} onChange={setRadiusKm} />
+            <Field label="Sold within days" value={soldDays} onChange={setSoldDays} />
+            <Field label="Comparable count" value={soldLimit} onChange={setSoldLimit} />
+            <TouchableOpacity style={styles.secondary} onPress={() => setExpand((value) => !value)}><Text>{expand ? "Search expansion on" : "Search expansion off"}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => setCompetitionOn((value) => !value)}><Text>{competitionOn ? "Include active and conditional" : "Sold evidence only"}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("camera")}><Text>Camera</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("library")}><Text>Gallery</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.primary} onPress={() => void generateCma()}><Text style={styles.primaryText}>Generate CMA</Text></TouchableOpacity>
+          </View>
+        ) : null}
+        {creationMode === "manual" && step === 0 ? (
           <View>
             <TouchableOpacity style={styles.card} onPress={startNewCma}><Text style={styles.cardTitle}>New CMA</Text></TouchableOpacity>
             {savedDrafts.slice(0, 8).map((draft) => (
@@ -470,11 +649,27 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <TouchableOpacity style={styles.primary} onPress={() => setStep(1)}><Text style={styles.primaryText}>Continue</Text></TouchableOpacity>
           </View>
         ) : null}
-        {step === 1 ? (
+        {(creationMode === "manual" || step >= 3) && step === 1 ? (
           <View>
             {origin !== "MANUAL" ? <Field label="MLS number" value={mlsNumber} onChange={setMlsNumber} /> : null}
             <Field label="Address" value={address} onChange={setAddress} />
             <Field label="City" value={city} onChange={setCity} />
+            <Text style={styles.meta}>Category</Text>
+            {PROPERTY_TYPES.map((type) => (
+              <TouchableOpacity key={type} style={[styles.card, propertyType === type && styles.cardOn]} onPress={() => setPropertyType(type)}>
+                <Text>{type}</Text>
+              </TouchableOpacity>
+            ))}
+            <Field label="Bedrooms (blank if unknown)" value={beds} onChange={setBeds} />
+            <Field label="Bathrooms (blank if unknown)" value={baths} onChange={setBaths} />
+            <Field label="Living area sqft" value={sqft} onChange={setSqft} />
+            <Field label="Lot dimensions" value={lotSize} onChange={setLotSize} />
+            <Field label="Garage" value={garage} onChange={setGarage} />
+            <Field label="Parking spaces" value={parking} onChange={setParking} />
+            <Field label="Year built" value={yearBuilt} onChange={setYearBuilt} />
+            <Field label="Features" value={features} onChange={setFeatures} />
+            <Field label="Condition" value={conditionNote} onChange={setConditionNote} />
+            <Field label="Agent notes" value={agentNotes} onChange={setAgentNotes} />
             <Field label="Latitude" value={lat} onChange={setLat} />
             <Field label="Longitude" value={lng} onChange={setLng} />
             <TouchableOpacity style={styles.primary} onPress={() => void saveDraft()}><Text style={styles.primaryText}>Save draft</Text></TouchableOpacity>
@@ -502,8 +697,13 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             ))}
           </View>
         ) : null}
-        {step === 2 ? (
+        {(creationMode === "manual" || step >= 3) && step === 2 ? (
           <View>
+            <Field label="Search radius km" value={radiusKm} onChange={setRadiusKm} />
+            <Field label="Sold within days" value={soldDays} onChange={setSoldDays} />
+            <Field label="Comparable count" value={soldLimit} onChange={setSoldLimit} />
+            <TouchableOpacity style={styles.secondary} onPress={() => setExpand((value) => !value)}><Text>{expand ? "Search expansion on" : "Search expansion off"}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondary} onPress={() => setCompetitionOn((value) => !value)}><Text>{competitionOn ? "Include active and conditional" : "Sold evidence only"}</Text></TouchableOpacity>
             <View style={styles.row}>
               <TouchableOpacity style={[styles.secondary, searchMode === "radius" && styles.cardOn]} onPress={() => setSearchMode("radius")}><Text>Radius</Text></TouchableOpacity>
               <TouchableOpacity style={[styles.secondary, searchMode === "polygon" && styles.cardOn]} onPress={() => setSearchMode("polygon")}><Text>Boundary</Text></TouchableOpacity>
@@ -527,25 +727,29 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <Text style={styles.meta}>
               {searchMode === "polygon"
                 ? "Tap the map to add points. Drag a point to move it. Sold, active, and conditional markers use separate colors."
-                : "Radius search keeps the sold, active, and conditional markers. Tap a marker to remove that comparable."}
+                : "Tap a marker to include or exclude that comparable. Search uses the radius and sold window above."}
             </Text>
             <TouchableOpacity style={styles.primary} onPress={() => void findComps()}><Text style={styles.primaryText}>Find comparables</Text></TouchableOpacity>
-            {comps.map((comp) => (
-              <TouchableOpacity key={comp.mlsNumber} style={styles.card} onPress={() => toggleComp(comp.mlsNumber)}>
-                <Text>{comp.property.addressLine}</Text>
-                <Text style={styles.meta}>
-                  {comp.role === "SOLD"
-                    ? comp.property.soldPrice
-                      ? `Sold $${comp.property.soldPrice.toLocaleString()}`
-                      : "Sold price unavailable"
-                    : `Asking $${comp.property.listPrice.toLocaleString()}`}
-                  {" · tap to remove"}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {pool.map((comp) => {
+              const included = comps.some((item) => item.mlsNumber === comp.mlsNumber);
+              return (
+                <TouchableOpacity key={comp.mlsNumber} style={styles.card} onPress={() => toggleComp(comp.mlsNumber)}>
+                  <Text>{comp.property.addressLine}</Text>
+                  <Text style={styles.meta}>
+                    {comp.source === "AGENT" ? "Agent-provided. Not an MLS record. " : ""}
+                    {comp.role === "SOLD"
+                      ? comp.property.soldPrice
+                        ? `Sold $${comp.property.soldPrice.toLocaleString()}`
+                        : "Sold price unavailable"
+                      : `Asking $${comp.property.listPrice.toLocaleString()}`}
+                    {included ? " · tap to remove" : " · tap to add"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         ) : null}
-        {step === 3 ? (
+        {(creationMode === "manual" || step >= 3) && step === 3 ? (
           <View>
             {comps.filter((comp) => comp.role === "SOLD").map((comp) => (
               <View key={comp.mlsNumber} style={styles.card}>
@@ -572,26 +776,43 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
                 />
               </View>
             ))}
-            <TouchableOpacity style={styles.primary} onPress={() => { void saveEdits(); setStep(4); }}><Text style={styles.primaryText}>Save and price</Text></TouchableOpacity>
+            {removed.map((comp) => (
+              <TouchableOpacity key={comp.mlsNumber} style={styles.card} onPress={() => toggleComp(comp.mlsNumber)}>
+                <Text>Restore {comp.property.addressLine}</Text>
+                {comp.source === "AGENT" ? <Text style={styles.meta}>Agent-provided. Not an MLS record.</Text> : null}
+              </TouchableOpacity>
+            ))}
+            <Field label="Agent-provided address" value={manualAddress} onChange={setManualAddress} />
+            <Field label="City" value={manualCity} onChange={setManualCity} />
+            <Field label="Recorded sold price" value={manualSold} onChange={setManualSold} />
+            <Field label="Where this information came from" value={manualNote} onChange={setManualNote} />
+            <TouchableOpacity style={styles.secondary} onPress={addAgentComparable}><Text>Add agent-provided comparable</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.primary} onPress={() => { void (async () => { await saveEdits(); setStep(4); })(); }}><Text style={styles.primaryText}>Save and price</Text></TouchableOpacity>
           </View>
         ) : null}
-        {step === 4 ? (
+        {(creationMode === "manual" || step >= 3) && step === 4 ? (
           <View>
-            <Text style={styles.cardTitle}>{quality}</Text>
-            <Field label="Recommended list price" value={price} onChange={setPrice} />
+            <Text style={styles.cardTitle}>Evidence {quality}</Text>
+            <Text style={styles.meta}>Actual sold median {money(analysis?.actualMedianSoldPrice ?? analysis?.medianSoldPrice)}</Text>
+            <Text style={styles.meta}>Actual sold range {money(analysis?.observedSoldLow)} – {money(analysis?.observedSoldHigh)}</Text>
+            <Text style={styles.meta}>Adjusted median {money(analysis?.adjustedMedianPrice)}</Text>
+            <Text style={styles.meta}>Adjusted range {money(analysis?.adjustedObservedLow)} – {money(analysis?.adjustedObservedHigh)}</Text>
+            <Text style={styles.meta}>System-supported indicated range {indicated}</Text>
+            <Field label="Agent-recommended listing price" value={price} onChange={setPrice} />
             <Field label="Reasoning" value={note} onChange={setNote} />
-            <TouchableOpacity style={styles.primary} onPress={() => { void saveEdits(); setStep(5); }}><Text style={styles.primaryText}>Save and preview</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.primary} onPress={() => { void (async () => { await saveEdits(); setStep(5); })(); }}><Text style={styles.primaryText}>Save and preview</Text></TouchableOpacity>
           </View>
         ) : null}
-        {step === 5 ? (
+        {(creationMode === "manual" || step >= 3) && step === 5 ? (
           <View style={styles.preview}>
             <Text style={styles.previewTitle}>{address || "Subject property"}</Text>
             <Text style={styles.meta}>{quality}</Text>
+            <Text style={styles.previewText}>System-supported indicated range {indicated}</Text>
             <Text style={styles.previewText}>Agent recommendation: {price.trim() ? `$${Number(price).toLocaleString()}` : "Not set"}</Text>
             <TouchableOpacity style={styles.primary} onPress={() => setStep(6)}><Text style={styles.primaryText}>Continue to delivery</Text></TouchableOpacity>
           </View>
         ) : null}
-        {step === 6 ? (
+        {(creationMode === "manual" || step >= 3) && step === 6 ? (
           <View>
             <Text style={styles.meta}>{token ? "A share link is ready on the test server." : "Save a draft to create the share link."}</Text>
             <TouchableOpacity style={styles.secondary} onPress={() => {
@@ -651,11 +872,16 @@ function pickerMessage(result: ImagePickerResponse): string | null {
   }
 }
 
-function evidenceLabel(soldCount: number): string {
-  if (soldCount === 0) return "There are not enough sold comparables to calculate a valuation.";
-  if (soldCount >= 6) return `Evidence quality is high from ${soldCount} sold comparables.`;
-  if (soldCount >= 3) return `Evidence quality is good from ${soldCount} sold comparables.`;
-  return `Evidence quality is limited from ${soldCount} sold comparable${soldCount === 1 ? "" : "s"}.`;
+function optionalNumber(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const number = Number(trimmed);
+  return Number.isFinite(number) ? number : null;
+}
+
+function money(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return `$${Math.round(value).toLocaleString()}`;
 }
 
 function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {

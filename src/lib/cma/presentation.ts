@@ -33,7 +33,7 @@ export type CmaPresentationComp = {
   role: "SOLD" | "ACTIVE" | "CONDITIONAL";
   source: "AUTO" | "AGENT";
   score: number;
-  distanceKm: number;
+  distanceKm: number | null;
   reasons: string[];
   negativeReasons: string[];
   outlier: boolean;
@@ -43,8 +43,8 @@ export type CmaPresentationComp = {
   unitNumber: string | null;
   city: string;
   community: string | null;
-  beds: number;
-  baths: number;
+  beds: number | null;
+  baths: number | null;
   sqft: number | null;
   lotSizeArea: string | null;
   garageType: string | null;
@@ -281,12 +281,12 @@ function comparisonRows(
     {
       label: "Beds",
       subject: subject.beds == null ? "Not recorded" : String(subject.beds),
-      pick: (c) => String(c.beds),
+      pick: (c) => (c.beds == null ? "Not recorded" : String(c.beds)),
     },
     {
       label: "Baths",
       subject: subject.baths == null ? "Not recorded" : String(subject.baths),
-      pick: (c) => String(c.baths),
+      pick: (c) => (c.baths == null ? "Not recorded" : String(c.baths)),
     },
     {
       label: "Sqft",
