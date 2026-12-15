@@ -354,9 +354,9 @@ function documentCss(dto: CmaPresentationDto): string {
   return `@page {
       size: letter portrait;
       margin: 16mm 14mm 16mm;
-      @top-left { content: element(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @top-left { content: "${esc(dto.brand.displayName)}"; font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
       @top-right { content: "Comparative Market Analysis"; font-family: Helvetica, Arial, sans-serif; font-size: 8pt; letter-spacing: 0.06em; color: #57534e; }
-      @bottom-left { content: element(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @bottom-left { content: "${esc(dto.brand.displayName)}"; font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
       @bottom-right { content: counter(page); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
     }
     @page:first {
@@ -374,8 +374,8 @@ function documentCss(dto: CmaPresentationDto): string {
     h3 { margin: 0 0 4px; font-size: 13pt; }
     p { margin: 0 0 8px; }
     section { margin: 0 0 18px; }
-    .running-brand { position: running(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
     .business { margin: 0; font-size: 15pt; }
+    .closing { break-inside: avoid; }
     .cover.has-photo { break-after: page; }
     .illustrated .valuation, .illustrated .subject.has-gallery { break-after: page; }
     .lead-in, .competition, .group, article, tr, .card { break-inside: avoid; }
@@ -442,7 +442,7 @@ export function renderCmaPrintHtml(
 ): string {
   const palette = reportPalette(dto.brand.primaryColor, dto.brand.secondaryColor);
   const illustrated = dto.subject.photoUrl ? " illustrated" : "";
-  const body = `<span class="running-brand">${esc(dto.brand.displayName)}</span>${cover(dto, palette.accent)}
+  const body = `${cover(dto, palette.accent)}
     ${valuation(dto)}
     ${subjectSection(dto)}
     ${soldSection(dto)}
