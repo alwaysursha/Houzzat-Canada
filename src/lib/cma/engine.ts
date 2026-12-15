@@ -452,7 +452,9 @@ function buildAnalysis(
   const strong = sold.filter(
     (c) => c.score >= CMA_ENGINE_CONFIG.strongScoreFloor && !c.outlier,
   ).length;
-  const medianDist = median(sold.map((c) => c.distanceKm));
+  const medianDist = median(
+    sold.flatMap((comp) => (comp.distanceKm == null ? [] : [comp.distanceKm])),
+  );
   const limitedInventory = strong < CMA_ENGINE_CONFIG.minStrongSoldForGood;
 
   let confidence: CmaAnalysis["confidence"] = "LIMITED";
@@ -677,7 +679,7 @@ export async function findAdvancedCompsFromSubject(input: {
         property: toCompProperty(row),
       } satisfies CmaSelectedComp;
     })
-    .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm);
+    .sort((a, b) => b.score - a.score || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
   const rankedComp =
     limits.competitionLimit === 0
       ? []
@@ -696,7 +698,7 @@ export async function findAdvancedCompsFromSubject(input: {
               property: toCompProperty(row),
             } satisfies CmaSelectedComp;
           })
-          .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm);
+          .sort((a, b) => b.score - a.score || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
 
   const soldFlagged = flagOutliers(rankedSold.slice(0, limits.soldLimit));
   const scoredComp = rankedComp.slice(0, limits.competitionLimit);

@@ -342,7 +342,10 @@ function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): strin
         },
         {
           label: "Distance",
-          value: Number.isFinite(comp.distanceKm) ? `${comp.distanceKm.toFixed(1)} km` : null,
+          value:
+            comp.distanceKm != null && Number.isFinite(comp.distanceKm)
+              ? `${comp.distanceKm.toFixed(1)} km`
+              : null,
         },
         {
           label: "Days on market",
