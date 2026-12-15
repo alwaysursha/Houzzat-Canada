@@ -31,9 +31,9 @@ android {
     productFlavors {
         production {
             dimension "environment"
-            // Installed production package remains code 20023. Candidates 20024 and 20025 stay on the Desktop.
-            versionCode 20026
-            versionName "2.1.2"
+            // Installed production package 2.1.2 stays on the Desktop. This candidate upgrades it in place.
+            versionCode 20027
+            versionName "2.1.3"
         }
         dev {
             dimension "environment"
