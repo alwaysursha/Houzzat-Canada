@@ -80,6 +80,15 @@ function run() {
     );
     assert.match(photos, /cover-photo/);
     assert.match(photos, /gallery-photo/);
+    const plain = renderCmaPrintHtml(buildSamplePresentation("emerald"));
+    assert.doesNotMatch(plain, /class="cover-photo"/);
+    const illustrated = renderCmaPrintHtml(
+      buildSamplePresentation("emerald", { illustrated: true }),
+    );
+    assert.match(illustrated, /class="cover-photo"/);
+    assert.match(illustrated, /class="gallery-photo"/);
+    assert.match(illustrated, /Demonstration photographs/);
+    assert.match(illustrated, /not MLS photographs/);
     console.log("  -> PASS");
   }
 

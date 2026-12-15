@@ -142,6 +142,7 @@ export type CmaPresentationDto = {
   disclaimer: string;
   mlsDisclaimer: string;
   platformCredit: string;
+  photoNotice: string | null;
 };
 
 function absUrl(url: string | null | undefined, origin: string): string | null {
@@ -396,6 +397,7 @@ export type BuildCmaPresentationInput = {
   subjectPhotoUrl?: string | null;
   subjectPhotoUrls?: string[];
   siteOrigin?: string;
+  photoNotice?: string | null;
 };
 
 export function buildCmaPresentationDto(
@@ -546,6 +548,7 @@ export function buildCmaPresentationDto(
     disclaimer: CMA_MARKET_DISCLAIMER,
     mlsDisclaimer: MLS_DISCLAIMER_TEXT,
     platformCredit: footer.platformCredit.label || POWERED_BY_HOUZZATPRO_LABEL,
+    photoNotice: input.photoNotice?.trim() || null,
   };
 }
 

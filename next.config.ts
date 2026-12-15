@@ -77,6 +77,9 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "**.axl.realtor" },
     ],
   },
+  outputFileTracingIncludes: {
+    "/api/agent/cma/studio/sample-pdf": ["./src/lib/cma/sample-photos/**/*"],
+  },
   async redirects() {
     return [
       {

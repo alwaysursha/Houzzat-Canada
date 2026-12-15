@@ -3,6 +3,9 @@
  * These records are not written to a tenant or customer database.
  */
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { buildCmaPresentationDto, type CmaPresentationDto } from "@/lib/cma/presentation";
 import { buildNeutralTenantBrand } from "@/lib/tenancy/neutral-tenant-brand";
@@ -162,6 +165,31 @@ function portraitDataUrl(): string {
   return pngDataUrl(80, 80, "#d6d3d1");
 }
 
+const DEMO_PHOTO_NOTICE =
+  "Demonstration photographs. These images are synthetic and are not MLS photographs.";
+
+function demoJpeg(name: string): string {
+  const bytes = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "sample-photos", name),
+  );
+  return `data:image/jpeg;base64,${bytes.toString("base64")}`;
+}
+
+function loadDemoPhotos() {
+  return {
+    exterior: demoJpeg("exterior.jpg"),
+    living: demoJpeg("living.jpg"),
+    kitchen: demoJpeg("kitchen.jpg"),
+    primary: demoJpeg("primary.jpg"),
+    dining: demoJpeg("dining.jpg"),
+    compNear: demoJpeg("comp-near.jpg"),
+    compMid: demoJpeg("comp-mid.jpg"),
+    compActive: demoJpeg("comp-active.jpg"),
+    logo: demoJpeg("logo.jpg"),
+    portrait: demoJpeg("portrait.jpg"),
+  };
+}
+
 function soldComp(input: {
   mlsNumber: string;
   address: string;
@@ -170,6 +198,7 @@ function soldComp(input: {
   adjustmentAmount: number;
   adjustmentReason: string;
   sqft: number;
+  cover?: string | null;
 }) {
   return {
     mlsNumber: input.mlsNumber,
@@ -204,7 +233,7 @@ function soldComp(input: {
       status: "SOLD",
       lat: 43.703,
       lng: -79.401,
-      coverImageUrl: null,
+      coverImageUrl: input.cover ?? null,
       lotSizeArea: "30 x 110",
       garageType: "Attached",
     },
@@ -217,7 +246,12 @@ export function isSampleThemeId(value: string): value is SampleThemeId {
 
 export function buildSamplePresentation(
   themeId: SampleThemeId,
-  options?: { propertyType?: string; soldCount?: number; photos?: string[] },
+  options?: {
+    propertyType?: string;
+    soldCount?: number;
+    photos?: string[];
+    illustrated?: boolean;
+  },
 ): CmaPresentationDto {
   const theme = THEMES[themeId];
   const brand = buildNeutralTenantBrand("synthetic-sample", theme.displayName);
@@ -227,8 +261,11 @@ export function buildSamplePresentation(
     secondary: theme.secondary,
     accent: theme.secondary,
   };
+  const demo = options?.illustrated ? loadDemoPhotos() : null;
   brand.logoUrl =
-    theme.logo === "none" ? null : logoDataUrl(theme.logo, theme.primary);
+    theme.logo === "none"
+      ? null
+      : (demo?.logo ?? logoDataUrl(theme.logo, theme.primary));
   const pair = [
     soldComp({
       mlsNumber: "SYN-DET-SOLD-NEAR",
@@ -238,6 +275,7 @@ export function buildSamplePresentation(
       adjustmentAmount: 15_000,
       adjustmentReason: "Larger lot",
       sqft: 2300,
+      cover: demo?.compNear ?? null,
     }),
     soldComp({
       mlsNumber: "SYN-DET-SOLD-MID",
@@ -247,6 +285,7 @@ export function buildSamplePresentation(
       adjustmentAmount: -10_000,
       adjustmentReason: "Smaller living area",
       sqft: 2000,
+      cover: demo?.compMid ?? null,
     }),
   ];
   const soldCount = options?.soldCount ?? 2;
@@ -288,6 +327,7 @@ export function buildSamplePresentation(
       }).property,
       soldPrice: null,
       status: "ACTIVE",
+      coverImageUrl: demo?.compActive ?? null,
     },
   };
   return buildCmaPresentationDto({
@@ -365,10 +405,15 @@ export function buildSamplePresentation(
       email: "jordan.hale@example.test",
       phone: "416-555-0148",
       designation: "Sales Representative",
-      photoUrl: theme.portrait ? portraitDataUrl() : null,
+      photoUrl: theme.portrait ? (demo?.portrait ?? portraitDataUrl()) : null,
     },
     brokerageName: "Synthetic Brokerage",
     preparedForName: "Sample Client",
-    subjectPhotoUrls: options?.photos,
+    subjectPhotoUrls:
+      options?.photos ??
+      (demo
+        ? [demo.exterior, demo.living, demo.kitchen, demo.primary, demo.dining]
+        : undefined),
+    photoNotice: demo ? DEMO_PHOTO_NOTICE : null,
   });
 }

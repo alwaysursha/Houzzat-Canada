@@ -27,7 +27,10 @@ export async function GET(request: Request) {
   if (!isSampleThemeId(theme)) {
     return NextResponse.json({ error: "Unknown sample theme" }, { status: 400 });
   }
-  const html = renderCmaPrintHtml(buildSamplePresentation(theme));
+  const illustrated = new URL(request.url).searchParams.get("photos") === "1";
+  const html = renderCmaPrintHtml(
+    buildSamplePresentation(theme, { illustrated }),
+  );
   const rendered = await renderHtmlToPdf(html);
   if (!rendered.ok) {
     return NextResponse.json(
