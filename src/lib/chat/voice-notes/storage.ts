@@ -16,6 +16,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CHAT_MEDIA_STORAGE_NOT_CONFIGURED } from "@/lib/chat/voice-notes/constants";
 import { tryGetCloudflareEnvAsync } from "@/lib/runtime/cloudflare-context";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 export class ChatMediaStorageNotConfiguredError extends Error {
   readonly code = CHAT_MEDIA_STORAGE_NOT_CONFIGURED;
@@ -126,6 +127,23 @@ export function readChatMediaR2S3Config(): ChatMediaR2S3Config | null {
     return null;
   }
 
+  if (isIsolatedCmaStagingRuntime()) {
+    // Staging never inherits the shared production credential pair or bucket.
+    if (bucket !== "houzzatpro-staging") return null;
+    if (!dedicatedKeyPresent || !dedicatedSecretPresent) return null;
+    const stagingEndpoint = trimEnv("CHAT_MEDIA_R2_S3_ENDPOINT");
+    if (!stagingEndpoint) return null;
+    const stagingOrigin = parseHttpsEndpointOrigin(stagingEndpoint);
+    if (!stagingOrigin) return null;
+    return {
+      accessKeyId: dedicatedAccessKeyId!,
+      secretAccessKey: dedicatedSecretAccessKey!,
+      endpointOrigin: stagingOrigin,
+      bucket,
+      credentialSource: "chat-dedicated",
+    };
+  }
+
   let accessKeyId: string;
   let secretAccessKey: string;
   let credentialSource: ChatMediaR2S3Config["credentialSource"];
@@ -161,6 +179,11 @@ export function readChatMediaR2S3Config(): ChatMediaR2S3Config | null {
 
 async function getChatMediaBucket(): Promise<R2Like | null> {
   if (testDeps?.getBucket) return testDeps.getBucket();
+
+  if (isIsolatedCmaStagingRuntime()) {
+    const s3 = readChatMediaR2S3Config();
+    return s3 ? createPrivateR2S3Bucket(s3) : null;
+  }
 
   const env = await tryGetCloudflareEnvAsync();
   const binding = env?.CHAT_MEDIA;
@@ -375,7 +398,7 @@ export async function putChatMediaObject(input: {
     });
     return { objectKey: input.objectKey };
   }
-  if (isProductionRuntime()) {
+  if (isProductionRuntime() || isIsolatedCmaStagingRuntime()) {
     throw new ChatMediaStorageNotConfiguredError();
   }
   await putLocal(input.objectKey, input.bytes);
@@ -395,7 +418,7 @@ export async function getChatMediaObject(input: {
       contentType: object.httpMetadata?.contentType ?? null,
     };
   }
-  if (isProductionRuntime()) {
+  if (isProductionRuntime() || isIsolatedCmaStagingRuntime()) {
     throw new ChatMediaStorageNotConfiguredError();
   }
   const bytes = await getLocal(input.objectKey);
@@ -408,6 +431,9 @@ export async function deleteChatMediaObject(objectKey: string): Promise<void> {
   if (bucket) {
     await bucket.delete(objectKey);
     return;
+  }
+  if (isIsolatedCmaStagingRuntime()) {
+    throw new ChatMediaStorageNotConfiguredError();
   }
   if (isProductionRuntime()) return;
   await deleteLocal(objectKey);

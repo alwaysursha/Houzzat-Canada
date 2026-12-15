@@ -10,7 +10,14 @@
 import type { ListingStatus, Prisma, PropertyType } from "@prisma/client";
 import { haversineKm } from "@/lib/geo/distance";
 import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
-import { CMA_ENGINE_CONFIG, type CmaWidenPass } from "@/lib/cma/config";
+import { boundaryNote, pointInPolygon, searchBox } from "@/lib/cma/geo-boundary";
+import {
+  resolveSelectionLimits,
+  studioPasses,
+  valuateSoldComparables,
+  type StudioCriteria,
+} from "@/lib/cma/valuation";
+import { CMA_ENGINE_CONFIG } from "@/lib/cma/config";
 import {
   CMA_JSON_VERSION,
   type CmaAnalysis,
@@ -292,7 +299,9 @@ function scoreCandidate(
     negativeReasons.push("Sqft incomplete");
   }
 
-  if (Math.abs(row.beds - subject.beds) < 0.1) {
+  if (subject.beds == null) {
+    negativeReasons.push("Bed count unknown");
+  } else if (Math.abs(row.beds - subject.beds) < 0.1) {
     score += w.beds;
     reasons.push("Same bed count");
   } else if (Math.abs(row.beds - subject.beds) <= 1) {
@@ -301,7 +310,9 @@ function scoreCandidate(
     negativeReasons.push("Bed count differs");
   }
 
-  if (Math.abs(row.baths - subject.baths) < 0.25) {
+  if (subject.baths == null) {
+    negativeReasons.push("Bath count unknown");
+  } else if (Math.abs(row.baths - subject.baths) < 0.25) {
     score += w.baths;
     reasons.push("Same bath count");
   }
@@ -377,11 +388,17 @@ function withinSqftTolerance(
 function applyPassFilter(
   subject: CmaSubjectSnapshot,
   row: ListingRow,
-  pass: CmaWidenPass,
+  pass: {
+    maxKm: number;
+    maxSoldAgeDays: number;
+    sqftTolerance: number;
+    sameCommunityPreferred: boolean;
+  },
   now: Date,
+  skipRadius = false,
 ): boolean {
   const distanceKm = haversineKm(subject.lat, subject.lng, row.lat, row.lng);
-  if (distanceKm > pass.maxKm) return false;
+  if (!skipRadius && distanceKm > pass.maxKm) return false;
   if (!withinSqftTolerance(subject.sqft, row.sqft, pass.sqftTolerance)) {
     return false;
   }
@@ -430,51 +447,14 @@ function buildAnalysis(
   conditional: CmaSelectedComp[],
   widenStage: number,
 ): CmaAnalysis {
-  const soldPrices = sold
-    .filter((c) => !c.outlier)
-    .map((c) => c.property.soldPrice)
-    .filter((p): p is number => typeof p === "number" && p > 0);
-  const withOutliers = sold
-    .map((c) => c.property.soldPrice)
-    .filter((p): p is number => typeof p === "number" && p > 0);
-
-  const pps = sold
-    .filter((c) => !c.outlier && c.property.soldPrice && c.property.sqft)
-    .map((c) => c.property.soldPrice! / c.property.sqft!);
-
-  const med = median(soldPrices.length ? soldPrices : withOutliers);
-  const medPps = median(pps);
-  const observedLow = soldPrices.length
-    ? Math.min(...soldPrices)
-    : withOutliers.length
-      ? Math.min(...withOutliers)
-      : null;
-  const observedHigh = soldPrices.length
-    ? Math.max(...soldPrices)
-    : withOutliers.length
-      ? Math.max(...withOutliers)
-      : null;
-
-  // Score-weighted mid (sold only, non-outlier preferred)
-  const weightedPool = sold.filter(
-    (c) => !c.outlier && c.property.soldPrice && c.property.soldPrice > 0,
-  );
-  let weightedMid: number | null = null;
-  if (weightedPool.length) {
-    let num = 0;
-    let den = 0;
-    for (const c of weightedPool) {
-      const w = Math.max(c.score, 1);
-      num += c.property.soldPrice! * w;
-      den += w;
-    }
-    weightedMid = den > 0 ? Math.round(num / den) : null;
-  }
+  const valuation = valuateSoldComparables(sold);
 
   const strong = sold.filter(
     (c) => c.score >= CMA_ENGINE_CONFIG.strongScoreFloor && !c.outlier,
   ).length;
-  const medianDist = median(sold.map((c) => c.distanceKm));
+  const medianDist = median(
+    sold.flatMap((comp) => (comp.distanceKm == null ? [] : [comp.distanceKm])),
+  );
   const limitedInventory = strong < CMA_ENGINE_CONFIG.minStrongSoldForGood;
 
   let confidence: CmaAnalysis["confidence"] = "LIMITED";
@@ -496,26 +476,22 @@ function buildAnalysis(
     confidenceReasons.push(`Search expanded to stage ${widenStage}`);
   }
 
-  const spread =
-    weightedMid != null
-      ? Math.round(weightedMid * 0.04)
-      : med != null
-        ? Math.round(med * 0.04)
-        : 0;
-  const mid = weightedMid ?? med;
-
   return {
     version: CMA_JSON_VERSION,
     soldCompCount: sold.length,
     activeCompCount: active.length,
     conditionalCompCount: conditional.length,
-    medianSoldPrice: med != null ? Math.round(med) : null,
-    medianPricePerSqft: medPps != null ? Math.round(medPps) : null,
-    observedSoldLow: observedLow,
-    observedSoldHigh: observedHigh,
-    weightedIndicatedLow: mid != null ? mid - spread : null,
-    weightedIndicatedMid: mid,
-    weightedIndicatedHigh: mid != null ? mid + spread : null,
+    medianSoldPrice: valuation.actualMedian,
+    medianPricePerSqft: valuation.medianPricePerSqft,
+    observedSoldLow: valuation.actualLow,
+    observedSoldHigh: valuation.actualHigh,
+    actualMedianSoldPrice: valuation.actualMedian,
+    adjustedMedianPrice: valuation.adjustedMedian,
+    adjustedObservedLow: valuation.adjustedLow,
+    adjustedObservedHigh: valuation.adjustedHigh,
+    weightedIndicatedLow: valuation.indicatedLow,
+    weightedIndicatedMid: valuation.indicatedMid,
+    weightedIndicatedHigh: valuation.indicatedHigh,
     confidence,
     confidenceReasons,
     widenStage,
@@ -530,8 +506,11 @@ function buildAnalysis(
 export type FindAdvancedCompsResult = {
   subject: CmaSubjectSnapshot;
   selectedComps: CmaSelectedComp[];
+  /** Ranked matches beyond the agent's selected count. Not written as selected. */
+  alternates: CmaSelectedComp[];
   analysis: CmaAnalysis;
   candidateCount: number;
+  expansionNote: string;
   summary: string;
 };
 
@@ -550,13 +529,26 @@ export async function findAdvancedComps(input: {
     },
   });
   if (!listing) return { error: "Subject listing not found" };
+  return findAdvancedCompsFromSubject({
+    subject: toSubjectSnapshot(listing as unknown as ListingRow),
+    excludeMls: [input.subjectMls, ...(input.excludeMls ?? [])],
+  });
+}
 
-  const subjectRow = listing as unknown as ListingRow;
-  const subject = toSubjectSnapshot(subjectRow);
+/** Comparable search from a saved subject snapshot. Does not write MLS inventory. */
+export async function findAdvancedCompsFromSubject(input: {
+  subject: CmaSubjectSnapshot;
+  excludeMls?: string[];
+  criteria?: StudioCriteria;
+}): Promise<FindAdvancedCompsResult | { error: string }> {
+  const subject = input.subject;
+  if (!Number.isFinite(subject.lat) || !Number.isFinite(subject.lng)) {
+    return { error: "Subject location is required" };
+  }
   const now = new Date();
   const types = relatedTypes(subject.propertyType);
   const excludedMls = [
-    subject.mlsNumber ?? input.subjectMls,
+    ...(subject.mlsNumber ? [subject.mlsNumber] : []),
     ...(input.excludeMls ?? []),
   ].filter((mls): mls is string => typeof mls === "string" && mls.length > 0);
 
@@ -568,7 +560,10 @@ export async function findAdvancedComps(input: {
       soldAt: Prisma.ListingWhereInput["soldAt"];
     },
   ): Prisma.ListingWhereInput => ({
-    dataSource: "mls",
+    dataSource:
+      process.env.STAGING_DATABASE_BRANCH_ID === "br-divine-base-axlbztal"
+        ? { in: ["mls", "synthetic"] }
+        : "mls",
     transactionType: "SALE",
     segment: { in: ["RESIDENTIAL", "COMMERCIAL"] },
     propertyType: { in: types },
@@ -592,8 +587,21 @@ export async function findAdvancedComps(input: {
   let chosenComp: ListingRow[] = [];
   let candidateCount = 0;
 
-  for (const pass of CMA_ENGINE_CONFIG.passes) {
+  const passes = input.criteria
+    ? studioPasses(input.criteria)
+    : CMA_ENGINE_CONFIG.passes;
+  let winningPass = passes[0]!;
+  const area = searchBox({
+    boundary: input.criteria?.boundary,
+    lat: subject.lat,
+    lng: subject.lng,
+    radiusKm: winningPass.maxKm,
+  });
+  if ("error" in area) return area;
+  const polygon = area.polygon;
+  for (const pass of passes) {
     widenStage = pass.stage;
+    winningPass = pass;
     const bounds = soldWindow({
       now,
       maxSoldAgeDays: pass.maxSoldAgeDays,
@@ -601,13 +609,14 @@ export async function findAdvancedComps(input: {
       lng: subject.lng,
       maxKm: pass.maxKm,
     });
+    const box = polygon ? area.box : bounds.box;
     // Sold and competition are separate queries. A combined soldAt DESC
     // window is NULLS FIRST in Postgres and fills with active listings.
     // Each pass applies its own box and sold-date floor before the limit,
     // so recent distant sales cannot consume the local sold slots.
     const [soldRows, competitionRows] = await Promise.all([
       prisma.listing.findMany({
-        where: saleWhere(bounds.box, "SOLD", {
+        where: saleWhere(box, "SOLD", {
           soldPrice: { not: null, gt: 0 },
           soldAt: { not: null, gte: bounds.soldSince },
         }),
@@ -622,7 +631,7 @@ export async function findAdvancedComps(input: {
         orderBy: [{ soldAt: "desc" }],
       }),
       prisma.listing.findMany({
-        where: saleWhere(bounds.box, {
+        where: saleWhere(box, {
           in: ["ACTIVE", "SOLD_CONDITIONAL"],
         }),
         include: {
@@ -641,9 +650,10 @@ export async function findAdvancedComps(input: {
       ...(competitionRows as unknown as ListingRow[]),
     ]);
     candidateCount = deduped.length;
-    const filtered = deduped.filter((row) =>
-      applyPassFilter(subject, row, pass, now),
-    );
+    const filtered = deduped.filter((row) => {
+      if (polygon && !pointInPolygon(row.lat, row.lng, polygon)) return false;
+      return applyPassFilter(subject, row, pass, now, polygon != null);
+    });
     chosenSold = filtered.filter(
       (r) => r.status === "SOLD" && r.soldPrice != null && r.soldPrice > 0,
     );
@@ -653,7 +663,8 @@ export async function findAdvancedComps(input: {
     if (chosenSold.length >= CMA_ENGINE_CONFIG.minStrongSoldForGood) break;
   }
 
-  const scoredSold = chosenSold
+  const limits = resolveSelectionLimits(input.criteria);
+  const rankedSold = chosenSold
     .map((row) => {
       const s = scoreCandidate(subject, row, now);
       return {
@@ -668,28 +679,33 @@ export async function findAdvancedComps(input: {
         property: toCompProperty(row),
       } satisfies CmaSelectedComp;
     })
-    .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm)
-    .slice(0, CMA_ENGINE_CONFIG.defaultSoldLimit);
+    .sort((a, b) => b.score - a.score || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
+  const rankedComp =
+    limits.competitionLimit === 0
+      ? []
+      : chosenComp
+          .map((row) => {
+            const s = scoreCandidate(subject, row, now);
+            return {
+              mlsNumber: row.mlsNumber,
+              source: "AUTO" as const,
+              role: s.role,
+              score: s.score,
+              reasons: s.reasons,
+              negativeReasons: s.negativeReasons,
+              outlier: false,
+              distanceKm: s.distanceKm,
+              property: toCompProperty(row),
+            } satisfies CmaSelectedComp;
+          })
+          .sort((a, b) => b.score - a.score || (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
 
-  const scoredComp = chosenComp
-    .map((row) => {
-      const s = scoreCandidate(subject, row, now);
-      return {
-        mlsNumber: row.mlsNumber,
-        source: "AUTO" as const,
-        role: s.role,
-        score: s.score,
-        reasons: s.reasons,
-        negativeReasons: s.negativeReasons,
-        outlier: false,
-        distanceKm: s.distanceKm,
-        property: toCompProperty(row),
-      } satisfies CmaSelectedComp;
-    })
-    .sort((a, b) => b.score - a.score || a.distanceKm - b.distanceKm)
-    .slice(0, CMA_ENGINE_CONFIG.defaultCompetitionLimit);
-
-  const soldFlagged = flagOutliers(scoredSold);
+  const soldFlagged = flagOutliers(rankedSold.slice(0, limits.soldLimit));
+  const scoredComp = rankedComp.slice(0, limits.competitionLimit);
+  const alternates = [
+    ...rankedSold.slice(limits.soldLimit, limits.soldLimit + 8),
+    ...rankedComp.slice(limits.competitionLimit, limits.competitionLimit + 8),
+  ];
   const selectedComps = [...soldFlagged, ...scoredComp];
   const analysis = buildAnalysis(
     soldFlagged,
@@ -715,8 +731,15 @@ export async function findAdvancedComps(input: {
   return {
     subject,
     selectedComps,
+    alternates,
     analysis,
     candidateCount,
+    expansionNote: boundaryNote({
+      polygon: polygon != null,
+      stage: winningPass.stage as 1 | 2 | 3,
+      maxKm: winningPass.maxKm,
+      maxSoldAgeDays: winningPass.maxSoldAgeDays,
+    }),
     summary: summaryParts.join(". "),
   };
 }

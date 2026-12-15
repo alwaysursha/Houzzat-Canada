@@ -6,8 +6,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -21,6 +23,8 @@ import {
   saveCmaPdfToDevice,
   shareCmaPdf,
 } from "../lib/cma-pdf-native";
+import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
+import { CmaStudioScreen } from "./CmaStudioScreen";
 
 
 type Props = { onBack: () => void };
@@ -97,6 +101,12 @@ export function CmaScreen({ onBack }: Props) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const pdfInFlight = useRef(false);
   const [leadId, setLeadId] = useState("");
+  const [manualAddress, setManualAddress] = useState("");
+  const [manualCity, setManualCity] = useState("");
+  const [manualLat, setManualLat] = useState("");
+  const [manualLng, setManualLng] = useState("");
+  const [manualType, setManualType] = useState("");
+  const [studioOpen, setStudioOpen] = useState(false);
 
   const loadList = useCallback(async (soft?: boolean) => {
     if (!soft) setLoading(true);
@@ -172,6 +182,50 @@ export function CmaScreen({ onBack }: Props) {
     }
   };
 
+  const createManual = async () => {
+    const lat = Number(manualLat);
+    const lng = Number(manualLng);
+    if (
+      manualAddress.trim().length < 4 ||
+      manualCity.trim().length < 2 ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      manualType.trim() === ""
+    ) {
+      Alert.alert(
+        "Location required",
+        "Enter the street, city, category, and the confirmed latitude and longitude. Address text alone is not a location.",
+      );
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await mobileApiClient.post<{ id?: string }>("/cma/draft", {
+        subject: {
+          origin: "MANUAL",
+          addressLine: manualAddress.trim(),
+          city: manualCity.trim(),
+          propertyType: manualType,
+          beds: null,
+          baths: null,
+          lat,
+          lng,
+        },
+      });
+      if (!res.ok) {
+        Alert.alert("Couldn't save draft", res.message || "Try again");
+        return;
+      }
+      const body = res.data as { data?: { id?: string } };
+      setManualAddress("");
+      setManualCity("");
+      await loadList(true);
+      if (body.data?.id) await openDetail(body.data.id);
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const saveRecommendation = async () => {
     if (!detail) return;
     setSavingRec(true);
@@ -240,6 +294,32 @@ export function CmaScreen({ onBack }: Props) {
         },
       ],
     );
+  };
+
+  const shareReportLink = async () => {
+    if (!detail?.shareUrl) return;
+    const payload = cmaNativeShare({
+      address: detail.subjectAddress ?? "this property",
+      url: detail.shareUrl,
+    });
+    await Share.share({
+      title: payload.title,
+      message: payload.text,
+      url: payload.url,
+    });
+  };
+
+  const shareWhatsApp = async () => {
+    if (!detail?.shareUrl) return;
+    const href = cmaWhatsAppHref({
+      url: detail.shareUrl,
+      address: detail.subjectAddress ?? "this property",
+    });
+    try {
+      await Linking.openURL(href);
+    } catch {
+      Alert.alert("WhatsApp", "This device could not open the share link.");
+    }
   };
 
   const fetchPdfBytes = async (): Promise<
@@ -342,6 +422,10 @@ export function CmaScreen({ onBack }: Props) {
     await openDetail(detail.id);
   };
 
+  if (studioOpen) {
+    return <CmaStudioScreen onBack={() => setStudioOpen(false)} />;
+  }
+
   if (detail) {
     const sold =
       detail.selectedComps?.items.filter((c) => c.role === "SOLD") ?? [];
@@ -397,9 +481,11 @@ export function CmaScreen({ onBack }: Props) {
               <Text style={styles.meta}>
                 {c.source === "AGENT" ? "AGENT SELECTED · " : ""}
                 {c.role} · {c.distanceKm} km ·{" "}
-                {c.property.soldPrice
-                  ? money(c.property.soldPrice)
-                  : money(c.property.listPrice)}
+                {c.role === "SOLD"
+                  ? c.property.soldPrice
+                    ? `Sold ${money(c.property.soldPrice)}`
+                    : "Sold price unavailable"
+                  : `Asking ${money(c.property.listPrice)}`}
                 {c.outlier ? " · POSSIBLE OUTLIER" : ""}
               </Text>
               <Text style={styles.meta}>{c.reasons.slice(0, 3).join(" · ")}</Text>
@@ -493,9 +579,24 @@ export function CmaScreen({ onBack }: Props) {
               {pdfBusy ? "Preparing PDF…" : "Print PDF"}
             </Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void shareReportLink()}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>Share link</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void shareWhatsApp()}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>WhatsApp</Text>
+          </TouchableOpacity>
           <Text style={styles.disclaimer}>
             Market analysis for discussion — not a formal appraisal. PDF uses
-            the saved CMA (not live re-scoring).
+            the saved CMA (not live re-scoring). The PDF is created only when
+            the rendering account accepts the request.
           </Text>
           <Text style={styles.meta} selectable>
             Share: {detail.shareUrl}
@@ -533,6 +634,9 @@ export function CmaScreen({ onBack }: Props) {
             />
           }
         >
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => setStudioOpen(true)}>
+            <Text style={styles.primaryBtnText}>Open CMA Studio</Text>
+          </TouchableOpacity>
           <Text style={styles.intro}>
             Find best sold comparables, review competition, set your recommended
             list price, then email a tenant-branded CMA link.
@@ -564,6 +668,58 @@ export function CmaScreen({ onBack }: Props) {
               <Text style={styles.primaryBtnText}>
                 {creating ? "Finding comps…" : "Find Best Comparables"}
               </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Unlisted property</Text>
+            <Text style={styles.meta}>
+              Saved on this CMA only. It is not added to the MLS inventory.
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Street address"
+              value={manualAddress}
+              onChangeText={setManualAddress}
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="City"
+              value={manualCity}
+              onChangeText={setManualCity}
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Latitude"
+              value={manualLat}
+              onChangeText={setManualLat}
+              keyboardType="numbers-and-punctuation"
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Longitude"
+              value={manualLng}
+              onChangeText={setManualLng}
+              keyboardType="numbers-and-punctuation"
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Category, such as DETACHED or CONDO_APT"
+              value={manualType}
+              onChangeText={setManualType}
+              autoCapitalize="characters"
+              placeholderTextColor="#94A3B8"
+            />
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => void createManual()}
+              disabled={creating}
+            >
+              <Text style={styles.primaryBtnText}>Save manual draft</Text>
             </TouchableOpacity>
           </View>
 

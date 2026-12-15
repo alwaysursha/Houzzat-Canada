@@ -20,7 +20,7 @@ import { clearAllWorkspaceCaches } from "../lib/lead-tab-cache";
 import { clearLeadListCache } from "../lib/lead-list-cache";
 import { clearChatsInboxCache } from "../lib/chats-inbox-cache";
 import { clearConversationSessions } from "../lib/conversation-session";
-import { SecureStorage, SECURE_STORAGE_KEYS } from "../storage/secure-storage";
+import { activeSecureStorageKeys, SecureStorage } from "../storage/secure-storage";
 // Hardware keystore engine is initialized from App entry — not here —
 // so Node selftests can load the controller without transforming react-native.
 // Push unregister is dynamically imported in signOut for the same reason.
@@ -122,7 +122,7 @@ export class MobileAuthController {
     if (!user) return;
     const next = { ...user, avatarUrl: url };
     try {
-      await SecureStorage.setItem(SECURE_STORAGE_KEYS.USER_PROFILE, JSON.stringify(next));
+      await SecureStorage.setItem(activeSecureStorageKeys().USER_PROFILE, JSON.stringify(next));
     } catch {
       // The screen still shows the new photo for this session.
     }
@@ -188,7 +188,7 @@ export class MobileAuthController {
       try {
         const activeWorkspaceId =
           this.state.activeWorkspace?.id ||
-          (await SecureStorage.getItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID)) ||
+          (await SecureStorage.getItem(activeSecureStorageKeys().ACTIVE_WORKSPACE_ID)) ||
           undefined;
 
         const refreshRes = await mobileApiClient.post<BackendEnvelope<RefreshResponseData>>(
@@ -201,8 +201,11 @@ export class MobileAuthController {
         );
 
         if (!refreshRes.ok) {
-          // Only hard sign-out when the refresh credential itself is dead.
-          if (refreshRes.code === "AUTH_REQUIRED") {
+          // A dead or rejected credential cannot be retried. A network failure can.
+          if (
+            refreshRes.code === "AUTH_REQUIRED" ||
+            refreshRes.code === "INVALID_CREDENTIALS"
+          ) {
             await this.signOut();
           }
           return false;
@@ -233,7 +236,7 @@ export class MobileAuthController {
         };
 
         await SecureStorage.setItem(
-          SECURE_STORAGE_KEYS.AUTH_TOKENS,
+          activeSecureStorageKeys().AUTH_TOKENS,
           JSON.stringify(activeTokens),
         );
         this.updateState({ tokens: activeTokens });
@@ -256,9 +259,9 @@ export class MobileAuthController {
     try {
       this.updateState({ isLoading: true, error: null });
 
-      const rawTokens = await SecureStorage.getItem(SECURE_STORAGE_KEYS.AUTH_TOKENS);
-      const rawUser = await SecureStorage.getItem(SECURE_STORAGE_KEYS.USER_PROFILE);
-      const savedActiveWsId = await SecureStorage.getItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID);
+      const rawTokens = await SecureStorage.getItem(activeSecureStorageKeys().AUTH_TOKENS);
+      const rawUser = await SecureStorage.getItem(activeSecureStorageKeys().USER_PROFILE);
+      const savedActiveWsId = await SecureStorage.getItem(activeSecureStorageKeys().ACTIVE_WORKSPACE_ID);
 
       if (!rawTokens || !rawUser) {
         this.updateState({
@@ -399,8 +402,8 @@ export class MobileAuthController {
     this.updateState({ isLoading: true, error: null });
 
     try {
-      await SecureStorage.setItem(SECURE_STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(input.tokens));
-      await SecureStorage.setItem(SECURE_STORAGE_KEYS.USER_PROFILE, JSON.stringify(input.user));
+      await SecureStorage.setItem(activeSecureStorageKeys().AUTH_TOKENS, JSON.stringify(input.tokens));
+      await SecureStorage.setItem(activeSecureStorageKeys().USER_PROFILE, JSON.stringify(input.user));
 
       const activeMemberships = input.memberships.filter((m) => m.status === "ACTIVE");
 
@@ -421,7 +424,7 @@ export class MobileAuthController {
 
       if (activeMemberships.length === 1) {
         const single = activeMemberships[0]!;
-        await SecureStorage.setItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID, single.workspaceId);
+        await SecureStorage.setItem(activeSecureStorageKeys().ACTIVE_WORKSPACE_ID, single.workspaceId);
         this.updateState({
           state: "WORKSPACE_ACTIVE",
           user: input.user,
@@ -702,8 +705,8 @@ export class MobileAuthController {
 
     const serializedTokens = JSON.stringify(tokens);
     const serializedUser = JSON.stringify(user);
-    await SecureStorage.setItem(SECURE_STORAGE_KEYS.AUTH_TOKENS, serializedTokens);
-    await SecureStorage.setItem(SECURE_STORAGE_KEYS.USER_PROFILE, serializedUser);
+    await SecureStorage.setItem(activeSecureStorageKeys().AUTH_TOKENS, serializedTokens);
+    await SecureStorage.setItem(activeSecureStorageKeys().USER_PROFILE, serializedUser);
 
     this.updateState({
       user,
@@ -822,8 +825,8 @@ export class MobileAuthController {
             accessToken: newTokens.accessToken,
             expiresAt: newTokens.expiresAt,
           };
-          await SecureStorage.setItem(SECURE_STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(updatedTokens));
-          await SecureStorage.setItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID, workspaceId);
+          await SecureStorage.setItem(activeSecureStorageKeys().AUTH_TOKENS, JSON.stringify(updatedTokens));
+          await SecureStorage.setItem(activeSecureStorageKeys().ACTIVE_WORKSPACE_ID, workspaceId);
 
           this.updateState({
             tokens: updatedTokens,
@@ -839,7 +842,7 @@ export class MobileAuthController {
 
       // Mock / Offline fallback for unit tests
       if (localMembership) {
-        await SecureStorage.setItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID, workspaceId);
+        await SecureStorage.setItem(activeSecureStorageKeys().ACTIVE_WORKSPACE_ID, workspaceId);
         this.updateState({
           activeWorkspace: localMembership.workspace,
           activeMembership: localMembership,
@@ -873,7 +876,7 @@ export class MobileAuthController {
     const priorWs = this.state.activeWorkspace?.id;
     await releaseNativeMedia();
     clearAuthenticatedAvatarCache();
-    await SecureStorage.removeItem(SECURE_STORAGE_KEYS.ACTIVE_WORKSPACE_ID);
+    await SecureStorage.removeItem(activeSecureStorageKeys().ACTIVE_WORKSPACE_ID);
     // Stage 5.2 — one central clear for all workspace-scoped native caches.
     mobileApiClient.dropInflight();
     clearAllWorkspaceCaches(priorWs);

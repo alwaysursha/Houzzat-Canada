@@ -11,11 +11,11 @@ import {
   isBlockedStagingPage,
   resolveMobileApiBase,
 } from "./mobile-api-base";
-import { configuredStagingWebOrigin, isDevFlavor } from "./variant-flags";
+import { configuredStagingWebOrigin, isDevFlavor, isStagingMode } from "./variant-flags";
 
 export const WEB_SIGN_IN_URL = "https://app.houzzatpro.com/pro/sign-in";
 
-/** Production and Dev both open the live HouzzatPRO sign-in page. */
+/** The selected server's sign-in page. Staging mode does not open production. */
 export function activeWebSignInUrl(): string | null {
   const decision = resolveMobileApiBase({
     devFlavor: isDevFlavor(),
@@ -43,6 +43,7 @@ const RESERVED_SLUGS = [
   "cdn",
   "static",
   "assets",
+  "staging",
 ] as const;
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -130,6 +131,11 @@ export function moduleStartUrl(
   path?: string,
 ): string | null {
   const resource = safeResourcePath(moduleId, path);
+  if (isStagingMode()) {
+    const origin = configuredStagingWebOrigin().replace(/\/+$/, "");
+    if (!origin) return null;
+    return `${origin}${resource}`;
+  }
   const host = hosts[0];
   if (!host) return null;
   return `https://${host}${resource}`;
@@ -247,6 +253,9 @@ export function loadDecision(
   alignedHosts: string[] | null,
 ): NavigationDecision {
   if (url === "about:blank") return "allow";
+  if (isStagingMode()) {
+    return isApprovedStagingPage(url) ? "allow" : "block";
+  }
   let parsed: URL;
   try {
     parsed = new URL(url);

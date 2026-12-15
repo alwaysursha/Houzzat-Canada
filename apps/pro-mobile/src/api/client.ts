@@ -10,8 +10,8 @@
  */
 
 import { addPerfLatency, countPerf } from "../lib/dev-perf";
-import { resolveMobileApiBase } from "../lib/mobile-api-base";
-import { configuredStagingWebOrigin, isDevFlavor } from "../lib/variant-flags";
+import { resolveMobileApiBase, mobileRequestAllowed } from "../lib/mobile-api-base";
+import { configuredStagingWebOrigin, isDevFlavor, isStagingMode } from "../lib/variant-flags";
 import { clearLaunchpadCache } from "../lib/lead-tab-cache";
 import {
   invalidateReadCache,
@@ -91,9 +91,30 @@ export class MobileApiClient {
 
   private endpointUrl(
     endpoint: string,
+    apiBase?: string,
   ): { ok: true; url: string } | { ok: false; code: ApiErrorCode; message: string } {
     const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+    const stagingMode = isStagingMode();
+    const refuseCrossEnvironment = (
+      target: string,
+    ): { ok: false; code: ApiErrorCode; message: string } | null => {
+      if (mobileRequestAllowed(target, stagingMode)) return null;
+      return {
+        ok: false,
+        code: "NETWORK_ERROR",
+        message: stagingMode
+          ? "Staging mode refused a request to another server."
+          : "This build refused a request to the staging server.",
+      };
+    };
+    if (apiBase) {
+      const refused = refuseCrossEnvironment(apiBase);
+      if (refused) return refused;
+      return { ok: true, url: `${apiBase.replace(/\/+$/, "")}${cleanEndpoint}` };
+    }
     if (this.baseUrl !== MOBILE_V2_API_BASE_URL) {
+      const refused = refuseCrossEnvironment(this.baseUrl);
+      if (refused) return refused;
       return { ok: true, url: `${this.baseUrl}${cleanEndpoint}` };
     }
     const decision = resolveMobileApiBase({
@@ -110,7 +131,7 @@ export class MobileApiClient {
     endpoint: string,
     options: RequestOptions = {},
   ): Promise<ApiResponse<T>> {
-    const located = this.endpointUrl(endpoint);
+    const located = this.endpointUrl(endpoint, options.apiBase);
     if (!located.ok) return located;
     const url = located.url;
     const timeoutMs = options.timeoutMs ?? 15000;

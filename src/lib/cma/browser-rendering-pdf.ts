@@ -15,7 +15,7 @@ import { tryGetCloudflareEnvSync } from "@/lib/runtime/cloudflare-context";
 
 export type BrowserRenderingPdfResult =
   | { ok: true; bytes: Uint8Array; via: "binding" | "rest" | "mock" }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; httpStatus?: number; cfCode?: number };
 
 export type BrowserRenderingRestCredentials = {
   accountId: string;
@@ -217,12 +217,33 @@ async function renderViaRest(html: string): Promise<BrowserRenderingPdfResult> {
     });
 
     if (!res.ok) {
-      console.error("[cma-pdf] REST render failed", res.status);
+      let cfCode: number | undefined;
+      try {
+        const body = (await res.json()) as { errors?: Array<{ code?: number }> };
+        const code = body.errors?.[0]?.code;
+        if (typeof code === "number") cfCode = code;
+      } catch {
+        cfCode = undefined;
+      }
+      console.error("[cma-pdf] REST render failed", res.status, cfCode ?? "none");
+      const failure = {
+        httpStatus: res.status,
+        ...(cfCode != null ? { cfCode } : {}),
+      };
+      if (res.status === 404) {
+        return {
+          ok: false,
+          code: "RENDER_ACCOUNT",
+          message: "The PDF rendering account was not recognized.",
+          ...failure,
+        };
+      }
       if (res.status === 401 || res.status === 403) {
         return {
           ok: false,
           code: "RENDER_UNAUTHORIZED",
           message: "PDF rendering credentials were rejected.",
+          ...failure,
         };
       }
       if (res.status === 429) {
@@ -230,6 +251,7 @@ async function renderViaRest(html: string): Promise<BrowserRenderingPdfResult> {
           ok: false,
           code: "RENDER_QUOTA",
           message: "PDF rendering quota was reached.",
+          ...failure,
         };
       }
       if (res.status === 408 || res.status === 504 || res.status === 524) {
@@ -237,12 +259,14 @@ async function renderViaRest(html: string): Promise<BrowserRenderingPdfResult> {
           ok: false,
           code: "RENDER_TIMEOUT",
           message: "PDF rendering timed out.",
+          ...failure,
         };
       }
       return {
         ok: false,
         code: "RENDER_FAILED",
         message: "The PDF rendering service is unavailable.",
+        ...failure,
       };
     }
 

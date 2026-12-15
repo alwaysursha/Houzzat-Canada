@@ -1,19 +1,24 @@
 /**
- * Production and Dev both use the live HouzzatPRO API.
- * A configured staging origin is not required and is not selected.
+ * Production builds always use the live HouzzatPRO API.
+ * A development build uses the approved staging deployment only when that
+ * origin is selected. An empty selection keeps the separate production-testing
+ * path. A wrong selection fails closed and does not fall back to production.
  */
 
 export const PRODUCTION_WEB_ORIGIN = "https://app.houzzatpro.com";
 export const PRODUCTION_MOBILE_API_BASE = `${PRODUCTION_WEB_ORIGIN}/api/mobile/v2`;
 
-/** No staging origin is approved for the Dev application. */
-export const APPROVED_STAGING_WEB_ORIGINS = [] as const;
+/** Permanent staging host for feat/cma-studio-v2. The protected branch alias is not approved. */
+export const APPROVED_STAGING_WEB_ORIGINS = [
+  "https://staging.houzzatpro.com",
+] as const;
 
 /** Hosts that belong to another staging effort. Mobile Dev must not call them. */
 export const BLOCKED_STAGING_WEB_ORIGINS = [
   "http://localhost:3010",
   "http://127.0.0.1:3010",
   "https://high-octane-staging-git-feature-high-octane-roya-f9a2c5-houzzat.vercel.app",
+  "https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
 ] as const;
 
 export type ApiBaseDecision =
@@ -72,14 +77,51 @@ export function isBlockedStagingPage(value: string | null | undefined): boolean 
   return Boolean(origin && (BLOCKED_STAGING_WEB_ORIGINS as readonly string[]).includes(origin));
 }
 
-export function resolveMobileApiBase(input: {
-  devFlavor: boolean;
-  configuredOrigin?: string | null;
-}): ApiBaseDecision {
-  void input;
+function productionDecision(): ApiBaseDecision {
   return {
     ok: true,
     webOrigin: PRODUCTION_WEB_ORIGIN,
     base: PRODUCTION_MOBILE_API_BASE,
   };
+}
+
+export function resolveMobileApiBase(input: {
+  devFlavor: boolean;
+  configuredOrigin?: string | null;
+}): ApiBaseDecision {
+  const configured = input.configuredOrigin?.trim() ?? "";
+  if (!input.devFlavor) {
+    if (configured) {
+      return {
+        ok: false,
+        reason: "Production builds cannot select a staging server.",
+      };
+    }
+    return productionDecision();
+  }
+  if (!configured) return productionDecision();
+  const origin = normalizedOrigin(configured);
+  if (
+    !origin ||
+    !(APPROVED_STAGING_WEB_ORIGINS as readonly string[]).includes(origin)
+  ) {
+    return {
+      ok: false,
+      reason:
+        "This development build is locked to the HouzzatPRO staging deployment. It will not use production or another server.",
+    };
+  }
+  return {
+    ok: true,
+    webOrigin: origin,
+    base: `${origin}/api/mobile/v2`,
+  };
+}
+
+/** Staging sessions stay on the staging host. Other sessions never call it. */
+export function mobileRequestAllowed(apiBase: string, stagingMode: boolean): boolean {
+  const origin = pageOrigin(apiBase);
+  if (!origin) return false;
+  const staging = (APPROVED_STAGING_WEB_ORIGINS as readonly string[]).includes(origin);
+  return stagingMode ? staging : !staging;
 }

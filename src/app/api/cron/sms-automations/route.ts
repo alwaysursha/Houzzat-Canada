@@ -8,8 +8,10 @@ import {
   endSmsAutomationCronRun,
   summarizeSmsAutomationCronError,
 } from "@/lib/sms/automations/cron-lock";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 function authorizeSmsAutomationCron(request: Request): boolean {
+  if (isIsolatedCmaStagingRuntime()) return false;
   const secret =
     process.env.SMS_AUTOMATION_CRON_SECRET?.trim() ||
     process.env.MONITOR_CRON_SECRET?.trim() ||

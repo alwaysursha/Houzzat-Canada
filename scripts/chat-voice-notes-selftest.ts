@@ -764,6 +764,7 @@ const CHAT_MEDIA_CREDENTIAL_ENV_KEYS = [
   "R2_BUCKET_NAME",
   "VERCEL",
   "NODE_ENV",
+  "STAGING_DATABASE_BRANCH_ID",
 ] as const;
 
 type ChatMediaCredentialEnvKey = (typeof CHAT_MEDIA_CREDENTIAL_ENV_KEYS)[number];
@@ -884,6 +885,58 @@ function testChatMediaCredentialSelection() {
       assert.equal(cfg!.secretAccessKey, "branding-secret-key");
       assert.equal(cfg!.bucket, "houzzatpro-chat-media");
       assert.notEqual(cfg!.bucket, process.env.R2_BUCKET_NAME);
+    },
+  );
+
+  const stagingBranch = "br-divine-base-axlbztal";
+  withEnv(
+    {
+      STAGING_DATABASE_BRANCH_ID: stagingBranch,
+      CHAT_MEDIA_R2_BUCKET_NAME: "houzzatpro-chat-media",
+      R2_ACCESS_KEY_ID: "branding-access-key",
+      R2_SECRET_ACCESS_KEY: "branding-secret-key",
+      R2_S3_ENDPOINT: sharedEndpoint,
+      R2_BUCKET_NAME: "houzzatpro-branding-assets",
+    },
+    () => {
+      assert.equal(readChatMediaR2S3Config(), null);
+    },
+  );
+
+  withEnv(
+    {
+      STAGING_DATABASE_BRANCH_ID: stagingBranch,
+      CHAT_MEDIA_R2_BUCKET_NAME: "houzzatpro-staging",
+      CHAT_MEDIA_R2_ACCESS_KEY_ID: "staging-access-key",
+      CHAT_MEDIA_R2_SECRET_ACCESS_KEY: "staging-secret-key",
+      R2_S3_ENDPOINT: sharedEndpoint,
+      R2_ACCESS_KEY_ID: "branding-access-key",
+      R2_SECRET_ACCESS_KEY: "branding-secret-key",
+    },
+    () => {
+      assert.equal(readChatMediaR2S3Config(), null);
+    },
+  );
+
+  withEnv(
+    {
+      STAGING_DATABASE_BRANCH_ID: stagingBranch,
+      CHAT_MEDIA_R2_BUCKET_NAME: "houzzatpro-staging",
+      CHAT_MEDIA_R2_ACCESS_KEY_ID: "staging-access-key",
+      CHAT_MEDIA_R2_SECRET_ACCESS_KEY: "staging-secret-key",
+      CHAT_MEDIA_R2_S3_ENDPOINT: chatEndpoint,
+      R2_ACCESS_KEY_ID: "branding-access-key",
+      R2_SECRET_ACCESS_KEY: "branding-secret-key",
+      R2_BUCKET_NAME: "houzzatpro-branding-assets",
+    },
+    () => {
+      const cfg = readChatMediaR2S3Config();
+      assert.ok(cfg);
+      assert.equal(cfg!.credentialSource, "chat-dedicated");
+      assert.equal(cfg!.bucket, "houzzatpro-staging");
+      assert.equal(cfg!.accessKeyId, "staging-access-key");
+      assert.notEqual(cfg!.accessKeyId, "branding-access-key");
+      assert.equal(cfg!.endpointOrigin, chatEndpoint);
     },
   );
 

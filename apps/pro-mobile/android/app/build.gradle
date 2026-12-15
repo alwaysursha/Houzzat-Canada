@@ -24,24 +24,31 @@ android {
         buildConfigField "boolean", "DEV_FLAVOR", "false"
         buildConfigField "boolean", "PERF_LOGS", "false"
         buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+        manifestPlaceholders = [usesCleartextTraffic: "false"]
     }
 
     flavorDimensions "environment"
     productFlavors {
         production {
             dimension "environment"
-            versionCode 20023
-            versionName "2.0.5"
+            // Installed production package remains code 20023. Candidates 20024 and 20025 stay on the Desktop.
+            versionCode 20026
+            versionName "2.1.2"
         }
         dev {
             dimension "environment"
             applicationId "com.houzzat.pro.dev"
-            versionCode 30053
+            versionCode 30057
             versionName "3.0.0-dev"
+            // versionCode 30056 is the accepted Dev-UI-052 package.
+            // versionCode 30055 is the accepted Dev-UI-051 package.
+            // versionCode 30054 is the accepted Dev-UI-050 bundle.
+            // versionCode 30053 stays reserved for the accepted Dev-UI-049 bundle.
             buildConfigField "boolean", "PUSH_ENABLED", "false"
             buildConfigField "boolean", "DEV_FLAVOR", "true"
             buildConfigField "boolean", "PERF_LOGS", "true"
-            buildConfigField "String", "STAGING_WEB_ORIGIN", "\"\""
+            buildConfigField "String", "STAGING_WEB_ORIGIN", "\"https://staging.houzzatpro.com\""
+            manifestPlaceholders = [usesCleartextTraffic: "true"]
         }
     }
 
@@ -108,9 +115,53 @@ dependencies {
     implementation project(':react-native-community_datetimepicker')
     implementation project(':react-native-screens')
     implementation project(':react-native-safe-area-context')
+    implementation project(':react-native-image-picker')
 }
 
 apply plugin: "com.google.gms.google-services"
+
+// Dedicated staging builds must name an approved non-production origin.
+// Production variants do not depend on this task.
+def approvedDevStagingOrigin = "https://staging.houzzatpro.com"
+
+tasks.register("assertDevStagingOrigin") {
+    doLast {
+        def text = file("build.gradle").getText("UTF-8")
+        def devSection = text.substring(text.indexOf("dev {"))
+        def matcher = (devSection =~ /STAGING_WEB_ORIGIN", "\\"([^"]*)\\"/)
+        def origins = []
+        while (matcher.find()) {
+            origins << matcher.group(1)
+        }
+        def origin = origins ? origins[0].trim() : ""
+        def host = ""
+        try {
+            host = origin ? new URI(origin).host?.toLowerCase() : ""
+        } catch (Exception ignored) {
+            host = ""
+        }
+        def pointsAtProduction = (
+            !host ||
+            host == "app.houzzatpro.com" ||
+            host == "houzzat.com" ||
+            host == "www.houzzat.com" ||
+            host == "houzzatpro.com" ||
+            host == "www.houzzatpro.com"
+        )
+        if (!origin || pointsAtProduction || origin != approvedDevStagingOrigin) {
+            throw new GradleException(
+                "Dedicated staging build refused: staging origin is missing, empty, or points at production."
+            )
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    def n = task.name
+    if (n.startsWith("preDev") && n.endsWith("Build")) {
+        task.dependsOn("assertDevStagingOrigin")
+    }
+}
 
 // Dev has no Firebase Android client yet. Skip its Google Services task so the
 // production client in google-services.json is left unchanged and login can
@@ -146,7 +197,13 @@ tasks.register("assertRedesignBaseline", Exec) {
 tasks.register("generateAndroidJsBundle", Exec) {
     workingDir mobileRoot
     environment "COPYFILE_DISABLE", "1"
-    commandLine "node", "scripts/generate-android-bundle.mjs"
+    def bundleFlavor = (project.findProperty("bundleFlavor") ?: "").toString()
+    if (bundleFlavor != "" && bundleFlavor != "dev" && bundleFlavor != "production") {
+        throw new GradleException("bundleFlavor must be dev or production")
+    }
+    def command = ["node", "scripts/generate-android-bundle.mjs"]
+    if (bundleFlavor != "") command.addAll(["--flavor", bundleFlavor])
+    commandLine command
     dependsOn("rejectStaleAndroidJsBundle", "assertRedesignBaseline")
 }
 

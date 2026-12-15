@@ -8,6 +8,7 @@ import {
   type AuthMode,
 } from "@/components/auth/AuthModalProvider";
 import { performHardSignOut } from "@/lib/auth/hard-sign-out";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 
 function safeCallbackPath(callbackUrl: string | null) {
   if (
@@ -24,6 +25,9 @@ function safeCallbackPath(callbackUrl: string | null) {
 }
 
 function backgroundPath(callbackUrl: string | null) {
+  if (isCmaStagingHostname(window.location.hostname)) {
+    return `${window.location.pathname}${window.location.search}`;
+  }
   const target = safeCallbackPath(callbackUrl);
   if (
     target.startsWith("/account") ||

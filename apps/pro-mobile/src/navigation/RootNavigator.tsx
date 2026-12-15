@@ -20,8 +20,9 @@ import type { RootStackParamList } from "./types";
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function BootstrapRetryScreen() {
-  const { error, retryBootstrap, isLoading } = useAuth();
+  const { error, retryBootstrap, signOut, isLoading } = useAuth();
   const [retrying, setRetrying] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   async function onRetryBootstrap() {
     if (retrying) return;
@@ -37,7 +38,12 @@ function BootstrapRetryScreen() {
     <SplashScreen
       error={error ?? "Couldn't reach HouzzatPRO. Try again."}
       onRetry={() => void onRetryBootstrap()}
-      retrying={retrying || isLoading}
+      onSignOut={() => {
+        if (signingOut || retrying) return;
+        setSigningOut(true);
+        void signOut().finally(() => setSigningOut(false));
+      }}
+      retrying={retrying || signingOut || isLoading}
     />
   );
 }

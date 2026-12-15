@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processStripeWebhook } from "@/lib/platform/billing/webhook";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 export const runtime = "nodejs";
 
@@ -8,6 +9,12 @@ export const runtime = "nodejs";
  * Browser success redirects must never activate Subscriptions.
  */
 export async function POST(request: Request) {
+  if (isIsolatedCmaStagingRuntime()) {
+    return NextResponse.json(
+      { ok: false, code: "STAGING_DISABLED" },
+      { status: 404 },
+    );
+  }
   const signature = request.headers.get("stripe-signature");
   const rawBody = await request.text();
 

@@ -1,3 +1,4 @@
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 import { Resend } from "resend";
 import {
   fromForStream,
@@ -35,7 +36,11 @@ export async function sendRenderedEmail(input: {
   /** Optional absolute From override (e.g. HouzzatPRO platform sales). */
   from?: string | null;
   headers?: Record<string, string>;
+  attachments?: { filename: string; content: Buffer }[];
 }): Promise<SendEmailResult> {
+  if (isIsolatedCmaStagingRuntime()) {
+    return { ok: false, status: "failed", error: "Email is disabled on staging." };
+  }
   if (!isResendConfigured()) {
     console.info(
       "[email:stub]",
@@ -59,6 +64,9 @@ export async function sendRenderedEmail(input: {
       ...(input.replyTo ? { replyTo: input.replyTo } : {}),
       ...(input.headers && Object.keys(input.headers).length
         ? { headers: input.headers }
+        : {}),
+      ...(input.attachments && input.attachments.length
+        ? { attachments: input.attachments }
         : {}),
       tags: [{ name: "kind", value: input.rendered.kind.slice(0, 50) }],
     });

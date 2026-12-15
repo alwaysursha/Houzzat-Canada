@@ -94,7 +94,10 @@ function saleInventoryMatch(
   row: SaleCandidate,
   input: CandidateSelectionInput,
 ): boolean {
-  if (row.dataSource !== "mls") return false;
+  const syntheticStaging =
+    row.dataSource === "synthetic" &&
+    process.env.STAGING_DATABASE_BRANCH_ID === "br-divine-base-axlbztal";
+  if (row.dataSource !== "mls" && !syntheticStaging) return false;
   if (row.transactionType !== "SALE") return false;
   if (!input.propertyTypes.includes(row.propertyType)) return false;
   if (row.mlsNumber === input.subjectMls) return false;

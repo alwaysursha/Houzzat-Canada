@@ -23,6 +23,14 @@ const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const repoRoot = path.resolve(mobileRoot, "..", "..");
 const inspectOnly = process.argv.includes("--inspect");
 
+function bundleFlavor() {
+  const index = process.argv.indexOf("--flavor");
+  if (index < 0) return undefined;
+  const value = process.argv[index + 1];
+  if (value !== "dev" && value !== "production") fail(`unknown bundle flavor ${value ?? ""}`);
+  return value;
+}
+
 function fail(message) {
   console.error(message);
   process.exit(1);
@@ -83,13 +91,14 @@ function runMetro(paths) {
 
 function main() {
   assertNoStaleAsset(mobileRoot);
+  const flavor = bundleFlavor();
   const paths = generatedBundlePaths(mobileRoot);
   const gradleText = fs.readFileSync(path.join(mobileRoot, "android", "app", "build.gradle"), "utf8");
   const fingerprint = sourceFingerprint(mobileRoot);
   const existing = readExisting(paths);
   if (sameFingerprint(existing, fingerprint)) {
     if (!inspectOnly) {
-      const allowed = packagingAllowed(gradleText, existing.manifest.bundleSha256);
+      const allowed = packagingAllowed(gradleText, existing.manifest.bundleSha256, flavor);
       if (!allowed.ok) fail(allowed.failures.join("\n"));
     }
     const reused = verifyBundleState({
@@ -97,6 +106,7 @@ function main() {
       manifest: existing.manifest,
       sourceFingerprint: fingerprint,
       gradleText: inspectOnly ? null : gradleText,
+      flavor,
     });
     if (!reused.ok) fail(reused.failures.join("\n"));
     console.log(`android bundle verified without Metro: ${existing.manifest.bundleSha256}`);
@@ -126,10 +136,11 @@ function main() {
     manifest,
     sourceFingerprint: fingerprint,
     gradleText: inspectOnly ? null : gradleText,
+    flavor,
   });
   if (!verified.ok) fail(verified.failures.join("\n"));
   if (!inspectOnly) {
-    const allowed = packagingAllowed(gradleText, manifest.bundleSha256);
+    const allowed = packagingAllowed(gradleText, manifest.bundleSha256, flavor);
     if (!allowed.ok) fail(allowed.failures.join("\n"));
   }
   console.log(`android bundle generated: ${manifest.bundleSha256}`);

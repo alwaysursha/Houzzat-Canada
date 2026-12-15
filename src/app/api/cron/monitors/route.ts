@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { runAllMonitorChecks } from "@/lib/account/monitors";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 function authorizeMonitorCron(request: Request): boolean {
+  if (isIsolatedCmaStagingRuntime()) return false;
   const secret =
     process.env.MONITOR_CRON_SECRET?.trim() ||
     process.env.DIGEST_CRON_SECRET?.trim() ||

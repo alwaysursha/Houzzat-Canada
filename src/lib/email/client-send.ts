@@ -37,6 +37,7 @@ export async function sendAndLogClientEmail(input: {
   organizationId?: string | null;
   replyTo?: string | null;
   headers?: Record<string, string>;
+  attachments?: { filename: string; content: Buffer }[];
   /** When false, still send but skip CRM log (e.g. verify before lead exists). */
   logToCrm?: boolean;
   /**
@@ -126,6 +127,7 @@ export async function sendAndLogClientEmail(input: {
     replyTo: input.replyTo,
     from,
     headers,
+    attachments: input.attachments,
   });
 
   if (!result.ok) return result;

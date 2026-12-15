@@ -5,6 +5,8 @@
  * Explicitly forbids localStorage, sessionStorage, or document.cookie.
  */
 
+import { isStagingMode } from "../lib/variant-flags";
+
 export interface ISecureStorage {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -17,6 +19,17 @@ export const SECURE_STORAGE_KEYS = {
   USER_PROFILE: "houzzat_pro_v2_user",
   ACTIVE_WORKSPACE_ID: "houzzat_pro_v2_active_ws",
 } as const;
+
+const STAGING_SECURE_STORAGE_KEYS = {
+  AUTH_TOKENS: "houzzat_pro_v2_staging_tokens",
+  USER_PROFILE: "houzzat_pro_v2_staging_user",
+  ACTIVE_WORKSPACE_ID: "houzzat_pro_v2_staging_active_ws",
+} as const;
+
+/** Staging and production sessions use different keys, so neither token is sent to the other server. */
+export function activeSecureStorageKeys(): typeof SECURE_STORAGE_KEYS {
+  return isStagingMode() ? STAGING_SECURE_STORAGE_KEYS : SECURE_STORAGE_KEYS;
+}
 
 /**
  * In-memory fallback and test store.
