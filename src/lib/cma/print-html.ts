@@ -354,9 +354,9 @@ function documentCss(dto: CmaPresentationDto): string {
   return `@page {
       size: letter portrait;
       margin: 16mm 14mm 16mm;
-      @top-left { content: string(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @top-left { content: element(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
       @top-right { content: "Comparative Market Analysis"; font-family: Helvetica, Arial, sans-serif; font-size: 8pt; letter-spacing: 0.06em; color: #57534e; }
-      @bottom-left { content: string(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @bottom-left { content: element(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
       @bottom-right { content: counter(page); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
     }
     @page:first {
@@ -374,7 +374,8 @@ function documentCss(dto: CmaPresentationDto): string {
     h3 { margin: 0 0 4px; font-size: 13pt; }
     p { margin: 0 0 8px; }
     section { margin: 0 0 18px; }
-    .business { string-set: reportBrand content(); margin: 0; font-size: 15pt; }
+    .running-brand { position: running(reportBrand); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+    .business { margin: 0; font-size: 15pt; }
     .cover.has-photo { break-after: page; }
     .illustrated .valuation, .illustrated .subject.has-gallery { break-after: page; }
     .lead-in, .competition, .group, article, tr, .card { break-inside: avoid; }
@@ -384,17 +385,16 @@ function documentCss(dto: CmaPresentationDto): string {
     .portrait { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; }
     .kicker { margin: 14px 0 8px; letter-spacing: 0.16em; text-transform: uppercase; font-size: 8.5pt; font-family: Helvetica, Arial, sans-serif; }
     .hero { position: relative; margin: 0 0 16px; }
-    .cover-photo { display: block; width: 100%; height: 4.55in; object-fit: cover; }
+    .cover-photo { display: block; width: 100%; height: 5.05in; object-fit: cover; }
     .hero figcaption { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 36px 18px 16px; color: #fff; background: linear-gradient(transparent, rgba(28,25,23,0.78)); }
     .hero h1, .hero .client { color: #fff; }
     .hero .client { margin: 6px 0 0; font-size: 11pt; }
-    .gallery { display: grid; grid-template-columns: 1.35fr 1fr; grid-auto-rows: 1.55in; gap: 8px; margin-top: 8px; }
-    .gallery-photo { width: 100%; height: 100%; object-fit: cover; }
-    .gallery-photo:first-child { grid-row: span 2; }
+    .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .gallery-photo { width: 100%; height: 2.15in; object-fit: cover; }
     .cover-summary { background: ${palette.tint}; padding: 16px 16px 8px; margin: 8px 0 16px; }
     .card { display: grid; grid-template-columns: 2.25in 1fr; gap: 0; margin: 0 0 12px; border: 1px solid ${palette.line}; background: #fff; }
     .card.compact { grid-template-columns: 1fr; }
-    .comp-photo { width: 2.25in; height: 1.85in; object-fit: cover; display: block; }
+    .comp-photo { width: 100%; height: 100%; min-height: 2.15in; object-fit: cover; display: block; }
     .card-copy { padding: 10px 12px 8px; }
     .fallback { margin: 0; padding: 12px; }
     .price-card { background: ${palette.tint}; border-left: 5px solid ${palette.accent}; padding: 16px 18px 12px; margin: 0 0 14px; }
@@ -430,7 +430,9 @@ function documentCss(dto: CmaPresentationDto): string {
     .disclaimer { margin-top: 8px; }
     .credit { margin-top: 16px; color: ${palette.muted}; font-size: 8pt; }
     .lead { font-size: 11.5pt; }
-    .agent-close { margin-top: 8px; }
+    .closing p { margin-bottom: 4px; }
+    .agent-close, .credit, .closing .quiet { break-before: avoid; }
+    .agent-close { margin-top: 6px; }
     @media print { .no-print { display: none; } }`;
 }
 
@@ -440,7 +442,7 @@ export function renderCmaPrintHtml(
 ): string {
   const palette = reportPalette(dto.brand.primaryColor, dto.brand.secondaryColor);
   const illustrated = dto.subject.photoUrl ? " illustrated" : "";
-  const body = `${cover(dto, palette.accent)}
+  const body = `<span class="running-brand">${esc(dto.brand.displayName)}</span>${cover(dto, palette.accent)}
     ${valuation(dto)}
     ${subjectSection(dto)}
     ${soldSection(dto)}
