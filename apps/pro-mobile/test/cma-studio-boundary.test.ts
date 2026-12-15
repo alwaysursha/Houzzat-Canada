@@ -18,6 +18,7 @@ import { emailDeliveryDecision, planCmaPdfAttachment } from "../../../src/lib/cm
 import { reportForPublicDelivery } from "../../../src/lib/cma/published-revision.ts";
 import { shareLinkState, isPublicCmaSharePath } from "../../../src/lib/cma/share-access.ts";
 import { cmaStudioApiBase } from "../src/lib/cma-studio-api.ts";
+import { applyNativeVariant } from "../src/lib/variant-flags.ts";
 
 const ring = [
   { lng: -79.4, lat: 43.64 },
@@ -98,13 +99,28 @@ if (!refused.send) assert.match(refused.error, /could not be generated/);
 const fallback = emailDeliveryDecision({ attachment: "unavailable", code: "RENDER_ACCOUNT" }, "link");
 assert.equal(fallback.send, true);
 const productionApi = cmaStudioApiBase("https://app.houzzatpro.com");
-assert.equal(productionApi.ok, false);
+assert.equal(productionApi.ok, true);
+if (productionApi.ok) {
+  assert.equal(productionApi.base, "https://app.houzzatpro.com/api/mobile/v2");
+}
+applyNativeVariant({
+  devFlavor: true,
+  perfLogs: false,
+  appName: "HouzzatPRO",
+  stagingWebOrigin: "",
+});
 const testApi = cmaStudioApiBase("http://10.0.2.2:3456");
 assert.equal(testApi.ok && testApi.base, "http://10.0.2.2:3456/api/mobile/v2");
 const stagingHost = cmaStudioApiBase(
   "https://houzzat-vercel-test-git-feat-cma-studio-v2-houzzat.vercel.app",
 );
 assert.equal(stagingHost.ok, false);
+applyNativeVariant({
+  devFlavor: false,
+  perfLogs: false,
+  appName: "HouzzatPRO",
+  stagingWebOrigin: "",
+});
 const live = {
   subjectSnapshot: { version: 1 },
   selectedComps: { version: 1, items: [] },

@@ -1,7 +1,7 @@
 /**
  * Native CMA Studio. Uses the same draft, search, adjustment, and photo
  * contracts as the web studio. Manual subjects are not written to MLS.
- * CMA calls go to an isolated test server, not the production API.
+ * A production build calls the production API. Staging mode uses staging.
  */
 
 import React, { useEffect, useState } from "react";
@@ -25,7 +25,7 @@ import {
 import { mobileApiClient } from "../api/client";
 import { CmaStudioMap, type CmaMapMarker } from "../components/CmaStudioMap";
 import { cmaStudioApiBase, defaultCmaStudioOrigin } from "../lib/cma-studio-api";
-import { isStagingMode } from "../lib/variant-flags";
+import { isDevFlavor, isStagingMode } from "../lib/variant-flags";
 import { buildAgentComparable } from "../../../../src/lib/cma/studio-manual-comp";
 import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
 
@@ -642,10 +642,12 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             ))}
             {isStagingMode() ? (
               <Text style={styles.meta}>Staging · {testOrigin}</Text>
-            ) : (
+            ) : isDevFlavor() ? (
               <Field label="Isolated test server" value={testOrigin} onChange={setTestOrigin} />
+            ) : (
+              <Text style={styles.meta}>CMA Studio uses the HouzzatPRO production API.</Text>
             )}
-            <Text style={styles.meta}>{isStagingMode() ? "Every request in this build uses staging." : "CMA Studio does not call the production API."}</Text>
+            <Text style={styles.meta}>{isStagingMode() ? "Every request in this build uses staging." : isDevFlavor() ? "This development build does not call the production API." : "Requests use the production API."}</Text>
             <TouchableOpacity style={styles.primary} onPress={() => setStep(1)}><Text style={styles.primaryText}>Continue</Text></TouchableOpacity>
           </View>
         ) : null}

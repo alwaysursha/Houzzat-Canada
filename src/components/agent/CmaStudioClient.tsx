@@ -924,18 +924,26 @@ export function CmaStudioClient() {
               ring={ring}
               onRingChange={setRing}
               onToggle={toggleComp}
-              markers={pool.flatMap((comp) =>
-                Number.isFinite(comp.property.lat)
-                  ? [{
-                      lat: comp.property.lat,
-                      lng: comp.property.lng,
-                      role: comp.role,
-                      label: `${comp.role} ${comp.property.addressLine}`,
-                      mlsNumber: comp.mlsNumber,
-                      selected: comps.some((item) => item.mlsNumber === comp.mlsNumber),
-                    }]
-                  : [],
-              )}
+              markers={pool.flatMap((comp) => {
+                const latitude = comp.property.lat;
+                const longitude = comp.property.lng;
+                if (
+                  latitude == null ||
+                  longitude == null ||
+                  !Number.isFinite(latitude) ||
+                  !Number.isFinite(longitude)
+                ) {
+                  return [];
+                }
+                return [{
+                  lat: latitude,
+                  lng: longitude,
+                  role: comp.role,
+                  label: `${comp.role} ${comp.property.addressLine}`,
+                  mlsNumber: comp.mlsNumber,
+                  selected: comps.some((item) => item.mlsNumber === comp.mlsNumber),
+                }];
+              })}
             />
           ) : null}
           <CompList title="Sold evidence" items={sold} selected={new Set(comps.map((comp) => comp.mlsNumber))} onToggle={toggleComp} />
