@@ -3,6 +3,7 @@
  */
 
 import type { WorkspaceMemberRole } from "@prisma/client";
+import { memberCanReadCma, workspaceScopedCmaFilter } from "@/lib/cma/membership";
 import { authorizeMobileWorkspaceAccess } from "@/lib/mobile/v2/workspace-access";
 import { prisma } from "@/lib/prisma";
 
@@ -38,9 +39,7 @@ export function canAccessCmaInWorkspace(input: {
   cmaAgentId: string;
   userId: string;
 }): boolean {
-  if (input.role === "OWNER" || input.role === "ADMIN") return true;
-  if (input.role === "AGENT") return input.cmaAgentId === input.userId;
-  return false;
+  return memberCanReadCma(input);
 }
 
 /** Load CMA by id within workspace; cross-tenant → null (caller maps to 404). */
@@ -49,10 +48,7 @@ export async function findWorkspaceCma(input: {
   workspaceId: string;
 }) {
   return prisma.cmaReport.findFirst({
-    where: {
-      id: input.id,
-      workspaceId: input.workspaceId,
-    },
+    where: workspaceScopedCmaFilter(input),
   });
 }
 

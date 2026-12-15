@@ -471,7 +471,7 @@ const agentIdentity = read("src/lib/tenancy/resolve-public-agent-identity.ts");
 assert.ok(beacon.indexOf("isHighOctaneStagingAnalyticsSuppressed") < beacon.indexOf("ingestActivityBeacon(body"));
 assert.ok(funnelRoute.includes("isHighOctaneStagingAnalyticsSuppressed"));
 assert.ok(agentIdentity.includes("firstNonEmpty(agent?.email, workspace.branding?.contactEmail)"));
-assert.equal(read("src/components/compliance/MlsDisclaimer.tsx").includes(MLS_DISCLAIMER_TEXT.slice(0, 40)), true);
+assert.equal(read("src/lib/compliance/mls-disclaimer-text.ts").includes(MLS_DISCLAIMER_TEXT.slice(0, 40)), true);
 assert.equal(
   read("src/lib/tenancy/templates/resolve-royal-collection-view.ts").includes(
     'from "@/lib/tenancy/templates/high-octane-staging"',

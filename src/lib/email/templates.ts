@@ -1655,6 +1655,8 @@ export function renderCmaEmail(
     subjectCity: string;
     cmaUrl: string;
     recommendedListPrice?: number | null;
+    /** Invitation link only. Omits prices, sold data, and workspace sales copy. */
+    invitationOnly?: boolean;
     preferencesManageUrl?: string | null;
     unsubscribeIntentUrl?: string | null;
   } & EmailBrandChrome &
@@ -1663,6 +1665,30 @@ export function renderCmaEmail(
   const greet = input.recipientName?.trim()
     ? `Hi ${input.recipientName.trim()},`
     : "Hi there,";
+  if (input.invitationOnly) {
+    const agentName = input.agentName.trim() || "Your agent";
+    const place = input.subjectAddress.trim() || "a property";
+    const text = [
+      greet,
+      "",
+      `${agentName} invited you to view a market analysis for ${place}.`,
+      "Sign in with your own account and accept the current terms. This link expires in seven days.",
+      input.cmaUrl,
+    ].join("\n");
+    const html = emailLayout({
+      title: "A market analysis is ready",
+      subject: "A market analysis is ready for you",
+      subtitle: input.tenantDisplayName,
+      preheader: "Sign in to view the report prepared for you.",
+      bodyHtml: `<p>${escapeHtml(greet)}</p><p>${escapeHtml(agentName)} invited you to view a market analysis for ${escapeHtml(place)}.</p><p>Sign in with your own account. This invitation expires in seven days.</p><p><a href="${escapeAttr(input.cmaUrl)}">Open the secure report</a></p>`,
+    });
+    return {
+      subject: "A market analysis is ready for you",
+      text,
+      html,
+      kind: "cma_share",
+    };
+  }
   const brand =
     input.brandLabel?.trim() ||
     input.tenantDisplayName.trim() ||

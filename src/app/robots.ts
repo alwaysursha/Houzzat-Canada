@@ -1,9 +1,17 @@
 import type { MetadataRoute } from "next";
+import { headers } from "next/headers";
 import { SITE_URL } from "@/lib/constants";
 import { resolveMarketingCanonicalOrigin } from "@/lib/tenancy/marketing-page-metadata";
 import { publicSitemapChunkCount } from "@/app/sitemap";
+import { isCmaStagingHostname, isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
+  const host = (await headers()).get("host");
+  if (isCmaStagingHostname(host) || isIsolatedCmaStagingRuntime()) {
+    return {
+      rules: { userAgent: "*", disallow: "/" },
+    };
+  }
   const canonicalOrigin = await resolveMarketingCanonicalOrigin();
   const siteUrl = (canonicalOrigin ?? SITE_URL).replace(/\/$/, "");
   const chunks = await publicSitemapChunkCount();

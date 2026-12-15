@@ -50,6 +50,45 @@ function readDatabaseUrlFromEnv(env: CloudflareBindings | NodeJS.ProcessEnv) {
   return undefined;
 }
 
+const PRODUCTION_DATABASE_HOST = "ep-snowy-river-axfgwomo";
+const STAGING_DATABASE_HOST = "ep-steep-glitter-axe0qfem";
+const STAGING_DATABASE_BRANCH_ID = "br-divine-base-axlbztal";
+
+/**
+ * Preview deployments that opt into the staging branch must prove the
+ * connection is that branch. Production refuses the staging endpoint.
+ * Other previews that do not set the staging identity are unchanged.
+ */
+function assertDatabaseIdentity(connectionString: string): void {
+  let host = "";
+  try {
+    host = new URL(connectionString).hostname.toLowerCase();
+  } catch {
+    throw new Error("Database address is not valid.");
+  }
+  const configuredBranch = process.env.STAGING_DATABASE_BRANCH_ID?.trim() ?? "";
+  const configuredHost = process.env.STAGING_DATABASE_HOST?.trim().toLowerCase() ?? "";
+  const stagingRequested = configuredBranch.length > 0 || configuredHost.length > 0;
+  const pointsAtStaging = host.includes(STAGING_DATABASE_HOST);
+  const pointsAtProduction = host.includes(PRODUCTION_DATABASE_HOST);
+
+  if (process.env.VERCEL_ENV === "production") {
+    if (stagingRequested || pointsAtStaging) {
+      throw new Error("Production refused the staging database.");
+    }
+    return;
+  }
+  if (!stagingRequested) return;
+  if (
+    configuredBranch !== STAGING_DATABASE_BRANCH_ID ||
+    !configuredHost.includes(STAGING_DATABASE_HOST) ||
+    !pointsAtStaging ||
+    pointsAtProduction
+  ) {
+    throw new Error("Connected database is not the HouzzatPRO staging branch.");
+  }
+}
+
 function readDatabaseUrl(): string | undefined {
   // Prefer live Worker bindings — OpenNext only copies env into process.env
   // once on the first request, which can miss secrets.
@@ -124,6 +163,7 @@ export const getPrisma = cache(() => {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set");
   }
+  assertDatabaseIdentity(connectionString);
   if (isWorkerdRuntime() && shouldUseNeonAdapter(connectionString)) {
     return createPrismaClient(connectionString, "http");
   }
@@ -148,6 +188,7 @@ function getPrismaCompat() {
     if (!connectionString) {
       throw new Error("DATABASE_URL is not set");
     }
+    assertDatabaseIdentity(connectionString);
     void globalForPrisma.__houzzatPrisma?.$disconnect().catch(() => undefined);
     globalForPrisma.__houzzatPrisma = createPrismaClient(
       connectionString,

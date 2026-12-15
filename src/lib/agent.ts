@@ -20,6 +20,7 @@ import {
 import { isAdminRole, isAgentRole } from "@/lib/constants";
 import { isHouzzatVercelTestHost } from "@/lib/auth/pro-sign-in-routing";
 import { prisma, scheduleWorkerSideEffect } from "@/lib/prisma";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 import { extractTrustedRequestHostname } from "@/lib/tenancy/extract-request-hostname";
 import { isStaffWorkspaceMemberRole } from "@/lib/mobile/workspace-destination";
 import { buildSyntheticRequestFromHeaders } from "@/lib/tenancy/auth-origin";
@@ -338,8 +339,9 @@ export async function requireAgentContextForRequest(
   if (!user) return null;
 
   if (
-    isHouzzatVercelTestHost(extractTrustedRequestHostname(request)) ||
-    shouldUseHostnameBoundStaffContext()
+    !isCmaStagingHostname(extractTrustedRequestHostname(request)) &&
+    (isHouzzatVercelTestHost(extractTrustedRequestHostname(request)) ||
+      shouldUseHostnameBoundStaffContext())
   ) {
     return buildHostnameBoundAgentContext(user, request, allowSideEffects);
   }
@@ -353,8 +355,11 @@ async function buildLegacyAgentContext(
 ): Promise<AgentOrgContext | null> {
   const readScope = parseCrmReadScope();
   const request = await buildSyntheticRequestFromHeaders();
+  const stagingHost = isCmaStagingHostname(
+    request ? extractTrustedRequestHostname(request) : null,
+  );
 
-  if (shouldUseHostnameBoundStaffContext()) {
+  if (shouldUseHostnameBoundStaffContext() && !stagingHost) {
     if (!request) return null;
     return buildHostnameBoundAgentContext(user, request, allowSideEffects);
   }
@@ -434,6 +439,7 @@ export const requireAgentContext = cache(
     const request = await buildSyntheticRequestFromHeaders();
     if (
       request &&
+      !isCmaStagingHostname(extractTrustedRequestHostname(request)) &&
       (isHouzzatVercelTestHost(extractTrustedRequestHostname(request)) ||
         shouldUseHostnameBoundStaffContext())
     ) {

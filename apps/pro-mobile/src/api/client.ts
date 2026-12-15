@@ -380,8 +380,9 @@ export class MobileApiClient {
     | { ok: true; bytes: ArrayBuffer; filename: string | null }
     | ApiErrorResponse
   > {
-    const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-    const url = `${this.baseUrl}${cleanEndpoint}`;
+    const located = this.endpointUrl(endpoint, options?.apiBase);
+    if (!located.ok) return located;
+    const url = located.url;
     const timeoutMs = options?.timeoutMs ?? 90000;
 
     const controller = new AbortController();

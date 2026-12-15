@@ -4,6 +4,7 @@
  */
 import { extractTrustedRequestHostname } from "@/lib/tenancy/extract-request-hostname";
 import { isPlatformMobileBootstrapHost } from "@/lib/mobile/platform-bootstrap";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 import { isHouzzatProPlatformRoot } from "@/lib/tenancy/reserved-domains";
 import { resolveRequestTenancy } from "@/lib/tenancy/resolve-request-tenancy";
 import { resolveWorkspaceFromHostname } from "@/lib/tenancy/resolve-workspace-host";
@@ -22,7 +23,11 @@ export async function resolveHostnameWorkspaceForAuth(
 > {
   if (!request) return { ok: false };
   const hostname = extractTrustedRequestHostname(request);
-  if (isPlatformMobileBootstrapHost(hostname) || (hostname && isHouzzatProPlatformRoot(hostname))) {
+  if (
+    isPlatformMobileBootstrapHost(hostname) ||
+    isCmaStagingHostname(hostname) ||
+    (hostname && isHouzzatProPlatformRoot(hostname))
+  ) {
     return { ok: true, isPlatform: true, workspaceId: null };
   }
   const tenancy = await resolveRequestTenancy(request);

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CmaClient } from "@/components/agent/CmaClient";
 import { formatPrice } from "@/lib/listings/constants";
 import { prisma } from "@/lib/prisma";
@@ -24,6 +25,9 @@ export default async function AgentCmaPage() {
           Pull nearby comps from listing inventory and share an internal draft
           link.
         </p>
+        <Link href="/agent/cma/studio" className="mt-3 inline-block text-sm underline">
+          Open CMA Studio
+        </Link>
       </div>
       <CmaClient
         listings={listings.map((l) => ({

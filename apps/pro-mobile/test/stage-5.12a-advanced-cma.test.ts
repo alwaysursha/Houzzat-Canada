@@ -86,10 +86,19 @@ function run() {
   console.log("[5] Engine config + widen stages...");
   {
     const cfg = read("src/lib/cma/config.ts");
+    const engine = read("src/lib/cma/engine.ts");
     assert.ok(cfg.includes("maxKm: 1.5"));
     assert.ok(cfg.includes("maxKm: 3"));
     assert.ok(cfg.includes("maxKm: 8"));
     assert.ok(cfg.includes("candidatePoolMax: 200"));
+    assert.ok(cfg.includes("soldCandidateLimit: 160"));
+    assert.ok(cfg.includes("competitionCandidateLimit: 40"));
+    assert.ok(engine.includes("soldCandidateLimit"));
+    assert.ok(engine.includes("competitionCandidateLimit"));
+    assert.equal(
+      engine.includes('orderBy: [{ soldAt: "desc" }, { updatedAtMls: "desc" }]'),
+      false,
+    );
     console.log("  -> PASS");
   }
 

@@ -2,6 +2,7 @@
  * Stage 3K.4.2 — platform/reserved hostname policy.
  */
 import { normalizeWorkspaceHostname } from "@/lib/tenancy/normalize-workspace-hostname";
+import { isCmaStagingHostname } from "@/lib/staging/isolation";
 import {
   HOUZZATPRO_APP_BOOTSTRAP_HOSTNAME,
   HOUZZATPRO_APP_BOOTSTRAP_ORIGIN,
@@ -40,6 +41,7 @@ export const RESERVED_HOSTNAME_SUFFIXES = [
 export type ReservedHostnameReason =
   | "platform_houzzatpro_root"
   | "platform_houzzatpro_app_bootstrap"
+  | "platform_cma_staging"
   | "platform_houzzat_tenant"
   | "platform_infrastructure"
   | "platform_hostname_slug_mismatch";
@@ -78,6 +80,10 @@ export function isReservedPlatformHostname(
     return { reserved: true, reason: "platform_houzzatpro_app_bootstrap" };
   }
 
+  if (isCmaStagingHostname(hostname)) {
+    return { reserved: true, reason: "platform_cma_staging" };
+  }
+
   if ((HOUZZAT_TENANT_HOSTNAMES as readonly string[]).includes(hostname)) {
     return { reserved: true, reason: "platform_houzzat_tenant" };
   }
@@ -107,6 +113,10 @@ export function blocksTenantHostnameResolution(
 
   if (isHouzzatProAppBootstrapHost(hostname)) {
     return "platform_houzzatpro_app_bootstrap";
+  }
+
+  if (isCmaStagingHostname(hostname)) {
+    return "platform_cma_staging";
   }
 
   for (const suffix of RESERVED_HOSTNAME_SUFFIXES) {
@@ -168,6 +178,9 @@ export function assertHostnameClaimable(
   }
   if (check.reason === "platform_houzzatpro_app_bootstrap") {
     return "hostname reserved for HouzzatPro application bootstrap";
+  }
+  if (check.reason === "platform_cma_staging") {
+    return "hostname reserved for HouzzatPRO staging";
   }
   return "hostname reserved for platform infrastructure";
 }

@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeMobileWorkspaceAccess } from "@/lib/mobile/v2/workspace-access";
 import { prisma } from "@/lib/prisma";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,12 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (isIsolatedCmaStagingRuntime()) {
+    return NextResponse.json(
+      { ok: false, code: "STAGING_PUSH_DISABLED", message: "Push registration is disabled on staging." },
+      { status: 404 },
+    );
+  }
   try {
     const access = await authorizeMobileWorkspaceAccess(request);
     if (!access.ok) {

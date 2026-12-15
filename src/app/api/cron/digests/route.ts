@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { runDigestJobs } from "@/lib/email/digests";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 function authorizeDigestRequest(request: Request): boolean {
+  if (isIsolatedCmaStagingRuntime()) return false;
   const secret =
     process.env.DIGEST_CRON_SECRET?.trim() ||
     process.env.CRON_SECRET?.trim();

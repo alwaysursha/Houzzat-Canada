@@ -1,11 +1,14 @@
 /**
- * Stage 5.12B — Letter-size CMA print HTML for Browser Rendering PDF.
+ * Universal Letter CMA. One document for the public page, print, and PDF.
+ * Brand colour, logo, and agent details come from the presentation DTO.
  */
 
 import { formatPrice } from "@/lib/listings/constants";
-import type { CmaPresentationDto } from "@/lib/cma/presentation";
+import type { CmaPresentationComp, CmaPresentationDto } from "@/lib/cma/presentation";
+import { reportPalette } from "@/lib/cma/report-theme";
 
-function esc(s: string): string {
+function esc(value: unknown): string {
+  const s = typeof value === "string" ? value : value == null ? "" : String(value);
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -14,461 +17,583 @@ function esc(s: string): string {
 }
 
 function money(n: number | null | undefined): string {
-  if (n == null) return "—";
+  if (n == null || !Number.isFinite(n)) return "—";
   return formatPrice(n);
 }
 
-function photoBlock(
-  url: string | null,
-  alt: string,
-  className: string,
+function signedMoney(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "—";
+  const formatted = formatPrice(Math.abs(n));
+  if (n > 0) return `+${formatted}`;
+  if (n < 0) return `−${formatted}`;
+  return formatted;
+}
+
+function photo(url: string | null, alt: string, className: string): string {
+  if (!url || url.startsWith("blob:")) return "";
+  return `<img class="${className}" src="${esc(url)}" alt="${esc(alt)}" />`;
+}
+
+type SpecIconName =
+  | "bed"
+  | "bath"
+  | "area"
+  | "park"
+  | "lot"
+  | "garage"
+  | "home"
+  | "year"
+  | "fee";
+
+function specIconName(label: string): SpecIconName | null {
+  const key = label.toLowerCase();
+  if (key.includes("bed")) return "bed";
+  if (key.includes("bath")) return "bath";
+  if (
+    key.includes("sqft") ||
+    key.includes("living") ||
+    key.includes("interior") ||
+    key.includes("area")
+  ) {
+    return "area";
+  }
+  if (key.includes("park")) return "park";
+  if (key.includes("garage")) return "garage";
+  if (key.includes("lot")) return "lot";
+  if (key.includes("year") || key.includes("built")) return "year";
+  if (key.includes("type")) return "home";
+  if (key.includes("fee") || key.includes("tax")) return "fee";
+  return null;
+}
+
+function specIcon(name: SpecIconName): string {
+  const body = specIconBody(name);
+  return `<svg class="spec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
+function specIconBody(name: SpecIconName): string {
+  switch (name) {
+    case "bed":
+      return `<path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path d="M3 14h18"/><path d="M6 10V8a2 2 0 0 1 2-2h2"/><path d="M3 18v2M21 18v2"/>`;
+    case "bath":
+      return `<path d="M4 12h16"/><path d="M6 12v2.5A3.5 3.5 0 0 0 9.5 18h5A3.5 3.5 0 0 0 18 14.5V12"/><path d="M8 12V7.5A2.5 2.5 0 0 1 10.5 5H12"/><path d="M9 18v2M15 18v2"/>`;
+    case "area":
+      return `<path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/>`;
+    case "park":
+      return `<path d="M5 16h14"/><path d="M7 16l1.4-4h7.2L17 16"/><path d="M6 16v2M18 16v2"/><circle cx="8" cy="18" r="1.2"/><circle cx="16" cy="18" r="1.2"/>`;
+    case "lot":
+      return `<path d="M4 5h16v14H4z"/><path d="M4 12h16"/><path d="M12 5v14"/>`;
+    case "garage":
+      return `<path d="M3 11.5 12 4l9 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M9 20v-6h6v6"/>`;
+    case "home":
+      return `<path d="M4 11.5 12 4l8 7.5"/><path d="M6 10.2V20h12v-9.8"/>`;
+    case "year":
+      return `<path d="M5 5h14v15H5z"/><path d="M5 9h14"/><path d="M8 3v4M16 3v4"/>`;
+    case "fee":
+      return `<path d="M12 3v18"/><path d="M16 7.2c0-1.6-1.8-2.7-4-2.7S8 5.6 8 7.2s1.8 2.6 4 2.6 4 1 4 2.6-1.8 2.7-4 2.7-4-1.1-4-2.7"/>`;
+    default: {
+      const exhaustive: never = name;
+      return exhaustive;
+    }
+  }
+}
+
+function specs(
+  items: Array<{ label: string; value: string | null }>,
+  mode: "inline" | "tiles" = "inline",
 ): string {
-  if (!url) {
-    return `<div class="${className} photo-fallback" role="img" aria-label="${esc(alt)}">Photo unavailable</div>`;
-  }
-  return `<img class="${className}" src="${esc(url)}" alt="${esc(alt)}" loading="eager" onerror="this.onerror=null;this.replaceWith(Object.assign(document.createElement('div'),{className:'${className} photo-fallback',textContent:'Photo unavailable'}))" />`;
+  const visible = items.filter((item) => item.value);
+  if (visible.length === 0) return "";
+  return `<ul class="specs${mode === "tiles" ? " tiles" : ""}">${visible
+    .map((item) => {
+      const iconName = mode === "tiles" ? specIconName(item.label) : null;
+      const icon = iconName ? specIcon(iconName) : "";
+      return `<li>${icon}<span class="spec-copy"><span>${esc(item.label)}</span><strong>${esc(item.value)}</strong></span></li>`;
+    })
+    .join("")}</ul>`;
 }
 
-function compCard(c: CmaPresentationDto["soldComps"][number], kind: "sold" | "active"): string {
-  const price =
-    kind === "sold" && c.soldPrice != null
-      ? money(c.soldPrice)
-      : money(c.listPrice);
-  const priceLabel = kind === "sold" ? "Sold" : "Asking";
-  const meta: string[] = [
-    `${c.distanceKm.toFixed(1)} km`,
-    `${c.beds} bd / ${c.baths} ba`,
-  ];
-  if (c.sqft != null) meta.push(`${c.sqft.toLocaleString("en-CA")} sqft`);
-  if (c.lotSizeArea) meta.push(`Lot ${c.lotSizeArea}`);
-  if (c.maintenanceFee != null) meta.push(`Maint. ${money(c.maintenanceFee)}`);
-  if (c.pricePerSqft != null && kind === "sold") {
-    meta.push(`${money(c.pricePerSqft)}/sqft`);
-  }
-  if (c.daysOnMarket != null) meta.push(`${c.daysOnMarket} DOM`);
-  if (c.soldAt && kind === "sold") {
-    meta.push(
-      `Sold ${new Date(c.soldAt).toLocaleDateString("en-CA")}`,
-    );
-  }
-  return `
-    <article class="comp-card avoid-break">
-      ${photoBlock(c.photoUrl, c.addressLine, "comp-photo")}
-      <div class="comp-body">
-        <h3>${esc(c.addressLine)}${c.unitNumber ? `, Unit ${esc(c.unitNumber)}` : ""}</h3>
-        <p class="comp-city">${esc(c.city)}${c.community ? ` · ${esc(c.community)}` : ""}</p>
-        <p class="comp-price"><span>${priceLabel}</span> ${esc(price)}</p>
-        <p class="comp-meta">${esc(meta.join(" · "))}</p>
-        <p class="comp-match">${esc(c.matchExplanation)}</p>
-        ${c.outlier ? `<p class="outlier">Possible outlier${c.outlierReason ? `: ${esc(c.outlierReason)}` : ""}</p>` : ""}
-        ${c.source === "AGENT" ? `<p class="badge">Agent selected</p>` : ""}
-      </div>
-    </article>`;
+function brandLockup(dto: CmaPresentationDto): string {
+  const logo = photo(dto.brand.logoUrl, "", "logo");
+  const brokerage = [dto.brand.brokerageName, dto.brand.website].filter(
+    (value): value is string => Boolean(value?.trim()),
+  );
+  return `<div class="brand-row">${logo}<div><p class="business">${esc(dto.brand.displayName)}</p>${brokerage.length ? `<p class="quiet">${esc(brokerage.join(" · "))}</p>` : ""}</div></div>`;
 }
 
-/**
- * Dedicated print presentation — Letter, page breaks, print typography.
- * Not a dump of the responsive public page.
- */
-export function renderCmaPrintHtml(dto: CmaPresentationDto): string {
-  const primary = dto.brand.primaryColor;
-  const subjectFull = [
-    dto.subject.addressLine,
-    dto.subject.unitNumber ? `Unit ${dto.subject.unitNumber}` : null,
-    dto.subject.city,
-  ]
+function agentIdentity(dto: CmaPresentationDto, extra = ""): string {
+  const portrait = photo(dto.agent.photoUrl, "", "portrait");
+  const contacts = [dto.agent.phone, dto.agent.email, dto.agent.website].filter(
+    (value): value is string => Boolean(value?.trim()),
+  );
+  return `<div class="agent-row">${portrait}<div><p class="agent-name">${esc(dto.agent.name)}</p>${dto.agent.designation ? `<p class="designation">${esc(dto.agent.designation)}</p>` : ""}${contacts.map((item) => `<p class="contact">${esc(item)}</p>`).join("")}${extra}</div></div>`;
+}
+
+function notice(dto: CmaPresentationDto): string {
+  if (!dto.photoNotice) return "";
+  return `<p class="notice">${esc(dto.photoNotice)}</p>`;
+}
+
+function rangeBar(dto: CmaPresentationDto): string {
+  const analysis = dto.analysis;
+  const recommended = dto.recommendation.listPrice;
+  if (
+    !analysis ||
+    analysis.indicatedLow == null ||
+    analysis.indicatedHigh == null ||
+    analysis.indicatedLow >= analysis.indicatedHigh
+  ) {
+    return "";
+  }
+  const points = [
+    analysis.actualLow,
+    analysis.actualHigh,
+    analysis.adjustedLow,
+    analysis.adjustedHigh,
+    analysis.indicatedLow,
+    analysis.indicatedHigh,
+    recommended,
+  ].filter((value): value is number => value != null && Number.isFinite(value));
+  const floor = Math.min(...points);
+  const ceiling = Math.max(...points);
+  const span = ceiling - floor;
+  if (span <= 0) return "";
+  const place = (value: number) => ((value - floor) / span) * 100;
+  const left = place(analysis.indicatedLow);
+  const right = place(analysis.indicatedHigh);
+  const width = Math.max(right - left, 2);
+  const mid = left + width / 2;
+  const marker =
+    recommended != null
+      ? `<i class="marker" style="left:${place(recommended).toFixed(2)}%"></i>`
+      : "";
+  const midLabel =
+    width > 36
+      ? `<span class="range-label mid" style="left:${mid.toFixed(2)}%">Indicated range</span>`
+      : "";
+  return `<div class="range">
+    <div class="range-track"><b style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></b>${marker}</div>
+    <div class="range-scale">
+      <span class="range-label lo" style="left:${left.toFixed(2)}%">${esc(money(analysis.indicatedLow))}</span>
+      ${midLabel}
+      <span class="range-label hi" style="left:${right.toFixed(2)}%">${esc(money(analysis.indicatedHigh))}</span>
+    </div>
+    <p class="range-caption">The bar is the system-supported indicated range. The mark is the recommended listing price.</p>
+  </div>`;
+}
+
+function cover(dto: CmaPresentationDto): string {
+  const subject = dto.subject;
+  const address = [subject.addressLine, subject.unitNumber, subject.city]
     .filter(Boolean)
     .join(", ");
+  const coverPhoto = photo(subject.photoUrl, address, "cover-photo");
+  const client = dto.preparedForName
+    ? `<p class="client">Prepared for ${esc(dto.preparedForName)}</p>`
+    : "";
+  const identity = brandLockup(dto);
+  const agent = `<div class="agent-block">${agentIdentity(
+    dto,
+    `<p class="quiet">${esc(dto.preparedAt)}</p>`,
+  )}</div>`;
+  if (!coverPhoto) {
+    return `<section class="cover">
+      ${identity}
+      <h1 class="report-title">Comparative Market Analysis</h1>
+      <h2 class="address">${esc(address)}</h2>
+      ${client}
+      <div class="cover-summary">${specs([
+        { label: "Type", value: subject.propertyType },
+        { label: "Beds", value: subject.beds == null ? null : String(subject.beds) },
+        { label: "Baths", value: subject.baths == null ? null : String(subject.baths) },
+        {
+          label: "Interior",
+          value: subject.sqft == null ? null : `${subject.sqft.toLocaleString("en-CA")} sq ft`,
+        },
+      ])}</div>
+      ${agent}
+    </section>`;
+  }
+  return `<section class="cover has-photo">
+    ${identity}
+    <h1 class="report-title">Comparative Market Analysis</h1>
+    <figure class="hero">
+      ${coverPhoto}
+      <figcaption>
+        <p class="address">${esc(address)}</p>
+        ${client}
+      </figcaption>
+    </figure>
+    ${agent}
+    ${notice(dto)}
+  </section>`;
+}
 
-  const analysisMetrics = dto.analysis
-    ? `
-      <div class="metrics">
-        <div class="metric"><span>Selected sold comps</span><strong>${dto.analysis.soldCompCount}</strong></div>
-        <div class="metric"><span>Median sold price</span><strong>${esc(money(dto.analysis.medianSoldPrice))}</strong></div>
-        <div class="metric"><span>Median $/sqft</span><strong>${esc(money(dto.analysis.medianPricePerSqft))}</strong></div>
-        <div class="metric"><span>Observed range</span><strong>${esc(money(dto.analysis.observedSoldLow))} – ${esc(money(dto.analysis.observedSoldHigh))}</strong></div>
-        <div class="metric"><span>System-supported indicated range</span><strong>${esc(money(dto.analysis.indicatedLow))} – ${esc(money(dto.analysis.indicatedHigh))}</strong></div>
-        <div class="metric"><span>Evidence quality</span><strong>${esc(dto.analysis.confidence)}</strong></div>
-      </div>
-      <p class="context">${esc(dto.analysis.marketContext)}</p>
-      ${dto.analysis.confidenceReasons.length ? `<p class="subtle">${esc(dto.analysis.confidenceReasons.join("; "))}</p>` : ""}
-      ${dto.analysis.limitedInventory ? `<p class="warn">Limited comparable inventory — search criteria were widened.</p>` : ""}
-    `
-    : `<p class="subtle">Market analysis snapshot unavailable.</p>`;
+function valuation(dto: CmaPresentationDto): string {
+  const analysis = dto.analysis;
+  if (!analysis) return "";
+  const recommended = dto.recommendation.listPrice;
+  const limited = analysis.confidence === "LIMITED" || analysis.confidence === "INSUFFICIENT";
+  const figures: Array<{ label: string; value: string }> = [
+    { label: "Actual median sold", value: money(analysis.medianSoldPrice) },
+    {
+      label: "Actual sold range",
+      value:
+        analysis.actualLow != null && analysis.actualHigh != null
+          ? `${money(analysis.actualLow)} – ${money(analysis.actualHigh)}`
+          : "—",
+    },
+    { label: "Adjusted median", value: money(analysis.adjustedMedian) },
+    {
+      label: "Adjusted range",
+      value:
+        analysis.adjustedLow != null && analysis.adjustedHigh != null
+          ? `${money(analysis.adjustedLow)} – ${money(analysis.adjustedHigh)}`
+          : "—",
+    },
+    {
+      label: "Median sold per sq ft",
+      value: analysis.medianPricePerSqft != null ? money(analysis.medianPricePerSqft) : "—",
+    },
+    { label: "Sold comparables", value: String(analysis.soldCompCount) },
+    {
+      label: "Competition",
+      value: String(analysis.activeCompCount + analysis.conditionalCompCount),
+    },
+    { label: "Evidence", value: limited ? "Limited" : analysis.confidence },
+  ];
+  const indicated =
+    analysis.indicatedLow != null && analysis.indicatedHigh != null
+      ? `${money(analysis.indicatedLow)} – ${money(analysis.indicatedHigh)}`
+      : "Not calculated";
+  const metric = (item: { label: string; value: string }) =>
+    `<div><dt>${esc(item.label)}</dt><dd>${esc(item.value)}</dd></div>`;
+  return `<section class="valuation">
+    <h2>Valuation summary</h2>
+    <div class="price-card">
+      <p class="recommend-label">Recommended listing price</p>
+      <p class="recommend">${recommended != null ? money(recommended) : "Not set"}</p>
+      ${dto.recommendation.note ? `<p class="lead">${esc(dto.recommendation.note)}</p>` : ""}
+      <p class="badge">${limited ? "Limited evidence" : esc(analysis.confidence)}</p>
+    </div>
+    <p class="quiet">System-supported indicated range ${esc(indicated)}. ${limited ? "This range is illustrative. The sold evidence is limited." : "Asking prices are not part of the sold calculation."}</p>
+    ${rangeBar(dto)}
+    <dl class="stats stats-primary">${figures.slice(0, 4).map(metric).join("")}</dl>
+    <dl class="stats stats-secondary">${figures.slice(4).map(metric).join("")}</dl>
+    ${dto.searchCriteria ? `<p class="quiet criteria">${esc(dto.searchCriteria)}</p>` : ""}
+  </section>`;
+}
 
-  const comparisonHead =
-    dto.soldComps.length === 0
-      ? ""
-      : `<tr><th>Field</th><th>Subject</th>${dto.soldComps
-          .slice(0, 5)
-          .map((_, i) => `<th>Comp ${i + 1}</th>`)
-          .join("")}</tr>`;
+function subjectSection(dto: CmaPresentationDto): string {
+  const extra = dto.subject.photos.slice(dto.subject.photoUrl ? 1 : 0);
+  const gallery = extra.length
+    ? `<div class="gallery">${extra
+        .map((url) => photo(url, "", "gallery-photo"))
+        .join("")}</div>`
+    : "";
+  return `<section class="subject${gallery ? " has-gallery" : ""}">
+    <h2>Subject property</h2>
+    ${specs(
+      dto.subject.fields.map((field) => ({
+        label: field.label,
+        value: field.value,
+      })),
+      "tiles",
+    )}
+    ${gallery}
+    ${gallery ? notice(dto) : ""}
+  </section>`;
+}
 
-  const comparisonBody = dto.comparisonRows
-    .map(
-      (row) =>
-        `<tr><td>${esc(row.label)}</td><td>${esc(row.subject)}</td>${row.comps
-          .map((v) => `<td>${esc(v)}</td>`)
-          .join("")}</tr>`,
-    )
+function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): string {
+  const image = photo(comp.photoUrl, "", "comp-photo");
+  const adjustment =
+    kind === "sold" &&
+    comp.adjustmentAmount != null &&
+    (comp.adjustmentReason?.trim().length ?? 0) >= 3
+      ? `<div class="adjust">
+          <p class="adjust-amt"><span>Adjustment</span><strong>${esc(signedMoney(comp.adjustmentAmount))}</strong></p>
+          <p class="quiet">${esc(comp.adjustmentReason)}</p>
+          <p class="adjusted-price"><span>Adjusted price</span><strong>${esc(money(comp.adjustedPrice))}</strong></p>
+        </div>`
+      : "";
+  const price =
+    kind === "sold"
+      ? `<p class="sold-price"><span class="price-kicker">Recorded sold price</span>${esc(money(comp.soldPrice))}</p>${comp.soldAt ? `<p class="sold-meta">Sold ${esc(comp.soldAt.slice(0, 10))}</p>` : ""}`
+      : `<p class="asking-price"><span class="price-kicker">Asking price</span>${esc(money(comp.listPrice))}</p>`;
+  return `<article class="card ${image ? "" : "compact"}">
+    <div class="comp-media">${image || `<p class="quiet fallback">Photo unavailable</p>`}</div>
+    <div class="card-copy">
+      <h3>${esc([comp.addressLine, comp.city].filter(Boolean).join(", "))}</h3>
+      ${comp.source === "AGENT" ? `<p class="quiet">Agent-provided. Not an MLS record.</p>` : ""}
+      ${price}
+      ${kind === "sold" && comp.listPrice > 0 ? `<p class="asking">Original asking ${esc(money(comp.listPrice))}</p>` : ""}
+      ${specs([
+        { label: "Beds", value: comp.beds == null ? null : String(comp.beds) },
+        { label: "Baths", value: comp.baths == null ? null : String(comp.baths) },
+        {
+          label: "Interior",
+          value: comp.sqft != null ? `${comp.sqft.toLocaleString("en-CA")} sq ft` : null,
+        },
+        { label: "Lot", value: comp.lotSizeArea },
+        {
+          label: "Per sq ft",
+          value: comp.pricePerSqft != null ? money(comp.pricePerSqft) : null,
+        },
+        {
+          label: "Distance",
+          value:
+            comp.distanceKm != null && Number.isFinite(comp.distanceKm)
+              ? `${comp.distanceKm.toFixed(1)} km`
+              : null,
+        },
+        {
+          label: "Days on market",
+          value: comp.daysOnMarket > 0 ? String(comp.daysOnMarket) : null,
+        },
+      ])}
+      ${comp.matchExplanation ? `<p class="quiet">${esc(comp.matchExplanation)}</p>` : ""}
+    </div>
+    ${adjustment}
+  </article>`;
+}
+
+function competition(dto: CmaPresentationDto): string {
+  const active = dto.competitionComps.filter((comp) => comp.role === "ACTIVE");
+  const conditional = dto.competitionComps.filter((comp) => comp.role === "CONDITIONAL");
+  if (active.length + conditional.length === 0) return "";
+  const group = (title: string, comps: CmaPresentationComp[]) =>
+    comps.length
+      ? `<div class="group"><h3>${esc(title)}</h3>${comps
+          .map((comp) => propertyCard(comp, "asking"))
+          .join("")}</div>`
+      : "";
+  return `<section class="competition">
+    <h2>Current market competition</h2>
+    <p class="quiet">Asking prices are shown for context. They are not used as sold evidence.</p>
+    ${group("Active listings", active)}
+    ${group("Conditional listings", conditional)}
+  </section>`;
+}
+
+function comparison(dto: CmaPresentationDto): string {
+  if (dto.comparisonRows.length === 0 || dto.soldComps.length === 0) return "";
+  const column = (kicker: string, identifier: string) =>
+    `<th><span class="col-kicker">${esc(kicker)}</span><span class="col-id">${esc(identifier)}</span></th>`;
+  const head = [
+    column("Subject", dto.subject.addressLine.trim() || "Subject"),
+    ...dto.soldComps.map((comp, index) =>
+      column(`Sold ${index + 1}`, comp.addressLine.trim() || `Sold ${index + 1}`),
+    ),
+  ].join("");
+  const body = dto.comparisonRows
+    .map((row) => {
+      const rowClass =
+        row.label === "Adjusted price"
+          ? "adjusted"
+          : row.label === "Sold price" || row.label === "Asking price"
+            ? "emphasis"
+            : "";
+      return `<tr class="${rowClass}"><th>${esc(row.label)}</th><td>${esc(row.subject)}</td>${row.comps
+        .map((value) => `<td>${esc(value)}</td>`)
+        .join("")}</tr>`;
+    })
     .join("");
+  return `<section class="comparison">
+    <h2>Comparison</h2>
+    <table>
+      <thead><tr><th></th>${head}</tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+  </section>`;
+}
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>CMA — ${esc(subjectFull)}</title>
-  <style>
-    @page {
-      size: Letter;
-      margin: 0.55in 0.6in 0.7in 0.6in;
+function searchArea(dto: CmaPresentationDto): string {
+  const text =
+    dto.searchCriteria ??
+    "Distances are measured from the subject. A licensed static map is not included with this report.";
+  return `<section class="search-area"><h2>Search area</h2><p>${esc(text)}</p></section>`;
+}
+
+function closing(dto: CmaPresentationDto): string {
+  const recommended = dto.recommendation.listPrice;
+  const limited =
+    dto.analysis?.confidence === "LIMITED" ||
+    dto.analysis?.confidence === "INSUFFICIENT";
+  const limitation = limited
+    ? "Evidence is limited. The indicated range is illustrative and this is not an appraisal."
+    : dto.analysis
+      ? "Asking prices are not part of the sold calculation."
+      : "";
+  return `<section class="closing">
+    <h2>Conclusion</h2>
+    <div class="price-card">
+      <p class="recommend-label">Recommended listing price</p>
+      <p class="recommend">${recommended != null ? money(recommended) : "Recommendation not set"}</p>
+      ${dto.recommendation.note ? `<p class="lead">${esc(dto.recommendation.note)}</p>` : ""}
+      ${limitation ? `<p class="limitation">${esc(limitation)}</p>` : ""}
+    </div>
+    ${dto.recommendation.narrative ? `<p>${esc(dto.recommendation.narrative)}</p>` : ""}
+    <div class="close-identity">
+      ${brandLockup(dto)}
+      ${agentIdentity(dto)}
+    </div>
+    <p class="disclaimer">${esc(dto.disclaimer)}</p>
+    <p class="quiet">${esc(dto.mlsDisclaimer)}</p>
+    <p class="credit">${esc(dto.platformCredit)}</p>
+  </section>`;
+}
+
+function soldSection(dto: CmaPresentationDto): string {
+  if (dto.soldComps.length === 0) {
+    return `<section class="solds"><div class="lead-in"><h2>Selected sold comparables</h2><p>No sold comparables were selected. No automated valuation is shown.</p></div></section>`;
+  }
+  const [first, ...rest] = dto.soldComps;
+  return `<section class="solds">
+    <div class="lead-in"><h2>Selected sold comparables</h2>${propertyCard(first!, "sold")}</div>
+    ${rest.map((comp) => propertyCard(comp, "sold")).join("")}
+  </section>`;
+}
+
+function documentCss(dto: CmaPresentationDto): string {
+  const palette = reportPalette(dto.brand.primaryColor, dto.brand.secondaryColor);
+  return `@page {
+      size: letter portrait;
+      margin: 16mm 14mm 16mm;
+      @top-left { content: "${esc(dto.brand.displayName)}"; font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @top-right { content: "Comparative Market Analysis"; font-family: Helvetica, Arial, sans-serif; font-size: 8pt; letter-spacing: 0.06em; color: #57534e; }
+      @bottom-left { content: "${esc(dto.brand.displayName)}"; font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+      @bottom-right { content: counter(page); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
+    }
+    @page:first {
+      margin-top: 12mm;
+      @top-left { content: none; }
+      @top-right { content: none; }
     }
     * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      color: #14201C;
-      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-      font-size: 11pt;
-      line-height: 1.45;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    h1, h2, h3 {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-weight: 650;
-      letter-spacing: -0.01em;
-      margin: 0 0 0.35em;
-    }
-    h1 { font-size: 26pt; color: ${esc(primary)}; }
-    h2 {
-      font-size: 15pt;
-      color: ${esc(primary)};
-      border-bottom: 2px solid ${esc(primary)};
-      padding-bottom: 0.2em;
-      margin-top: 0;
-    }
-    h3 { font-size: 11.5pt; }
-    p { margin: 0 0 0.55em; }
-    .page { page-break-after: always; }
-    .page:last-child { page-break-after: auto; }
-    .cover {
-      min-height: 9.2in;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .brand-row {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .brand-logo {
-      max-height: 52px;
-      max-width: 180px;
-      object-fit: contain;
-    }
-    .brand-name {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 14pt;
-      font-weight: 700;
-      color: ${esc(primary)};
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-    .eyebrow {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      text-transform: uppercase;
-      letter-spacing: 0.16em;
-      font-size: 9pt;
-      color: #5b6b64;
-      margin-top: 28px;
-    }
-    .hero-photo, .subject-hero {
-      width: 100%;
-      height: 280px;
-      object-fit: cover;
-      border-radius: 4px;
-      background: #e8eee9;
-      margin: 18px 0;
-    }
-    .photo-fallback {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #6b7c74;
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 10pt;
-      background: linear-gradient(135deg, #eef3f0, #dfe8e2);
-    }
-    .meta-block {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 10.5pt;
-      color: #24332d;
-    }
-    .meta-block strong { color: #14201C; }
-    .fields {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px 16px;
-      margin: 16px 0 20px;
-    }
-    .field {
-      border-top: 1px solid #d5ddd8;
-      padding-top: 6px;
-    }
-    .field span {
-      display: block;
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 8pt;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #6b7c74;
-    }
-    .field strong { font-size: 11pt; }
-    .metrics {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 14px 0 18px;
-    }
-    .metric {
-      background: #f4f7f5;
-      border-left: 3px solid ${esc(primary)};
-      padding: 10px 12px;
-    }
-    .metric span {
-      display: block;
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 8pt;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: #5b6b64;
-    }
-    .metric strong { font-size: 12pt; }
-    .rec-box {
-      margin-top: 18px;
-      padding: 14px 16px;
-      border: 2px solid ${esc(primary)};
-      border-radius: 4px;
-      background: #f7fbf9;
-    }
-    .rec-box .label {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 8.5pt;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: ${esc(primary)};
-    }
-    .rec-box .price {
-      font-size: 22pt;
-      color: ${esc(primary)};
-      margin: 4px 0 8px;
-    }
-    .comp-card {
-      display: grid;
-      grid-template-columns: 140px 1fr;
-      gap: 14px;
-      margin: 0 0 16px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid #d5ddd8;
-    }
-    .comp-photo {
-      width: 140px;
-      height: 105px;
-      object-fit: cover;
-      border-radius: 3px;
-      background: #e8eee9;
-    }
-    .comp-body h3 { margin-bottom: 2px; }
-    .comp-city, .comp-meta, .comp-match, .subtle {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 9.5pt;
-      color: #4a5a53;
-    }
-    .comp-price {
-      font-size: 12pt;
-      margin: 4px 0;
-    }
-    .comp-price span {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 8pt;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #6b7c74;
-      margin-right: 6px;
-    }
-    .badge, .outlier, .warn {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 9pt;
-    }
-    .badge { color: ${esc(primary)}; font-weight: 650; }
-    .outlier, .warn { color: #92400e; }
-    .avoid-break { break-inside: avoid; page-break-inside: avoid; }
-    table.comparison {
-      width: 100%;
-      border-collapse: collapse;
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 9pt;
-      margin-top: 10px;
-    }
-    table.comparison th, table.comparison td {
-      border: 1px solid #c9d3cd;
-      padding: 6px 8px;
-      text-align: left;
-    }
-    table.comparison th {
-      background: ${esc(primary)};
-      color: #fff;
-    }
-    .section-note {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 9pt;
-      color: #5b6b64;
-      margin-bottom: 12px;
-    }
-    .final p {
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 9pt;
-      color: #4a5a53;
-    }
-    .platform {
-      margin-top: 28px;
-      font-family: "Avenir Next", "Segoe UI", Helvetica, Arial, sans-serif;
-      font-size: 8.5pt;
-      color: #8a9690;
-      text-align: center;
-    }
-    .footer-contact {
-      margin-top: 18px;
-      padding-top: 12px;
-      border-top: 1px solid #d5ddd8;
-    }
-  </style>
-</head>
-<body>
-  <section class="page cover">
-    <div>
-      <div class="brand-row">
-        ${
-          dto.brand.logoUrl
-            ? `<img class="brand-logo" src="${esc(dto.brand.logoUrl)}" alt="${esc(dto.brand.displayName)}" />`
-            : ""
-        }
-        <div class="brand-name">${esc(dto.brand.displayName)}</div>
-      </div>
-      <p class="eyebrow">Comparative Market Analysis</p>
-      <h1>${esc(subjectFull)}</h1>
-      ${photoBlock(dto.subject.photoUrl, subjectFull, "hero-photo")}
-      <div class="meta-block">
-        ${
-          dto.preparedForName
-            ? `<p><strong>Prepared for:</strong> ${esc(dto.preparedForName)}</p>`
-            : ""
-        }
-        <p><strong>Prepared by:</strong> ${esc(dto.agent.name)}
-          ${dto.agent.phone ? ` · ${esc(dto.agent.phone)}` : ""}
-          ${dto.agent.email ? ` · ${esc(dto.agent.email)}` : ""}
-        </p>
-        <p><strong>Prepared date:</strong> ${esc(dto.preparedAt)}</p>
-      </div>
-    </div>
-    <p class="platform">${esc(dto.platformCredit)}</p>
-  </section>
+    html, body { margin: 0; padding: 0; background: ${palette.paper}; color: ${palette.ink}; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; }
+    h1, h2, h3, .recommend, .business, .sold-price, .asking-price, .adjusted-price strong, .address, .agent-name, .stats-primary dd, .specs.tiles strong { font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
+    h1, .business, h3, .col-id { overflow-wrap: anywhere; }
+    h2 { margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid ${palette.line}; font-size: 18pt; }
+    h3 { margin: 0 0 4px; font-size: 13pt; }
+    p { margin: 0 0 8px; }
+    section { margin: 0 0 18px; }
+    .business { margin: 0; font-size: 15pt; }
+    .report-title { margin: 11px 0 10px; font-size: 22pt; line-height: 1.05; color: ${palette.ink}; }
+    .address { margin: 0; font-size: 24pt; line-height: 1.08; }
+    h2.address { border: 0; padding: 0; margin: 0 0 8px; }
+    .closing { break-inside: avoid; }
+    .cover.has-photo { break-after: page; display: flex; flex-direction: column; min-height: 9.2in; }
+    .illustrated .valuation, .illustrated .subject.has-gallery { break-after: page; }
+    .lead-in, .competition, .group, article, tr, .card, .close-identity { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    .brand-row, .agent-row { display: flex; gap: 14px; align-items: center; }
+    .logo { max-width: 168px; max-height: 52px; width: auto; height: auto; object-fit: contain; }
+    .portrait { width: 88px; height: 88px; object-fit: cover; border-radius: 50%; }
+    .agent-name { margin: 0; font-size: 14pt; line-height: 1.15; }
+    .designation { margin: 1px 0 0; color: ${palette.muted}; font-size: 10.5pt; }
+    .contact { margin: 0; color: ${palette.ink}; font-size: 10.5pt; line-height: 1.35; }
+    .agent-row .quiet { margin: 3px 0 0; }
+    .agent-block { display: flex; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid ${palette.line}; }
+    .cover.has-photo .agent-block { margin-top: auto; }
+    .hero { position: relative; margin: 0; }
+    .cover-photo { display: block; width: 100%; height: 6.2in; object-fit: cover; object-position: center center; }
+    .hero figcaption { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 36px 18px 16px; color: #fff; background: linear-gradient(transparent, rgba(28,25,23,0.78)); }
+    .hero .address, .hero .client { color: #fff; }
+    .hero .client { margin: 6px 0 0; font-size: 11pt; }
+    .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .gallery-photo { width: 100%; height: 2.15in; object-fit: cover; }
+    .cover-summary { background: ${palette.tint}; padding: 16px 16px 8px; margin: 8px 0 16px; }
+    .card { display: grid; grid-template-columns: 3.2in 1fr; gap: 0; margin: 0 0 12px; border: 1px solid ${palette.line}; background: #fff; align-items: start; }
+    .card .comp-media { grid-column: 1; grid-row: 1; }
+    .card .card-copy { grid-column: 2; grid-row: 1; }
+    .card .adjust { grid-column: 1 / -1; grid-row: 2; }
+    .card.compact { grid-template-columns: 1fr; }
+    .card.compact .comp-media { grid-column: 1; grid-row: 1; }
+    .card.compact .card-copy { grid-column: 1; grid-row: 2; }
+    .card.compact .adjust { grid-column: 1; grid-row: 3; }
+    .comp-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; object-position: center; display: block; }
+    .card-copy { padding: 10px 14px 10px; }
+    .fallback { margin: 0; padding: 12px; }
+    .price-card { background: ${palette.tint}; border-left: 5px solid ${palette.accent}; padding: 18px 20px 16px; margin: 0 0 16px; }
+    .recommend-label, .badge, .price-kicker { margin: 0; font-size: 8pt; letter-spacing: 0.12em; text-transform: uppercase; color: ${palette.muted}; font-family: Helvetica, Arial, sans-serif; }
+    .recommend { margin: 1px 0 8px; font-size: 42pt; line-height: 0.95; letter-spacing: -0.02em; color: ${palette.accent}; }
+    .badge { display: inline-block; margin-top: 6px; }
+    .price-kicker { display: block; margin: 0 0 2px; font-size: 7.5pt; letter-spacing: 0.08em; }
+    .quiet, .range-caption, .notice, .sold-meta, .asking { color: ${palette.muted}; font-size: 9pt; }
+    .notice { margin-top: 8px; }
+    .sold-price, .asking-price { color: ${palette.ink}; line-height: 1; margin: 0 0 2px; }
+    .sold-price { font-size: 20pt; }
+    .asking-price { font-size: 18pt; }
+    .sold-meta, .asking { margin: 0 0 6px; }
+    .adjust { margin: 0; padding: 8px 14px 10px; border-top: 1px solid ${palette.line}; }
+    .adjust p { margin: 0 0 2px; }
+    .adjust-amt { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .adjust span { color: ${palette.muted}; font-size: 8pt; letter-spacing: 0.06em; text-transform: uppercase; font-family: Helvetica, Arial, sans-serif; }
+    .adjust-amt strong { font-family: Helvetica, Arial, sans-serif; font-size: 12.5pt; font-weight: 700; color: ${palette.ink}; }
+    .adjusted-price { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 8px 0 0; padding: 7px 8px; background: ${palette.tint}; border-left: 3px solid ${palette.accent}; }
+    .adjusted-price span { color: ${palette.muted}; font-size: 8pt; letter-spacing: 0.06em; text-transform: uppercase; font-family: Helvetica, Arial, sans-serif; }
+    .adjusted-price strong { font-size: 16pt; color: ${palette.accent}; }
+    .specs { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; margin: 8px 0; padding: 0; }
+    .specs span { display: block; color: ${palette.muted}; font-size: 7.5pt; letter-spacing: 0.06em; text-transform: uppercase; }
+    .specs.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 18px; margin: 0 0 14px; }
+    .specs.tiles li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 0; border-bottom: 1px solid ${palette.line}; }
+    .spec-icon { width: 22px; height: 22px; flex: none; color: ${palette.accent}; }
+    .specs.tiles strong { display: block; font-size: 13pt; line-height: 1.1; color: ${palette.ink}; text-transform: none; letter-spacing: 0; }
+    .stats { display: grid; gap: 10px; margin: 14px 0 0; }
+    .stats-primary { grid-template-columns: 1fr 1fr; }
+    .stats-secondary { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+    .stats div { background: ${palette.tint}; padding: 12px 14px; }
+    .stats-secondary div { background: transparent; border-top: 2px solid ${palette.line}; padding: 8px 2px 0; }
+    .stats dt { color: ${palette.muted}; font-size: 7.5pt; letter-spacing: 0.06em; text-transform: uppercase; }
+    .stats dd { margin: 3px 0 0; font-size: 12.5pt; }
+    .stats-primary dd { font-size: 16pt; line-height: 1.15; color: ${palette.ink}; }
+    .stats-secondary dd { font-size: 13pt; }
+    .range-track { position: relative; height: 16px; margin: 12px 0 0; background: ${palette.line}; }
+    .range-track b { position: absolute; top: 0; bottom: 0; background: ${palette.accent}; }
+    .marker { position: absolute; top: -4px; width: 2px; height: 24px; margin-left: -1px; background: ${palette.ink}; }
+    .range-scale { position: relative; height: 16px; margin: 4px 0 2px; }
+    .range-label { position: absolute; top: 0; white-space: nowrap; color: ${palette.ink}; font-size: 8.5pt; }
+    .range-label.hi { transform: translateX(-100%); }
+    .range-label.mid { transform: translateX(-50%); color: ${palette.muted}; font-size: 8pt; }
+    .criteria { margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+    th, td { border-bottom: 1px solid ${palette.line}; padding: 6px 7px; text-align: left; vertical-align: top; }
+    thead { display: table-header-group; }
+    thead th { background: ${palette.tint}; color: ${palette.accent}; font-size: 7.5pt; letter-spacing: 0; text-transform: none; vertical-align: bottom; }
+    .col-kicker { display: block; letter-spacing: 0.06em; text-transform: uppercase; color: ${palette.accent}; }
+    .col-id { display: block; margin-top: 2px; font-size: 8pt; line-height: 1.25; font-weight: 600; color: ${palette.ink}; text-transform: none; }
+    tbody th { color: ${palette.muted}; font-weight: 600; }
+    tr.emphasis td { font-family: Georgia, "Times New Roman", serif; font-size: 11pt; }
+    tr.adjusted th, tr.adjusted td { background-color: ${palette.tint}; background-image: linear-gradient(${palette.accent}, ${palette.accent}); background-size: 100% 3px; background-repeat: no-repeat; background-position: left bottom; }
+    tr.adjusted td { color: ${palette.accent}; font-family: Georgia, "Times New Roman", serif; font-size: 12pt; }
+    .disclaimer { margin-top: 8px; }
+    .credit { margin-top: 14px; color: ${palette.muted}; font-size: 8pt; }
+    .lead { font-size: 11.5pt; }
+    .limitation { margin: 8px 0 0; font-size: 10.5pt; color: ${palette.ink}; }
+    .close-identity { display: flex; justify-content: space-between; align-items: center; gap: 22px; margin: 2px 0 12px; padding: 12px 0; border-top: 1px solid ${palette.line}; border-bottom: 1px solid ${palette.line}; }
+    .closing .recommend { margin-bottom: 6px; }
+    .credit, .closing .quiet { break-before: avoid; }
+    @media print { .no-print { display: none; } }`;
+}
 
-  <section class="page">
-    <h2>Subject property</h2>
-    ${photoBlock(dto.subject.photoUrl, subjectFull, "subject-hero")}
-    <h3>${esc(subjectFull)}</h3>
-    <p class="section-note">${esc(dto.subject.propertyType)}${dto.subject.community ? ` · ${esc(dto.subject.community)}` : ""}${dto.subject.postalCode ? ` · ${esc(dto.subject.postalCode)}` : ""}</p>
-    <div class="fields">
-      ${dto.subject.fields
-        .map(
-          (f) =>
-            `<div class="field"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`,
-        )
-        .join("")}
-    </div>
-    ${
-      dto.recommendation.listPrice != null
-        ? `<div class="rec-box avoid-break">
-            <div class="label">Agent recommendation summary</div>
-            <div class="price">${esc(money(dto.recommendation.listPrice))}</div>
-            ${dto.recommendation.note ? `<p>${esc(dto.recommendation.note)}</p>` : ""}
-          </div>`
-        : `<p class="subtle">${esc(dto.recommendation.summary)}</p>`
-    }
-  </section>
-
-  <section class="page">
-    <h2>Market analysis</h2>
-    <p class="section-note">Comparable evidence from saved selected sold comps. Active listings are shown separately and are not mixed into sold valuation evidence.</p>
-    ${analysisMetrics}
-    ${
-      dto.recommendation.listPrice != null
-        ? `<div class="rec-box avoid-break">
-            <div class="label">Agent recommended list price</div>
-            <div class="price">${esc(money(dto.recommendation.listPrice))}</div>
-            <p class="subtle">${esc(dto.disclaimer)}</p>
-          </div>`
-        : `<p class="subtle">${esc(dto.disclaimer)}</p>`
-    }
-  </section>
-
-  ${
-    dto.soldComps.length
-      ? `<section class="page">
-    <h2>Sold comparables</h2>
-    <p class="section-note">Selected sold evidence used for this CMA.</p>
-    ${dto.soldComps.map((c) => compCard(c, "sold")).join("")}
-  </section>`
-      : ""
+export function renderCmaPrintHtml(
+  dto: CmaPresentationDto,
+  options?: { fragment?: boolean },
+): string {
+  const illustrated = dto.subject.photoUrl ? " illustrated" : "";
+  const body = `${cover(dto)}
+    ${valuation(dto)}
+    ${subjectSection(dto)}
+    ${soldSection(dto)}
+    ${competition(dto)}
+    ${comparison(dto)}
+    ${searchArea(dto)}
+    ${closing(dto)}`;
+  const css = documentCss(dto);
+  if (options?.fragment) {
+    return `<style>${css}</style><main class="report${illustrated}">${body}</main>`;
   }
-
-  ${
-    dto.competitionComps.length
-      ? `<section class="page">
-    <h2>Current market competition</h2>
-    <p class="section-note">Active / conditional asking prices — not sold valuation evidence.</p>
-    ${dto.competitionComps.map((c) => compCard(c, "active")).join("")}
-  </section>`
-      : ""
-  }
-
-  <section class="page">
-    <h2>Comparison summary</h2>
-    <p class="section-note">Subject vs selected sold comps (client-friendly fields for this property type).</p>
-    ${
-      dto.soldComps.length
-        ? `<table class="comparison"><thead>${comparisonHead}</thead><tbody>${comparisonBody}</tbody></table>`
-        : `<p class="subtle">No sold comps selected.</p>`
-    }
-
-    <div class="rec-box avoid-break" style="margin-top:24px">
-      <div class="label">Agent recommendation</div>
-      <div class="price">${esc(money(dto.recommendation.listPrice))}</div>
-      ${dto.recommendation.note ? `<p>${esc(dto.recommendation.note)}</p>` : ""}
-      ${
-        dto.recommendation.narrative
-          ? `<p>${esc(dto.recommendation.narrative)}</p>`
-          : ""
-      }
-    </div>
-  </section>
-
-  <section class="page final">
-    <h2>Important information</h2>
-    <p><strong>${esc(dto.disclaimer)}</strong></p>
-    <p>${esc(dto.mlsDisclaimer)}</p>
-    <div class="footer-contact meta-block">
-      <p><strong>${esc(dto.brand.displayName)}</strong></p>
-      <p>${esc(dto.agent.name)}
-        ${dto.agent.phone ? ` · ${esc(dto.agent.phone)}` : ""}
-        ${dto.agent.email ? ` · ${esc(dto.agent.email)}` : ""}
-      </p>
-    </div>
-    <p class="platform">${esc(dto.platformCredit)}</p>
-  </section>
-</body>
-</html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${esc(dto.subject.addressLine)} — Comparative Market Analysis</title><style>${css}</style></head><body><main class="report${illustrated}">${body}</main></body></html>`;
 }

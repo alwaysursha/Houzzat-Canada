@@ -11,6 +11,7 @@ import {
   summarizeChatUnreadReminderCronError,
 } from "@/lib/conversations/agent-unread-reminder-cron-lock";
 import { prisma } from "@/lib/prisma";
+import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 /**
  * Interactive claim (advisory lock + FOR UPDATE) requires a transaction-capable
@@ -27,6 +28,9 @@ function cronLog(
 }
 
 export async function POST(request: Request) {
+  if (isIsolatedCmaStagingRuntime()) {
+    return NextResponse.json({ ok: false, code: "STAGING_DISABLED" }, { status: 404 });
+  }
   if (!authorizeChatUnreadReminderCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -78,6 +82,9 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  if (isIsolatedCmaStagingRuntime()) {
+    return NextResponse.json({ ok: false, code: "STAGING_DISABLED" }, { status: 404 });
+  }
   if (!authorizeChatUnreadReminderCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -8,6 +8,8 @@ import {
   canAccessCmaInWorkspace,
   findWorkspaceCma,
 } from "@/lib/cma/access";
+import { issueCmaInvitation, recordCmaTimeline } from "@/lib/cma/issue-invitation";
+import { publishDeliveredRevision } from "@/lib/cma/published-revision";
 import { sendCmaEmailToLead } from "@/lib/cma/send-cma-email";
 
 export const runtime = "nodejs";
@@ -43,11 +45,25 @@ export async function POST(request: Request, ctx: Ctx) {
       );
     }
 
+    await publishDeliveredRevision(report);
+    const issued = await issueCmaInvitation({
+      reportId: report.id,
+      workspaceId: access.workspaceId,
+      actorUserId: access.userId,
+    });
+    if (!issued.ok) {
+      return NextResponse.json(
+        { ok: false, code: "VALIDATION_ERROR", message: issued.message },
+        { status: issued.status },
+      );
+    }
     const result = await sendCmaEmailToLead({
       cmaId: id,
       workspaceId: access.workspaceId,
       actorUserId: access.userId,
       role: access.role,
+      invitationOnly: true,
+      skipActivity: true,
     });
 
     if (!result.ok) {
@@ -56,6 +72,12 @@ export async function POST(request: Request, ctx: Ctx) {
         { status: result.status },
       );
     }
+    await recordCmaTimeline({
+      leadId: issued.leadId,
+      actorUserId: access.userId,
+      type: "cma_invitation_sent",
+      body: "CMA invitation sent by email.",
+    });
 
     return NextResponse.json({
       ok: true,
@@ -63,6 +85,9 @@ export async function POST(request: Request, ctx: Ctx) {
         emailed: true,
         emailLogId: result.emailLogId ?? null,
         stubbed: result.stubbed,
+        attachment: "omitted",
+        expiresAt: issued.expiresAt,
+        message: "Invitation sent. The email contains the secure link and no sold data.",
       },
     });
   } catch (err: unknown) {
