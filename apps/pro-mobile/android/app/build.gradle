@@ -31,8 +31,9 @@ android {
     productFlavors {
         production {
             dimension "environment"
-            versionCode 20023
-            versionName "2.0.5"
+            // Installed production package remains code 20023. Do not rebuild it.
+            versionCode 20024
+            versionName "2.1.0"
         }
         dev {
             dimension "environment"

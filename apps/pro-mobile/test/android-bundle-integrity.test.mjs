@@ -95,13 +95,22 @@ assert.equal(
   true,
 );
 
-const refused = packagingAllowed(gradle, sha256("not-the-accepted-bundle"));
-assert.equal(refused.ok, false);
-const allowed = packagingAllowed(gradle, ACCEPTED_BUNDLE_SHA256);
-assert.equal(allowed.ok, true, allowed.failures.join("\n"));
+const locksPreviousCandidate = packagingAllowed(
+  gradleWithVersions(20023, 30053),
+  sha256("not-the-accepted-bundle"),
+  "production",
+);
+assert.equal(locksPreviousCandidate.ok, false);
+const currentRelease = packagingAllowed(gradle, sha256("new-release"), "production");
+assert.equal(currentRelease.ok, true, currentRelease.failures.join("\n"));
+assert.equal(currentRelease.production.versionCode, "20024");
 const devBundle = packagingAllowed(gradle, sha256("new-dev-bundle"), "dev");
 assert.equal(devBundle.ok, true, devBundle.failures.join("\n"));
-const productionStillLocked = packagingAllowed(gradle, sha256("new-dev-bundle"), "production");
+const productionStillLocked = packagingAllowed(
+  gradleWithVersions(20023, 30053),
+  sha256("new-dev-bundle"),
+  "production",
+);
 assert.equal(productionStillLocked.ok, false);
 const bumped = packagingAllowed(gradleWithVersions(20024, 30054), sha256("new-release"));
 assert.equal(bumped.ok, true, bumped.failures.join("\n"));
