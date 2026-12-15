@@ -105,6 +105,7 @@ export function CmaScreen({ onBack }: Props) {
   const [manualCity, setManualCity] = useState("");
   const [manualLat, setManualLat] = useState("");
   const [manualLng, setManualLng] = useState("");
+  const [manualType, setManualType] = useState("");
   const [studioOpen, setStudioOpen] = useState(false);
 
   const loadList = useCallback(async (soft?: boolean) => {
@@ -188,11 +189,12 @@ export function CmaScreen({ onBack }: Props) {
       manualAddress.trim().length < 4 ||
       manualCity.trim().length < 2 ||
       !Number.isFinite(lat) ||
-      !Number.isFinite(lng)
+      !Number.isFinite(lng) ||
+      manualType.trim() === ""
     ) {
       Alert.alert(
         "Location required",
-        "Enter the street, city, and the confirmed latitude and longitude. Address text alone is not a location.",
+        "Enter the street, city, category, and the confirmed latitude and longitude. Address text alone is not a location.",
       );
       return;
     }
@@ -203,7 +205,7 @@ export function CmaScreen({ onBack }: Props) {
           origin: "MANUAL",
           addressLine: manualAddress.trim(),
           city: manualCity.trim(),
-          propertyType: "DETACHED",
+          propertyType: manualType,
           beds: null,
           baths: null,
           lat,
@@ -702,6 +704,14 @@ export function CmaScreen({ onBack }: Props) {
               value={manualLng}
               onChangeText={setManualLng}
               keyboardType="numbers-and-punctuation"
+              placeholderTextColor="#94A3B8"
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Category, such as DETACHED or CONDO_APT"
+              value={manualType}
+              onChangeText={setManualType}
+              autoCapitalize="characters"
               placeholderTextColor="#94A3B8"
             />
             <TouchableOpacity

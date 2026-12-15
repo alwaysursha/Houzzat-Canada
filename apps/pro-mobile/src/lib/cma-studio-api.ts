@@ -1,11 +1,16 @@
 /**
- * CMA Studio talks only to an isolated server.
  * Staging mode uses the approved staging deployment.
- * Every other build rejects the production API, which does not contain this feature branch.
+ * A production build uses the production API.
+ * A development build that is not in staging mode stays on an isolated test server.
  */
 
-import { isApprovedStagingWebOrigin, isBlockedStagingPage, resolveMobileApiBase } from "./mobile-api-base";
-import { configuredStagingWebOrigin, isStagingMode } from "./variant-flags";
+import {
+  isApprovedStagingWebOrigin,
+  isBlockedStagingPage,
+  PRODUCTION_MOBILE_API_BASE,
+  resolveMobileApiBase,
+} from "./mobile-api-base";
+import { configuredStagingWebOrigin, isDevFlavor, isStagingMode } from "./variant-flags";
 
 const PRODUCTION_HOSTS = new Set([
   "app.houzzatpro.com",
@@ -38,6 +43,10 @@ export function cmaStudioApiBase(
       }
     }
     return { ok: true, base: decision.base };
+  }
+
+  if (!isDevFlavor()) {
+    return { ok: true, base: PRODUCTION_MOBILE_API_BASE };
   }
 
   const raw = origin.trim();

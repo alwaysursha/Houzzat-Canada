@@ -33,8 +33,8 @@ RCT_EXPORT_MODULE();
   };
 #else
   return @{
-    @"devFlavor": @YES,
-    @"perfLogs": @YES,
+    @"devFlavor": @NO,
+    @"perfLogs": @NO,
     @"appName": @"HouzzatPRO",
     @"stagingWebOrigin": @"",
   };
