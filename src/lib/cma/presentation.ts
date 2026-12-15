@@ -148,6 +148,7 @@ function absUrl(url: string | null | undefined, origin: string): string | null {
   const src = listingPhotoSrc(url) ?? (url?.trim() || null);
   if (!src) return null;
   if (/^https?:\/\//i.test(src)) return src;
+  if (src.startsWith("data:image/")) return src;
   if (src.startsWith("/")) {
     return `${origin.replace(/\/$/, "")}${src}`;
   }

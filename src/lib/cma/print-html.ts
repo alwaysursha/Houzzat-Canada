@@ -332,7 +332,7 @@ function documentCss(dto: CmaPresentationDto): string {
     section { margin: 0 0 22px; }
     .business { string-set: reportBrand content(); }
     .cover.has-photo { break-after: page; }
-    h2 { break-after: avoid; }
+    h2, h3 { break-after: avoid; }
     article, tr, .card { break-inside: avoid; }
     .brand-row, .agent-row { display: flex; gap: 14px; align-items: center; }
     .logo, .broker-logo { max-width: 180px; max-height: 58px; width: auto; height: auto; object-fit: contain; }

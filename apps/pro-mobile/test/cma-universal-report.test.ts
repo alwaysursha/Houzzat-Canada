@@ -33,6 +33,9 @@ function run() {
     assert.match(html, /Search criteria were not widened/);
     assert.doesNotMatch(html, /search criteria were widened/i);
     assert.match(html, /not a formal appraisal/i);
+    assert.match(html, /data:image\/png/);
+    assert.match(html, /class="logo"/);
+    assert.match(html, /class="portrait"/);
     console.log("  -> PASS");
   }
 
