@@ -11,6 +11,7 @@ import type { ListingStatus, Prisma, PropertyType } from "@prisma/client";
 import { haversineKm } from "@/lib/geo/distance";
 import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
 import { boundaryNote, pointInPolygon, searchBox } from "@/lib/cma/geo-boundary";
+import { distanceAwayLabel, shownDistanceKm } from "@/lib/cma/report-copy";
 import {
   resolveSelectionLimits,
   specificationGap,
@@ -203,6 +204,7 @@ function toCompProperty(row: ListingRow) {
     coverImageUrl: primary ? listingPhotoSrc(primary) ?? primary : null,
     lotSizeArea:
       facts?.lotSizeArea != null ? String(facts.lotSizeArea) : null,
+    lotSizeUnits: facts?.lotSizeUnits ?? null,
     garageType: facts?.garageType ?? null,
     brokerageName: row.brokerageName?.trim() || null,
   };
@@ -268,19 +270,21 @@ function scoreCandidate(
     negativeReasons.push("Different community");
   }
 
-  // Distance (no price circularity)
+  // Distance (no price circularity). The sentence uses the same rounded
+  // kilometres that are stored and printed on the card.
+  const away = distanceAwayLabel(distanceKm);
   if (distanceKm <= 0.4) {
     score += w.distance;
-    reasons.push(`${distanceKm.toFixed(1)} km away`);
+    reasons.push(away);
   } else if (distanceKm <= 1.5) {
     score += w.distance * 0.85;
-    reasons.push(`${distanceKm.toFixed(1)} km away`);
+    reasons.push(away);
   } else if (distanceKm <= 3) {
     score += w.distance * 0.55;
-    reasons.push(`${distanceKm.toFixed(1)} km away`);
+    reasons.push(away);
   } else if (distanceKm <= 8) {
     score += w.distance * 0.25;
-    reasons.push(`${distanceKm.toFixed(1)} km away`);
+    reasons.push(away);
   } else {
     negativeReasons.push("Farther than preferred radius");
   }
@@ -384,7 +388,7 @@ function scoreCandidate(
     score: Math.max(0, Math.min(100, Math.round(score))),
     reasons,
     negativeReasons,
-    distanceKm: Math.round(distanceKm * 10) / 10,
+    distanceKm: shownDistanceKm(distanceKm),
     role,
   };
 }

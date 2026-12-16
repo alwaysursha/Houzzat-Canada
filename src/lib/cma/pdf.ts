@@ -27,6 +27,10 @@ import { listingPhotoSrc } from "@/lib/listings/photo-src";
 import { prisma } from "@/lib/prisma";
 import { cmaReportAgentIdentity } from "@/lib/cma/report-identity";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
+import {
+  readAgentReportColor,
+  resolveReportColor,
+} from "@/lib/cma/report-appearance";
 
 export const CMA_PDF_STATUS = {
   get available() {
@@ -113,6 +117,7 @@ export async function renderSavedCmaPrintHtml(input: {
           phone: true,
           image: true,
           agentProfile: { select: { phone: true, designation: true } },
+          pushNotificationPrefs: true,
         },
       },
       lead: {
@@ -206,6 +211,13 @@ export async function renderSavedCmaPrintHtml(input: {
     : [];
   const testDocument = inventory.length > 0 && inventory.every((row) => row.isMock);
   const snapshot = parseSubjectSnapshot(delivered.subjectSnapshot);
+  const liveSnapshot = parseSubjectSnapshot(report.subjectSnapshot);
+  const reportColor = resolveReportColor({
+    snapshotColor: snapshot?.reportAppearance?.color,
+    agentDefault: readAgentReportColor(report.agent.pushNotificationPrefs),
+    workspaceColor: brand.colors.primary,
+    delivered: Boolean(liveSnapshot?.publishedRevision),
+  });
   const subjectPhotoUrls: string[] = [];
   for (const photo of snapshot?.photos ?? []) {
     if (
@@ -252,6 +264,7 @@ export async function renderSavedCmaPrintHtml(input: {
     subjectPhotoUrl,
     subjectPhotoUrls,
     siteOrigin: SITE_URL,
+    reportColor,
   });
 
   const html = renderCmaPrintHtml(dto);

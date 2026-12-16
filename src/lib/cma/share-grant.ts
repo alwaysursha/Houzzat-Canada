@@ -72,6 +72,7 @@ export function applyAgentSnapshotEdit(
   edit: {
     studioSession?: CmaSubjectSnapshot["studioSession"];
     recipientName?: string | null;
+    reportAppearance?: CmaSubjectSnapshot["reportAppearance"];
     leadChanged: boolean;
   },
 ): CmaSubjectSnapshot {
@@ -83,6 +84,7 @@ export function applyAgentSnapshotEdit(
   return {
     ...base,
     ...(edit.studioSession ? { studioSession: edit.studioSession } : {}),
+    ...(edit.reportAppearance ? { reportAppearance: edit.reportAppearance } : {}),
     recipientName,
   };
 }

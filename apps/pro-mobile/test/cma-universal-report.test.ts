@@ -30,7 +30,7 @@ function run() {
     assert.match(html, /\$1,005,000/);
     assert.match(html, /\$1,007,500/);
     assert.match(html, /\$1,025,000/);
-    assert.match(html, /Search criteria were not widened/);
+    assert.match(html, /The search was not widened/);
     assert.doesNotMatch(html, /search criteria were widened/i);
     assert.match(html, /not a formal appraisal/i);
     assert.match(html, /data:image\/png/);

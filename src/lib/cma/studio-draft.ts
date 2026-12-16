@@ -14,11 +14,13 @@ export async function saveStudioDraft(input: {
   leadId: string | null;
   recipientName?: string | null;
   subject: CmaSubjectSnapshot;
+  reportColor?: string | null;
 }) {
   const { shareGrant: _clientGrant, ...subject } = input.subject;
   const snapshot = {
     ...subject,
     recipientName: input.recipientName?.trim() || subject.recipientName?.trim() || null,
+    ...(input.reportColor ? { reportAppearance: { color: input.reportColor } } : {}),
   };
   const mls =
     input.subject.origin === "MANUAL" ? null : input.subject.mlsNumber;
