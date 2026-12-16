@@ -90,6 +90,15 @@ export const cmaSubjectSnapshotSchema = z.object({
   publishedRevision: z.unknown().optional(),
   /** Agent workspace progress. Not part of the public delivered snapshot. */
   studioSession: cmaStudioSessionSchema.optional(),
+  /**
+   * Colour chosen for this report. Absent on older reports.
+   * A later change to the agent's default does not replace this value.
+   */
+  reportAppearance: z
+    .object({
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    })
+    .optional(),
 });
 
 export type CmaSubjectSnapshot = z.infer<typeof cmaSubjectSnapshotSchema>;
@@ -118,6 +127,8 @@ export const cmaCompPropertySnapshotSchema = z.object({
   lng: z.number().nullable(),
   coverImageUrl: z.string().nullable().optional(),
   lotSizeArea: z.string().nullable().optional(),
+  /** Verified lot unit from the listing record. Absent when the unit was not stored. */
+  lotSizeUnits: z.string().nullable().optional(),
   garageType: z.string().nullable().optional(),
   /** Listing brokerage on the MLS row. Absent on older saved comparables. */
   brokerageName: z.string().nullable().optional(),

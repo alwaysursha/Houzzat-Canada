@@ -24,6 +24,10 @@ import {
   buildTenantFooterModel,
 } from "@/lib/tenancy/platform-footer";
 import type { WorkspaceBrandInternal } from "@/lib/tenancy/brand-dto";
+import {
+  clientSearchExplanation,
+  lotMeasurementLabel,
+} from "@/lib/cma/report-copy";
 
 export const CMA_MARKET_DISCLAIMER =
   "Market analysis for discussion only — not a formal appraisal.";
@@ -47,6 +51,7 @@ export type CmaPresentationComp = {
   baths: number | null;
   sqft: number | null;
   lotSizeArea: string | null;
+  lotSizeUnits: string | null;
   garageType: string | null;
   parkingSpaces: number | null;
   maintenanceFee: number | null;
@@ -191,12 +196,10 @@ function subjectFields(subject: CmaSubjectSnapshot): CmaPresentationField[] {
   } else if (subject.livingAreaRange) {
     fields.push({ label: "Living area", value: subject.livingAreaRange });
   }
-  if (!condo && subject.lotSizeArea) {
+  if (!condo) {
     fields.push({
       label: "Lot",
-      value: subject.lotSizeUnits
-        ? `${subject.lotSizeArea} ${subject.lotSizeUnits}`
-        : subject.lotSizeArea,
+      value: lotMeasurementLabel(subject.lotSizeArea, subject.lotSizeUnits),
     });
   }
   if (subject.garageType) {
@@ -265,6 +268,7 @@ function mapComp(
     baths: c.property.baths,
     sqft: c.property.sqft,
     lotSizeArea: c.property.lotSizeArea ?? null,
+    lotSizeUnits: c.property.lotSizeUnits ?? null,
     garageType: c.property.garageType ?? null,
     parkingSpaces: c.property.parkingSpaces,
     maintenanceFee: c.property.maintenanceFee,
@@ -315,8 +319,8 @@ function comparisonRows(
   if (!condo) {
     labels.push({
       label: "Lot",
-      subject: subject.lotSizeArea ?? "—",
-      pick: (c) => c.lotSizeArea ?? "—",
+      subject: lotMeasurementLabel(subject.lotSizeArea, subject.lotSizeUnits),
+      pick: (c) => lotMeasurementLabel(c.lotSizeArea, c.lotSizeUnits),
     });
   } else {
     labels.push({
@@ -369,17 +373,21 @@ function searchCriteria(
   widened: boolean,
   expansionNote?: string | null,
 ): string | null {
-  if (expansionNote) return expansionNote;
   const session = subject.studioSession;
   const expansion = widened
-    ? "Search criteria were widened."
-    : "Search criteria were not widened.";
-  if (!session) return widened ? expansion : null;
-  const area =
-    session.searchMode === "polygon"
-      ? `Drawn boundary, ${session.ring.length} points`
-      : `Radius ${session.radiusKm} km`;
-  return `${area}. Sold within ${session.soldAgeDays} days. ${expansion}`;
+    ? "The search was widened."
+    : "The search was not widened.";
+  const fallback = !session
+    ? widened
+      ? expansion
+      : null
+    : `${
+        session.searchMode === "polygon"
+          ? `Inside the drawn search area, ${session.ring.length} points`
+          : `Within ${session.radiusKm} km`
+      }. Sold homes from the last ${session.soldAgeDays} days. ${expansion}`;
+  const raw = expansionNote ?? fallback;
+  return raw ? clientSearchExplanation(raw) : null;
 }
 
 export type BuildCmaPresentationInput = {
@@ -415,6 +423,8 @@ export type BuildCmaPresentationInput = {
   siteOrigin?: string;
   photoNotice?: string | null;
   testDocument?: boolean;
+  /** Resolved CMA colour. Website branding stays on brand.colors. */
+  reportColor?: string | null;
 };
 
 export function buildCmaPresentationDto(
@@ -554,7 +564,7 @@ export function buildCmaPresentationDto(
       brokerageName: input.brokerageName?.trim() || null,
       brokerageLogoUrl: absUrl(input.brand.brokerageLogoUrl, origin),
       website: input.website?.trim() || null,
-      primaryColor: input.brand.colors.primary,
+      primaryColor: input.reportColor?.trim() || input.brand.colors.primary,
       secondaryColor: input.brand.colors.secondary,
       accentColor: input.brand.colors.accent,
     },

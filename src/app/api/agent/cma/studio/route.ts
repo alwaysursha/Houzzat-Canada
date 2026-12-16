@@ -11,6 +11,11 @@ import { toSubjectSnapshot } from "@/lib/cma/engine";
 import { recordCmaCreated } from "@/lib/cma/issue-invitation";
 import { saveStudioDraft } from "@/lib/cma/studio-draft";
 import {
+  normalizeReportHex,
+  readAgentReportColor,
+} from "@/lib/cma/report-appearance";
+import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
+import {
   STUDIO_PROPERTY_TYPES,
   buildStudioSubject,
 } from "@/lib/cma/studio-subject";
@@ -256,12 +261,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: subjectResult.message }, { status: 400 });
   }
 
+  const [brand, prefs] = await Promise.all([
+    resolveWorkspaceBrand(agent.workspaceId, { scope: "workspace" }),
+    prisma.user.findUnique({
+      where: { id: agent.user.id },
+      select: { pushNotificationPrefs: true },
+    }),
+  ]);
+  const reportColor =
+    readAgentReportColor(prefs?.pushNotificationPrefs) ??
+    normalizeReportHex(brand.colors.primary);
   const report = await saveStudioDraft({
     workspaceId: agent.workspaceId,
     agentId: agent.user.id,
     leadId: parsed.data.leadId ?? null,
     recipientName: parsed.data.recipientName,
     subject: subjectResult.subject,
+    reportColor,
   });
   if (report.leadId) {
     await recordCmaCreated({

@@ -31,6 +31,16 @@ import { recordCmaCreated, recordCmaTimeline } from "@/lib/cma/issue-invitation"
 import { applyAgentSnapshotEdit, readShareGrant, subjectForAgent } from "@/lib/cma/share-grant";
 import { attachListingBrokerages } from "@/lib/cma/comp-brokerage";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
+import { validateOptionalBrandColor } from "@/lib/tenancy/brand-colors";
+import { resolveThemePalette } from "@/lib/tenancy/templates";
+import {
+  CMA_REPORT_COLORS,
+  normalizeReportHex,
+  readAgentReportColor,
+  resolveReportColor,
+  workspaceColorIsNeutralFallback,
+  writeAgentReportColor,
+} from "@/lib/cma/report-appearance";
 
 export const runtime = "nodejs";
 
@@ -63,6 +73,13 @@ const patchSchema = z.object({
   narrative: z.string().max(8000).nullable().optional(),
   studioSession: cmaStudioSessionSchema.optional(),
   recipientName: z.string().trim().max(120).nullable().optional(),
+  appearance: z
+    .object({
+      color: z.string().trim().max(7).optional(),
+      saveAsDefault: z.boolean().optional(),
+      resetToWorkspace: z.boolean().optional(),
+    })
+    .optional(),
   revoke: z.literal(true).optional(),
   restoreShare: z.literal(true).optional(),
 }).refine((value) => !(value.revoke && value.restoreShare), {
@@ -126,6 +143,29 @@ export async function GET(request: Request, ctx: Ctx) {
   const brand = await resolveWorkspaceBrand(loaded.agent.workspaceId!, {
     scope: "workspace",
   });
+  const [brandingRow, agentUser] = await Promise.all([
+    prisma.workspaceBranding.findUnique({
+      where: { workspaceId: loaded.agent.workspaceId! },
+      select: { primaryColor: true, themeId: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: loaded.agent.user.id },
+      select: { pushNotificationPrefs: true },
+    }),
+  ]);
+  const explicitPrimary = validateOptionalBrandColor(brandingRow?.primaryColor);
+  const neutralFallback = workspaceColorIsNeutralFallback({
+    explicitPrimary: explicitPrimary.ok ? explicitPrimary.value : null,
+    themeApplied: Boolean(resolveThemePalette(brandingRow?.themeId)),
+  });
+  const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+  const agentDefault = readAgentReportColor(agentUser?.pushNotificationPrefs);
+  const reportColor = resolveReportColor({
+    snapshotColor: snapshot?.reportAppearance?.color,
+    agentDefault,
+    workspaceColor: brand.colors.primary,
+    delivered: Boolean(snapshot?.publishedRevision),
+  });
   const selected = parseSelectedComps(report.selectedComps);
   return NextResponse.json({
     brand: {
@@ -133,6 +173,13 @@ export async function GET(request: Request, ctx: Ctx) {
       logoUrl: brand.logoUrl,
       primaryColor: brand.colors.primary,
       secondaryColor: brand.colors.secondary,
+    },
+    appearance: {
+      workspaceColor: normalizeReportHex(brand.colors.primary) ?? "#1c1917",
+      neutralFallback,
+      reportColor,
+      agentDefault,
+      colors: CMA_REPORT_COLORS,
     },
     id: report.id,
     token: report.token,
@@ -270,14 +317,51 @@ export async function PATCH(request: Request, ctx: Ctx) {
   const leadChanged =
     parsed.data.leadId !== undefined && parsed.data.leadId !== loaded.report.leadId;
   let nextSnapshot: Prisma.InputJsonValue | undefined;
-  if (parsed.data.studioSession || parsed.data.recipientName !== undefined || leadChanged) {
+  let savedDefault: string | null | undefined;
+  if (
+    parsed.data.studioSession ||
+    parsed.data.recipientName !== undefined ||
+    parsed.data.appearance ||
+    leadChanged
+  ) {
     const snapshot = parseSubjectSnapshot(loaded.report.subjectSnapshot);
     if (!snapshot) {
       return NextResponse.json({ error: "CMA not found" }, { status: 404 });
     }
+    let reportAppearance = snapshot.reportAppearance;
+    if (parsed.data.appearance) {
+      const brand = await resolveWorkspaceBrand(loaded.agent.workspaceId!, {
+        scope: "workspace",
+      });
+      const workspaceColor = normalizeReportHex(brand.colors.primary) ?? "#1c1917";
+      const chosen = parsed.data.appearance.resetToWorkspace
+        ? workspaceColor
+        : normalizeReportHex(parsed.data.appearance.color);
+      if (!chosen) {
+        return NextResponse.json({ error: "Choose a report colour." }, { status: 400 });
+      }
+      reportAppearance = { color: chosen };
+      if (parsed.data.appearance.saveAsDefault && !parsed.data.appearance.resetToWorkspace) {
+        const user = await prisma.user.findUnique({
+          where: { id: loaded.agent.user.id },
+          select: { pushNotificationPrefs: true },
+        });
+        await prisma.user.update({
+          where: { id: loaded.agent.user.id },
+          data: {
+            pushNotificationPrefs: writeAgentReportColor(
+              user?.pushNotificationPrefs,
+              chosen,
+            ) as Prisma.InputJsonValue,
+          },
+        });
+        savedDefault = chosen;
+      }
+    }
     nextSnapshot = applyAgentSnapshotEdit(snapshot, {
       studioSession: parsed.data.studioSession,
       recipientName: parsed.data.recipientName,
+      reportAppearance,
       leadChanged,
     }) as unknown as Prisma.InputJsonValue;
   }
@@ -330,5 +414,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
     revoked: Boolean(updated.revokedAt),
     analysis: analysis ?? loaded.report.analysis,
     invitationExpiresAt: readShareGrant(parseSubjectSnapshot(updated.subjectSnapshot))?.expiresAt ?? null,
+    ...(savedDefault !== undefined ? { agentDefault: savedDefault } : {}),
+    reportColor: parseSubjectSnapshot(updated.subjectSnapshot)?.reportAppearance?.color ?? null,
   });
 }

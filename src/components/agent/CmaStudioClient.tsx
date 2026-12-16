@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CmaRadiusMap } from "@/components/agent/CmaRadiusMap";
+import { CmaReportAppearance } from "@/components/agent/CmaReportAppearance";
 import { formatCad, parseCadAmount } from "@/lib/cma/money";
 import { recordedArea, recordedCount } from "@/lib/cma/recorded-fact";
 import { buildAgentComparable } from "@/lib/cma/studio-manual-comp";
@@ -189,6 +190,11 @@ export function CmaStudioClient({
   const [manualNote, setManualNote] = useState("");
   const [compTab, setCompTab] = useState<"SOLD" | "ACTIVE" | "CONDITIONAL">("SOLD");
   const [previewFull, setPreviewFull] = useState(false);
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const [workspaceColor, setWorkspaceColor] = useState("#1c1917");
+  const [neutralFallback, setNeutralFallback] = useState(false);
+  const [reportColor, setReportColor] = useState("#1c1917");
+  const [agentDefaultColor, setAgentDefaultColor] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [minBeds, setMinBeds] = useState("");
   const [lat, setLat] = useState("");
@@ -664,6 +670,12 @@ export function CmaStudioClient({
       } | null;
       selectedComps: { items: CmaSelectedComp[] } | null;
       analysis?: { expansionNote?: string } | null;
+      appearance?: {
+        workspaceColor: string;
+        neutralFallback: boolean;
+        reportColor: string;
+        agentDefault: string | null;
+      };
     };
     if (!data.subject) {
       holdPersist.current = false;
@@ -706,6 +718,12 @@ export function CmaStudioClient({
     setPrice(data.recommendedListPrice == null ? "" : String(data.recommendedListPrice));
     setNote(data.recommendationNote ?? "");
     setExpansion(data.analysis?.expansionNote ?? null);
+    if (data.appearance) {
+      setWorkspaceColor(data.appearance.workspaceColor);
+      setNeutralFallback(data.appearance.neutralFallback);
+      setReportColor(data.appearance.reportColor);
+      setAgentDefaultColor(data.appearance.agentDefault);
+    }
     if (session) {
       setStep(session.step);
       setSearchMode(session.searchMode);
@@ -915,6 +933,41 @@ export function CmaStudioClient({
     setUpdatedAt(data.updatedAt);
     setMessage("Draft saved.");
     return true;
+  }
+
+  async function saveAppearance(input: {
+    color: string;
+    saveAsDefault: boolean;
+    resetToWorkspace: boolean;
+  }) {
+    const expected = updatedAtRef.current;
+    if (!draftId || !expected) return;
+    setPending(true);
+    const res = await fetch(`/api/agent/cma/studio/${draftId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedUpdatedAt: expected,
+        appearance: input,
+      }),
+    });
+    const data = (await res.json()) as {
+      error?: string;
+      updatedAt?: string;
+      reportColor?: string | null;
+      agentDefault?: string;
+    };
+    setPending(false);
+    if (!res.ok || !data.updatedAt) {
+      setMessage(data.error ?? "The report colour could not be saved.");
+      return;
+    }
+    updatedAtRef.current = data.updatedAt;
+    setUpdatedAt(data.updatedAt);
+    if (data.reportColor) setReportColor(data.reportColor);
+    if (input.saveAsDefault && data.agentDefault) setAgentDefaultColor(data.agentDefault);
+    if (input.resetToWorkspace && data.reportColor) setReportColor(data.reportColor);
+    setPreviewRevision((value) => value + 1);
   }
 
   async function loadEvents() {
@@ -1493,17 +1546,26 @@ export function CmaStudioClient({
           <p className="text-sm text-ink/70">
             Preview, print, and download use the approved report. Page count follows the content. Recommendation: {priceLabel(price)}.
           </p>
+          <CmaReportAppearance
+            workspaceColor={workspaceColor}
+            neutralFallback={neutralFallback}
+            reportColor={reportColor}
+            agentDefault={agentDefaultColor}
+            pending={pending}
+            onApply={saveAppearance}
+          />
           <iframe
+            key={previewRevision}
             title="CMA report preview"
-            className="h-[28rem] w-full max-w-full rounded-xl border border-line bg-mist sm:h-[36rem]"
-            src={`/api/agent/cma/studio/${draftId}/print`}
+            className="mx-auto h-[40rem] w-full max-w-[8.5in] rounded-xl border border-line bg-[#e7e5e4] sm:h-[46rem]"
+            src={`/api/agent/cma/studio/${draftId}/print?rev=${previewRevision}`}
           />
           {previewFull ? (
             <div className="fixed inset-0 z-[80] flex flex-col bg-ink/80 p-3 sm:p-6">
               <div className="mb-2 flex justify-end">
                 <button type="button" className="rounded-lg bg-surface px-3 py-2 text-sm" onClick={() => setPreviewFull(false)}>Close</button>
               </div>
-              <iframe title="CMA report full screen" className="min-h-0 w-full flex-1 rounded-xl bg-surface" src={`/api/agent/cma/studio/${draftId}/print`} />
+              <iframe title="CMA report full screen" className="min-h-0 w-full flex-1 rounded-xl bg-[#e7e5e4]" src={`/api/agent/cma/studio/${draftId}/print?rev=${previewRevision}`} />
             </div>
           ) : null}
         </section>

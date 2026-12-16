@@ -6,6 +6,8 @@
 import { formatPrice } from "@/lib/listings/constants";
 import type { CmaPresentationComp, CmaPresentationDto } from "@/lib/cma/presentation";
 import { reportPalette } from "@/lib/cma/report-theme";
+import { CMA_REPORT_FONT_FACES } from "@/lib/cma/report-font-faces";
+import { displayAddress, lotMeasurementLabel } from "@/lib/cma/report-copy";
 import {
   rangeChartPlacement,
   recommendationRangeRelationship,
@@ -170,11 +172,10 @@ function rangeBar(dto: CmaPresentationDto): string {
     mark == null
       ? ""
       : `<i class="marker" style="left:${mark.toFixed(2)}%"></i>`;
-  const markShift = mark == null ? "" : mark > 72 ? "transform:translateX(-100%);" : mark >= 28 ? "transform:translateX(-50%);" : "";
-  const markLabel =
+  const recommendLine =
     mark == null
       ? ""
-      : `<span class="range-label" style="left:${mark.toFixed(2)}%;top:16px;font-weight:700;${markShift}">${esc(money(recommended))}</span>`;
+      : `<p class="range-recommend">${esc(money(recommended))}</p>`;
   const midLabel =
     width > 36
       ? `<span class="range-label mid" style="left:${mid.toFixed(2)}%">Indicated range</span>`
@@ -186,22 +187,33 @@ function rangeBar(dto: CmaPresentationDto): string {
       analysis.indicatedHigh,
     ) ?? "The bar is the system-supported indicated range.";
   return `<div class="range">
+    ${recommendLine}
     <div class="range-track"><b style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></b>${marker}</div>
     <div class="range-scale">
       <span class="range-label lo" style="left:${left.toFixed(2)}%">${esc(money(analysis.indicatedLow))}</span>
       ${midLabel}
       <span class="range-label hi" style="left:${right.toFixed(2)}%">${esc(money(analysis.indicatedHigh))}</span>
-      ${markLabel}
     </div>
-    <p class="range-caption" style="margin-top:18px">The bar is the system-supported indicated range. ${esc(relationship)}</p>
+    <p class="range-caption">The bar is the system-supported indicated range. ${esc(relationship)}</p>
   </div>`;
+}
+
+function coverSummary(dto: CmaPresentationDto): string {
+  const subject = dto.subject;
+  return `<div class="cover-summary">${specs([
+    { label: "Type", value: subject.propertyType },
+    { label: "Beds", value: subject.beds == null ? null : String(subject.beds) },
+    { label: "Baths", value: subject.baths == null ? null : String(subject.baths) },
+    {
+      label: "Interior",
+      value: subject.sqft == null ? null : `${subject.sqft.toLocaleString("en-CA")} sq ft`,
+    },
+  ])}</div>`;
 }
 
 function cover(dto: CmaPresentationDto): string {
   const subject = dto.subject;
-  const address = [subject.addressLine, subject.unitNumber, subject.city]
-    .filter(Boolean)
-    .join(", ");
+  const address = displayAddress(subject);
   const coverPhoto = photo(subject.photoUrl, address, "cover-photo");
   const client = dto.preparedForName
     ? `<p class="client">Prepared for ${esc(dto.preparedForName)}</p>`
@@ -214,22 +226,13 @@ function cover(dto: CmaPresentationDto): string {
     dto,
     `<p class="quiet">${esc(dto.preparedAt)}</p>`,
   )}</div>`;
+  const textCover = `<h2 class="address">${esc(address)}</h2>${client}${coverSummary(dto)}`;
   if (!coverPhoto) {
     return `<section class="cover">
       ${identity}
       ${testBanner}
       <h1 class="report-title">Comparative Market Analysis</h1>
-      <h2 class="address">${esc(address)}</h2>
-      ${client}
-      <div class="cover-summary">${specs([
-        { label: "Type", value: subject.propertyType },
-        { label: "Beds", value: subject.beds == null ? null : String(subject.beds) },
-        { label: "Baths", value: subject.baths == null ? null : String(subject.baths) },
-        {
-          label: "Interior",
-          value: subject.sqft == null ? null : `${subject.sqft.toLocaleString("en-CA")} sq ft`,
-        },
-      ])}</div>
+      ${textCover}
       ${agent}
     </section>`;
   }
@@ -244,6 +247,7 @@ function cover(dto: CmaPresentationDto): string {
         ${client}
       </figcaption>
     </figure>
+    <div class="cover-fallback is-hidden">${textCover}</div>
     ${agent}
     ${notice(dto)}
   </section>`;
@@ -254,6 +258,16 @@ function valuation(dto: CmaPresentationDto): string {
   if (!analysis) return "";
   const recommended = dto.recommendation.listPrice;
   const limited = analysis.confidence === "LIMITED" || analysis.confidence === "INSUFFICIENT";
+  const evidence =
+    limited
+      ? "Limited evidence"
+      : analysis.confidence === "HIGH"
+        ? "High"
+        : analysis.confidence === "GOOD"
+          ? "Good"
+          : analysis.confidence === "INSUFFICIENT"
+            ? "Insufficient"
+            : analysis.confidence;
   const figures: Array<{ label: string; value: string }> = [
     { label: "Actual median sold", value: money(analysis.medianSoldPrice) },
     {
@@ -280,7 +294,7 @@ function valuation(dto: CmaPresentationDto): string {
       label: "Competition",
       value: String(analysis.activeCompCount + analysis.conditionalCompCount),
     },
-    { label: "Evidence", value: limited ? "Limited" : analysis.confidence },
+    { label: "Evidence", value: limited ? "Limited" : evidence },
   ];
   const indicated =
     analysis.indicatedLow != null && analysis.indicatedHigh != null
@@ -289,12 +303,14 @@ function valuation(dto: CmaPresentationDto): string {
   const metric = (item: { label: string; value: string }) =>
     `<div><dt>${esc(item.label)}</dt><dd>${esc(item.value)}</dd></div>`;
   return `<section class="valuation">
-    <h2>Valuation summary</h2>
-    <div class="price-card">
-      <p class="recommend-label">Recommended listing price</p>
-      <p class="recommend">${recommended != null ? money(recommended) : "Not set"}</p>
-      ${dto.recommendation.note ? `<p class="lead">${esc(dto.recommendation.note)}</p>` : ""}
-      <p class="badge">${limited ? "Limited evidence" : esc(analysis.confidence)}</p>
+    <div class="lead-in">
+      <h2>Valuation summary</h2>
+      <div class="price-card">
+        <p class="recommend-label">Recommended listing price</p>
+        <p class="recommend">${recommended != null ? money(recommended) : "Not set"}</p>
+        ${dto.recommendation.note ? `<p class="lead">${esc(dto.recommendation.note)}</p>` : ""}
+        <p class="badge">${esc(evidence)}</p>
+      </div>
     </div>
     <p class="quiet">System-supported indicated range ${esc(indicated)}. ${limited ? "This range is illustrative. The sold evidence is limited." : "Asking prices are not part of the sold calculation."}</p>
     ${rangeBar(dto)}
@@ -312,6 +328,7 @@ function subjectSection(dto: CmaPresentationDto): string {
         .join("")}</div>`
     : "";
   return `<section class="subject${gallery ? " has-gallery" : ""}">
+    <div class="lead-in">
     <h2>Subject property</h2>
     ${specs(
       dto.subject.fields.map((field) => ({
@@ -320,6 +337,7 @@ function subjectSection(dto: CmaPresentationDto): string {
       })),
       "tiles",
     )}
+    </div>
     ${gallery}
     ${gallery ? notice(dto) : ""}
   </section>`;
@@ -342,9 +360,10 @@ function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): strin
       ? `<p class="sold-price"><span class="price-kicker">Recorded sold price</span>${esc(money(comp.soldPrice))}</p>${comp.soldAt ? `<p class="sold-meta">Sold ${esc(comp.soldAt.slice(0, 10))}</p>` : ""}`
       : `<p class="asking-price"><span class="price-kicker">Asking price</span>${esc(money(comp.listPrice))}</p>`;
   return `<article class="card ${image ? "" : "compact"}">
-    <div class="comp-media">${image || `<p class="quiet fallback">Photo unavailable</p>`}</div>
+    ${image ? `<div class="comp-media">${image}</div>` : ""}
     <div class="card-copy">
-      <h3>${esc([comp.addressLine, comp.city].filter(Boolean).join(", "))}</h3>
+      <h3>${esc(displayAddress(comp))}</h3>
+      ${image ? "" : `<p class="quiet photo-missing">Photo unavailable</p>`}
       ${comp.source === "AGENT" ? `<p class="quiet">Agent-provided. Not an MLS record.</p>` : ""}
       ${comp.brokerageName ? `<p class="quiet">Listing brokerage ${esc(comp.brokerageName)}</p>` : ""}
       ${price}
@@ -356,7 +375,7 @@ function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): strin
           label: "Interior",
           value: comp.sqft != null ? `${comp.sqft.toLocaleString("en-CA")} sq ft` : null,
         },
-        { label: "Lot", value: comp.lotSizeArea },
+        { label: "Lot", value: lotMeasurementLabel(comp.lotSizeArea, comp.lotSizeUnits) },
         {
           label: "Per sq ft",
           value: comp.pricePerSqft != null ? money(comp.pricePerSqft) : null,
@@ -390,50 +409,75 @@ function competition(dto: CmaPresentationDto): string {
           .join("")}</div>`
       : "";
   return `<section class="competition">
-    <h2>Current market competition</h2>
-    <p class="quiet">Asking prices are shown for context. They are not used as sold evidence.</p>
+    <div class="lead-in">
+      <h2>Current market competition</h2>
+      <p class="quiet">Asking prices are shown for context. They are not used as sold evidence.</p>
+    </div>
     ${group("Active listings", active)}
     ${group("Conditional listings", conditional)}
   </section>`;
 }
 
+const COMPARISON_GROUP = 4;
+
 function comparison(dto: CmaPresentationDto): string {
   if (dto.comparisonRows.length === 0 || dto.soldComps.length === 0) return "";
   const column = (kicker: string, identifier: string) =>
     `<th><span class="col-kicker">${esc(kicker)}</span><span class="col-id">${esc(identifier)}</span></th>`;
-  const head = [
-    column("Subject", dto.subject.addressLine.trim() || "Subject"),
-    ...dto.soldComps.map((comp, index) =>
-      column(`Sold ${index + 1}`, comp.addressLine.trim() || `Sold ${index + 1}`),
-    ),
-  ].join("");
-  const body = dto.comparisonRows
-    .map((row) => {
-      const rowClass =
-        row.label === "Adjusted price"
-          ? "adjusted"
-          : row.label === "Sold price" || row.label === "Asking price"
-            ? "emphasis"
-            : "";
-      return `<tr class="${rowClass}"><th>${esc(row.label)}</th><td>${esc(row.subject)}</td>${row.comps
-        .map((value) => `<td>${esc(value)}</td>`)
-        .join("")}</tr>`;
-    })
-    .join("");
-  return `<section class="comparison">
-    <h2>Comparison</h2>
-    <table>
-      <thead><tr><th></th>${head}</tr></thead>
-      <tbody>${body}</tbody>
-    </table>
-  </section>`;
+  const subjectLabel = displayAddress(dto.subject) || "Subject";
+  const groups: string[] = [];
+  for (let start = 0; start < dto.soldComps.length; start += COMPARISON_GROUP) {
+    const slice = dto.soldComps.slice(start, start + COMPARISON_GROUP);
+    const head = [
+      column("Subject", subjectLabel),
+      ...slice.map((comp, index) =>
+        column(
+          `Sold ${start + index + 1}`,
+          displayAddress(comp) || `Sold ${start + index + 1}`,
+        ),
+      ),
+    ].join("");
+    const body = dto.comparisonRows
+      .map((row) => {
+        const rowClass =
+          row.label === "Adjusted price"
+            ? "adjusted"
+            : row.label === "Sold price" || row.label === "Asking price"
+              ? "emphasis"
+              : "";
+        const values = row.comps.slice(start, start + slice.length);
+        return `<tr class="${rowClass}"><th>${esc(row.label)}</th><td>${esc(row.subject)}</td>${values
+          .map((value) => `<td class="num">${esc(value)}</td>`)
+          .join("")}</tr>`;
+      })
+      .join("");
+    const from = start + 1;
+    const to = start + slice.length;
+    const homes =
+      from === to ? `Sold home ${from}` : `Sold homes ${from}–${to}`;
+    const rangeLabel =
+      dto.soldComps.length > COMPARISON_GROUP
+        ? `<p class="quiet">${homes} of ${dto.soldComps.length}. The subject column is repeated.</p>`
+        : "";
+    groups.push(`<section class="comparison">
+      <table>
+        <caption>
+          <h2>Comparison</h2>
+          ${rangeLabel}
+        </caption>
+        <thead><tr><th></th>${head}</tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+    </section>`);
+  }
+  return groups.join("");
 }
 
 function searchArea(dto: CmaPresentationDto): string {
   const text =
     dto.searchCriteria ??
     "Distances are measured from the subject. A licensed static map is not included with this report.";
-  return `<section class="search-area"><h2>Search area</h2><p>${esc(text)}</p></section>`;
+  return `<section class="search-area"><div class="lead-in"><h2>Search area</h2><p>${esc(text)}</p></div></section>`;
 }
 
 function closing(dto: CmaPresentationDto): string {
@@ -447,21 +491,25 @@ function closing(dto: CmaPresentationDto): string {
       ? "Asking prices are not part of the sold calculation."
       : "";
   return `<section class="closing">
-    <h2>Conclusion</h2>
-    <div class="price-card">
-      <p class="recommend-label">Recommended listing price</p>
-      <p class="recommend">${recommended != null ? money(recommended) : "Recommendation not set"}</p>
-      ${dto.recommendation.note ? `<p class="lead">${esc(dto.recommendation.note)}</p>` : ""}
-      ${limitation ? `<p class="limitation">${esc(limitation)}</p>` : ""}
+    <div class="lead-in">
+      <h2>Conclusion</h2>
+      <div class="price-card">
+        <p class="recommend-label">Recommended listing price</p>
+        <p class="recommend">${recommended != null ? money(recommended) : "Recommendation not set"}</p>
+        ${dto.recommendation.note ? `<p class="lead">${esc(dto.recommendation.note)}</p>` : ""}
+        ${limitation ? `<p class="limitation">${esc(limitation)}</p>` : ""}
+      </div>
     </div>
     ${dto.recommendation.narrative ? `<p>${esc(dto.recommendation.narrative)}</p>` : ""}
-    <div class="close-identity">
-      ${brandLockup(dto)}
-      ${agentIdentity(dto)}
+    <div class="close-foot">
+      <div class="close-identity">
+        ${brandLockup(dto)}
+        ${agentIdentity(dto)}
+      </div>
+      <p class="disclaimer">${esc(dto.disclaimer)}</p>
+      <p class="quiet">${esc(dto.mlsDisclaimer)}</p>
+      <p class="credit">${esc(dto.platformCredit)}</p>
     </div>
-    <p class="disclaimer">${esc(dto.disclaimer)}</p>
-    <p class="quiet">${esc(dto.mlsDisclaimer)}</p>
-    <p class="credit">${esc(dto.platformCredit)}</p>
   </section>`;
 }
 
@@ -478,55 +526,52 @@ function soldSection(dto: CmaPresentationDto): string {
 
 function documentCss(dto: CmaPresentationDto): string {
   const palette = reportPalette(dto.brand.primaryColor, dto.brand.secondaryColor);
-  return `@page {
+  return `${CMA_REPORT_FONT_FACES}
+    @page {
       size: letter portrait;
-      margin: 16mm 14mm 16mm;
-      @top-left { content: "${esc(dto.brand.displayName)}"; font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
-      @top-right { content: "Comparative Market Analysis"; font-family: Helvetica, Arial, sans-serif; font-size: 8pt; letter-spacing: 0.06em; color: #57534e; }
-      @bottom-left { content: "${esc(dto.brand.displayName)}"; font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
-      @bottom-right { content: counter(page); font-family: Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #57534e; }
-    }
-    @page:first {
-      margin-top: 12mm;
-      @top-left { content: none; }
-      @top-right { content: none; }
+      margin: 0.5in;
+      @top-left { content: "${esc(dto.brand.displayName)}"; font-family: Inter, sans-serif; font-size: 8.5pt; font-weight: 500; color: #57534e; }
+      @top-right { content: "Comparative Market Analysis"; font-family: Inter, sans-serif; font-size: 8pt; font-weight: 500; letter-spacing: 0.06em; color: #57534e; }
+      @bottom-left { content: "${esc(dto.brand.displayName)}"; font-family: Inter, sans-serif; font-size: 8.5pt; font-weight: 500; color: #57534e; }
+      @bottom-right { content: counter(page); font-family: Inter, sans-serif; font-size: 8.5pt; font-weight: 500; color: #57534e; }
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; background: ${palette.paper}; color: ${palette.ink}; }
-    body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; }
-    h1, h2, h3, .recommend, .business, .sold-price, .asking-price, .adjusted-price strong, .address, .agent-name, .stats-primary dd, .specs.tiles strong { font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
+    body { font-family: Inter, sans-serif; font-size: 10.5pt; font-weight: 400; line-height: 1.45; font-variant-numeric: lining-nums; }
+    h1, h2, h3, .report-title, .address, .business, .agent-name { font-family: Manrope, sans-serif; font-weight: 600; }
+    .recommend, .sold-price, .asking-price, .adjusted-price strong, .adjust-amt strong, .stats-primary dd, tr.emphasis td, tr.adjusted td { font-family: Inter, sans-serif; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+    .specs.tiles strong, .col-id, .stats dd, td.num, .num { font-family: Inter, sans-serif; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
     h1, .business, h3, .col-id { overflow-wrap: anywhere; }
-    h2 { margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid ${palette.line}; font-size: 18pt; }
+    h2 { margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid ${palette.line}; font-size: 18pt; }
     h3 { margin: 0 0 4px; font-size: 13pt; }
-    p { margin: 0 0 8px; }
-    section { margin: 0 0 18px; }
+    p { margin: 0 0 6px; }
+    section { margin: 0 0 12px; }
     .business { margin: 0; font-size: 15pt; }
     .report-title { margin: 11px 0 10px; font-size: 22pt; line-height: 1.05; color: ${palette.ink}; }
     .address { margin: 0; font-size: 24pt; line-height: 1.08; }
     h2.address { border: 0; padding: 0; margin: 0 0 8px; }
-    .closing { break-inside: avoid; }
-    .cover.has-photo { break-after: page; display: flex; flex-direction: column; min-height: 9.2in; }
-    .illustrated .valuation, .illustrated .subject.has-gallery { break-after: page; }
-    .lead-in, .competition, .group, article, tr, .card, .close-identity { break-inside: avoid; }
-    h2, h3 { break-after: avoid; }
+    .lead-in, article, tr, .card, .close-identity, .close-foot, .price-card, .adjust, .range, .search-area, .stats div, .stats-secondary, caption, thead { break-inside: avoid; }
+    h2, h3 { break-after: avoid; page-break-after: avoid; }
+    h2 + *, h3 + * { break-before: avoid; page-break-before: avoid; }
+    .is-hidden { display: none !important; }
     .brand-row, .agent-row { display: flex; gap: 14px; align-items: center; }
-    .logo { max-width: 168px; max-height: 52px; width: auto; height: auto; object-fit: contain; }
-    .portrait { width: 88px; height: 88px; object-fit: cover; border-radius: 50%; }
+    .logo { max-width: 168px; max-height: 52px; width: auto; height: auto; object-fit: contain; background: transparent; }
+    .portrait { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; background: transparent; }
     .agent-name { margin: 0; font-size: 14pt; line-height: 1.15; }
     .designation { margin: 1px 0 0; color: ${palette.muted}; font-size: 10.5pt; }
     .contact { margin: 0; color: ${palette.ink}; font-size: 10.5pt; line-height: 1.35; }
     .agent-row .quiet { margin: 3px 0 0; }
-    .agent-block { display: flex; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid ${palette.line}; }
-    .cover.has-photo .agent-block { margin-top: auto; }
-    .hero { position: relative; margin: 0; }
-    .cover-photo { display: block; width: 100%; height: 6.2in; object-fit: cover; object-position: center center; }
+    .agent-block { display: flex; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid ${palette.line}; }
+    .hero { position: relative; margin: 0 0 8px; }
+    img { max-width: 100%; background: transparent; }
+    .cover-photo { display: block; width: 100%; height: 4.15in; object-fit: cover; object-position: center center; background: transparent; }
     .hero figcaption { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 36px 18px 16px; color: #fff; background: linear-gradient(transparent, rgba(28,25,23,0.78)); }
     .hero .address, .hero .client { color: #fff; }
     .hero .client { margin: 6px 0 0; font-size: 11pt; }
     .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     .gallery-photo { width: 100%; height: 2.15in; object-fit: cover; }
     .cover-summary { background: ${palette.tint}; padding: 16px 16px 8px; margin: 8px 0 16px; }
-    .card { display: grid; grid-template-columns: 3.2in 1fr; gap: 0; margin: 0 0 12px; border: 1px solid ${palette.line}; background: #fff; align-items: start; }
+    .card { display: grid; grid-template-columns: 2.15in 1fr; gap: 0; margin: 0 0 8px; border: 1px solid ${palette.line}; background: #fff; align-items: start; }
     .card .comp-media { grid-column: 1; grid-row: 1; }
     .card .card-copy { grid-column: 2; grid-row: 1; }
     .card .adjust { grid-column: 1 / -1; grid-row: 2; }
@@ -534,11 +579,11 @@ function documentCss(dto: CmaPresentationDto): string {
     .card.compact .comp-media { grid-column: 1; grid-row: 1; }
     .card.compact .card-copy { grid-column: 1; grid-row: 2; }
     .card.compact .adjust { grid-column: 1; grid-row: 3; }
-    .comp-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; object-position: center; display: block; }
-    .card-copy { padding: 10px 14px 10px; }
-    .fallback { margin: 0; padding: 12px; }
+    .comp-photo { width: 100%; height: 1.55in; object-fit: cover; object-position: center; display: block; background: transparent; }
+    .card-copy { padding: 8px 12px; }
+    .photo-missing { margin: 0 0 4px; }
     .price-card { background: ${palette.tint}; border-left: 5px solid ${palette.accent}; padding: 18px 20px 16px; margin: 0 0 16px; }
-    .recommend-label, .badge, .price-kicker { margin: 0; font-size: 8pt; letter-spacing: 0.12em; text-transform: uppercase; color: ${palette.muted}; font-family: Helvetica, Arial, sans-serif; }
+    .recommend-label, .badge, .price-kicker { margin: 0; font-size: 8pt; letter-spacing: 0.12em; text-transform: uppercase; color: ${palette.muted}; font-family: Inter, sans-serif; font-weight: 500; }
     .recommend { margin: 1px 0 8px; font-size: 42pt; line-height: 0.95; letter-spacing: -0.02em; color: ${palette.accent}; }
     .badge { display: inline-block; margin-top: 6px; }
     .price-kicker { display: block; margin: 0 0 2px; font-size: 7.5pt; letter-spacing: 0.08em; }
@@ -551,10 +596,10 @@ function documentCss(dto: CmaPresentationDto): string {
     .adjust { margin: 0; padding: 8px 14px 10px; border-top: 1px solid ${palette.line}; }
     .adjust p { margin: 0 0 2px; }
     .adjust-amt { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-    .adjust span { color: ${palette.muted}; font-size: 8pt; letter-spacing: 0.06em; text-transform: uppercase; font-family: Helvetica, Arial, sans-serif; }
-    .adjust-amt strong { font-family: Helvetica, Arial, sans-serif; font-size: 12.5pt; font-weight: 700; color: ${palette.ink}; }
+    .adjust span { color: ${palette.muted}; font-size: 8pt; letter-spacing: 0.06em; text-transform: uppercase; font-family: Inter, sans-serif; font-weight: 500; }
+    .adjust-amt strong { font-size: 12.5pt; color: ${palette.ink}; }
     .adjusted-price { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 8px 0 0; padding: 7px 8px; background: ${palette.tint}; border-left: 3px solid ${palette.accent}; }
-    .adjusted-price span { color: ${palette.muted}; font-size: 8pt; letter-spacing: 0.06em; text-transform: uppercase; font-family: Helvetica, Arial, sans-serif; }
+    .adjusted-price span { color: ${palette.muted}; font-size: 8pt; letter-spacing: 0.06em; text-transform: uppercase; font-family: Inter, sans-serif; font-weight: 500; }
     .adjusted-price strong { font-size: 16pt; color: ${palette.accent}; }
     .specs { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; margin: 8px 0; padding: 0; }
     .specs span { display: block; color: ${palette.muted}; font-size: 7.5pt; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -571,24 +616,27 @@ function documentCss(dto: CmaPresentationDto): string {
     .stats dd { margin: 3px 0 0; font-size: 12.5pt; }
     .stats-primary dd { font-size: 16pt; line-height: 1.15; color: ${palette.ink}; }
     .stats-secondary dd { font-size: 13pt; }
-    .range-track { position: relative; height: 16px; margin: 12px 0 0; background: ${palette.line}; }
+    .range-recommend { margin: 0 0 4px; text-align: center; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+    .range-track { position: relative; height: 16px; margin: 4px 0 0; background: ${palette.line}; }
     .range-track b { position: absolute; top: 0; bottom: 0; background: ${palette.accent}; }
     .marker { position: absolute; top: -4px; width: 2px; height: 24px; margin-left: -1px; background: ${palette.ink}; }
     .range-scale { position: relative; height: 16px; margin: 4px 0 2px; }
-    .range-label { position: absolute; top: 0; white-space: nowrap; color: ${palette.ink}; font-size: 8.5pt; }
+    .range-label { position: absolute; top: 0; white-space: nowrap; color: ${palette.ink}; font-size: 8.5pt; font-variant-numeric: lining-nums tabular-nums; }
     .range-label.hi { transform: translateX(-100%); }
     .range-label.mid { transform: translateX(-50%); color: ${palette.muted}; font-size: 8pt; }
     .criteria { margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 9pt; }
-    th, td { border-bottom: 1px solid ${palette.line}; padding: 6px 7px; text-align: left; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5pt; table-layout: fixed; }
+    caption { caption-side: top; text-align: left; margin: 0 0 6px; break-after: avoid; page-break-after: avoid; }
+    caption h2 { break-after: avoid; }
+    th, td { border-bottom: 1px solid ${palette.line}; padding: 6px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
     thead { display: table-header-group; }
     thead th { background: ${palette.tint}; color: ${palette.accent}; font-size: 7.5pt; letter-spacing: 0; text-transform: none; vertical-align: bottom; }
     .col-kicker { display: block; letter-spacing: 0.06em; text-transform: uppercase; color: ${palette.accent}; }
     .col-id { display: block; margin-top: 2px; font-size: 8pt; line-height: 1.25; font-weight: 600; color: ${palette.ink}; text-transform: none; }
     tbody th { color: ${palette.muted}; font-weight: 600; }
-    tr.emphasis td { font-family: Georgia, "Times New Roman", serif; font-size: 11pt; }
+    tr.emphasis td { font-size: 11pt; }
     tr.adjusted th, tr.adjusted td { background-color: ${palette.tint}; background-image: linear-gradient(${palette.accent}, ${palette.accent}); background-size: 100% 3px; background-repeat: no-repeat; background-position: left bottom; }
-    tr.adjusted td { color: ${palette.accent}; font-family: Georgia, "Times New Roman", serif; font-size: 12pt; }
+    tr.adjusted td { color: ${palette.accent}; font-size: 12pt; }
     .disclaimer { margin-top: 8px; }
     .credit { margin-top: 14px; color: ${palette.muted}; font-size: 8pt; }
     .lead { font-size: 11.5pt; }
@@ -596,7 +644,72 @@ function documentCss(dto: CmaPresentationDto): string {
     .close-identity { display: flex; justify-content: space-between; align-items: center; gap: 22px; margin: 2px 0 12px; padding: 12px 0; border-top: 1px solid ${palette.line}; border-bottom: 1px solid ${palette.line}; }
     .closing .recommend { margin-bottom: 6px; }
     .credit, .closing .quiet { break-before: avoid; }
-    @media print { .no-print { display: none; } }`;
+    .range { max-width: 100%; }
+    @media screen {
+      html, body { background: #e7e5e4; }
+      body { padding: 32px 16px 64px; }
+      .sheet {
+        width: 8.5in;
+        max-width: 100%;
+        margin: 0 auto;
+        background: #fff;
+        box-shadow: 0 16px 40px rgba(28, 25, 23, 0.18);
+        padding: 0.5in;
+      }
+    }
+    @media print {
+      html, body { background: #fff; }
+      body { padding: 0; }
+      .sheet { width: auto; max-width: none; margin: 0; padding: 0; box-shadow: none; background: #fff; }
+      .no-print { display: none; }
+    }`;
+}
+
+function imageGuardScript(): string {
+  return `<script>(function(){
+    function drop(img){
+      if(img.classList.contains("cover-photo")){
+        var cover=img.closest(".cover");
+        var hero=img.closest(".hero");
+        if(hero) hero.remove();
+        if(cover) cover.classList.remove("has-photo");
+        var fallback=cover&&cover.querySelector(".cover-fallback");
+        if(fallback) fallback.classList.remove("is-hidden");
+        return;
+      }
+      if(img.classList.contains("portrait")||img.classList.contains("logo")){
+        img.remove();
+        return;
+      }
+      if(img.classList.contains("gallery-photo")){
+        var gallery=img.closest(".gallery");
+        img.remove();
+        if(gallery&&!gallery.querySelector("img")) gallery.remove();
+        return;
+      }
+      if(img.classList.contains("comp-photo")){
+        var card=img.closest("article");
+        var media=img.closest(".comp-media");
+        if(media) media.remove();
+        if(card){
+          card.classList.add("compact");
+          var copy=card.querySelector(".card-copy");
+          if(copy&&!copy.querySelector(".photo-missing")){
+            var note=document.createElement("p");
+            note.className="quiet photo-missing";
+            note.textContent="Photo unavailable";
+            var title=copy.querySelector("h3");
+            if(title&&title.nextSibling) copy.insertBefore(note, title.nextSibling);
+            else if(copy) copy.appendChild(note);
+          }
+        }
+      }
+    }
+    Array.prototype.forEach.call(document.images,function(img){
+      img.addEventListener("error",function(){drop(img);});
+      if(img.complete&&img.naturalWidth===0) drop(img);
+    });
+  })();</script>`;
 }
 
 export function renderCmaPrintHtml(
@@ -613,8 +726,9 @@ export function renderCmaPrintHtml(
     ${searchArea(dto)}
     ${closing(dto)}`;
   const css = documentCss(dto);
+  const guard = imageGuardScript();
   if (options?.fragment) {
-    return `<style>${css}</style><main class="report${illustrated}">${body}</main>`;
+    return `<style>${css}</style>${guard}<article class="sheet"><main class="report${illustrated}">${body}</main></article>`;
   }
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${esc(dto.subject.addressLine)} — Comparative Market Analysis</title><style>${css}</style></head><body><main class="report${illustrated}">${body}</main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${esc(dto.subject.addressLine)} — Comparative Market Analysis</title><style>${css}</style></head><body>${guard}<article class="sheet"><main class="report${illustrated}">${body}</main></article></body></html>`;
 }

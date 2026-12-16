@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
+import { retainAgentReportColor } from "@/lib/cma/report-appearance";
 import { auth } from "@/lib/auth";
 import { isAgentRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
@@ -113,10 +114,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Invalid preferences." }, { status: 400 });
   }
 
-  const next = mergePushPrefs(
+  const next = retainAgentReportColor(
     user.pushNotificationPrefs,
-    parsed.data.prefs,
-    audience,
+    mergePushPrefs(user.pushNotificationPrefs, parsed.data.prefs, audience),
   );
 
   await prisma.user.update({

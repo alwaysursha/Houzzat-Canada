@@ -48,7 +48,7 @@ export async function GET(request: Request, ctx: Ctx) {
   const html = print
     ? result.html.replace(
         "</body>",
-        "<script>window.addEventListener('load',function(){window.print()});</script></body>",
+        "<script>window.addEventListener('load',function(){var pending=[].filter.call(document.images,function(img){return !img.complete;});function go(){window.print();}if(!pending.length){go();return;}var left=pending.length;function done(){if(--left<=0) go();}pending.forEach(function(img){img.addEventListener('load',done);img.addEventListener('error',done);});});</script></body>",
       )
     : result.html;
 

@@ -203,6 +203,7 @@ function toCompProperty(row: ListingRow) {
     coverImageUrl: primary ? listingPhotoSrc(primary) ?? primary : null,
     lotSizeArea:
       facts?.lotSizeArea != null ? String(facts.lotSizeArea) : null,
+    lotSizeUnits: facts?.lotSizeUnits ?? null,
     garageType: facts?.garageType ?? null,
     brokerageName: row.brokerageName?.trim() || null,
   };

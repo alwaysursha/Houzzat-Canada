@@ -1,3 +1,4 @@
+import { retainAgentReportColor } from "@/lib/cma/report-appearance";
 import {
   isPushTypeEnabled,
   parsePushPrefs,
@@ -184,7 +185,10 @@ export function mergeStaffCategoryPrefs(
   const email = readStaffEmailBag(existing);
   const def = STAFF_CATEGORY_CATALOG.find((item) => item.id === patch.category);
   if (!def) {
-    return { ...push, [STAFF_EMAIL_PREFS_KEY]: email };
+    return retainAgentReportColor(existing, {
+      ...push,
+      [STAFF_EMAIL_PREFS_KEY]: email,
+    });
   }
 
   if (patch.channel === "push") {
@@ -195,10 +199,10 @@ export function mergeStaffCategoryPrefs(
     email[patch.category] = patch.enabled;
   }
 
-  return {
+  return retainAgentReportColor(existing, {
     ...push,
     [STAFF_EMAIL_PREFS_KEY]: email,
-  };
+  });
 }
 
 export function staffCategoryLabel(category: StaffNotificationCategory): string {
