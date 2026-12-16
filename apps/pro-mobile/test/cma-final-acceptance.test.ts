@@ -227,6 +227,15 @@ const studio = readFileSync(
 );
 assert.match(studio, /leadId: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(128\)\.nullable\(\)\.optional\(\)/);
 const web = readFileSync(join(REPO, "src/components/agent/CmaStudioClient.tsx"), "utf8");
+assert.match(web, /suggestAddress\(event\.target\.value, \{ autoResolve: true \}\)/);
+assert.match(web, /void suggestAddress\(event\.target\.value\)/);
+assert.equal(web.includes('label className="text-sm">Latitude'), false);
+assert.match(web, /draftId && !discovery\?\.photos\.length/);
+assert.match(web, /Do not type latitude or longitude/);
+const api = readFileSync(join(REPO, "apps/pro-mobile/src/lib/cma-studio-api.ts"), "utf8");
+const productionBranch = api.slice(api.indexOf("if (!isDevFlavor())"), api.indexOf("const raw = origin.trim()"));
+assert.match(productionBranch, /PRODUCTION_MOBILE_API_BASE/);
+assert.equal(productionBranch.includes("feature branch"), false);
 assert.match(web, /Comps/);
 assert.match(web, /Download \/ Print PDF/);
 assert.match(web, /A lead is not required/);
@@ -236,6 +245,9 @@ const mobile = readFileSync(
   "utf8",
 );
 assert.match(mobile, /creationMode === "auto" && step >= 2/);
+assert.match(mobile, /Coordinates are not typed in/);
+assert.equal(mobile.includes('Field label="Latitude"'), false);
+assert.match(mobile, /No MLS photograph is on file/);
 assert.equal(mobile.includes('(creationMode === "manual" || step >= 3) && step === 2'), false);
 const pdf = readFileSync(join(REPO, "src/lib/cma/pdf.ts"), "utf8");
 assert.match(pdf, /scope: "workspace"/);

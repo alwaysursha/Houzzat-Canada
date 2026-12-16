@@ -743,6 +743,13 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
               </View>
             ) : null}
             <TouchableOpacity style={styles.primary} onPress={() => void generateCma()}><Text style={styles.primaryText}>Generate CMA</Text></TouchableOpacity>
+            {draftId && !discoveryPhoto ? (
+              <View>
+                <Text style={styles.meta}>No MLS photograph is on file. Add one from this device.</Text>
+                <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("camera")}><Text>Camera</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("library")}><Text>Gallery</Text></TouchableOpacity>
+              </View>
+            ) : null}
           </View>
         ) : null}
         {creationMode === "manual" && step === 0 ? (
@@ -792,8 +799,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <Field label="Features" value={features} onChange={setFeatures} />
             <Field label="Condition" value={conditionNote} onChange={setConditionNote} />
             <Field label="Agent notes" value={agentNotes} onChange={setAgentNotes} />
-            <Field label="Latitude" value={lat} onChange={setLat} />
-            <Field label="Longitude" value={lng} onChange={setLng} />
+            <Text style={styles.meta}>Location comes from the MLS match or the address directory. Coordinates are not typed in.</Text>
             <TouchableOpacity style={styles.primary} onPress={() => void saveDraft()}><Text style={styles.primaryText}>Save draft</Text></TouchableOpacity>
             <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("camera")}><Text>Camera</Text></TouchableOpacity>
             <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("library")}><Text>Gallery</Text></TouchableOpacity>

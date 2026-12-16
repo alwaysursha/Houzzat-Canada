@@ -1196,6 +1196,9 @@ export function CmaStudioClient({
           >
             Generate CMA
           </button>
+          {draftId && !discovery?.photos.length ? (
+            <SubjectPhotos draftId={draftId} updatedAt={updatedAt} photos={photos} onPhotos={setPhotos} onRevision={setUpdatedAt} onMessage={setMessage} />
+          ) : null}
         </section>
       ) : null}
 
