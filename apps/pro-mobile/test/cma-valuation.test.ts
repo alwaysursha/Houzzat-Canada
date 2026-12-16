@@ -9,7 +9,11 @@ import {
   summarizeSoldEvidence,
   expansionExplanation,
   studioPasses,
+  specificationGap,
+  rangeChartPlacement,
+  recommendationRangeRelationship,
 } from "../../../src/lib/cma/valuation.ts";
+import { boundaryNote } from "../../../src/lib/cma/geo-boundary.ts";
 import type { CmaSelectedComp } from "../../../src/lib/cma/schema.ts";
 
 function sold(price: number | null, extra?: Partial<CmaSelectedComp>): CmaSelectedComp {
@@ -140,6 +144,76 @@ function run() {
     assert.equal(uneven.adjustedMedian, 1_007_500);
     assert.notEqual(uneven.indicatedMid, uneven.adjustedMedian);
     assert.equal(summarizeSoldEvidence([sold(0), sold(null)]).indicatedLow, null);
+    console.log("  -> PASS");
+  }
+
+  console.log("[5] Missing subject facts are not described as missing comparable facts...");
+  {
+    assert.equal(
+      specificationGap({
+        label: "living area",
+        subjectKnown: false,
+        comparableKnown: true,
+      }),
+      "Subject living area was not recorded",
+    );
+    assert.equal(
+      specificationGap({
+        label: "living area",
+        subjectKnown: true,
+        comparableKnown: false,
+      }),
+      "Comparable living area was not recorded",
+    );
+    assert.equal(
+      specificationGap({
+        label: "bed count",
+        subjectKnown: true,
+        comparableKnown: true,
+      }),
+      null,
+    );
+    console.log("  -> PASS");
+  }
+
+  console.log("[6] The range scale extends past a recommendation outside the indicated range...");
+  {
+    const placed = rangeChartPlacement({
+      indicatedLow: 652_800,
+      indicatedHigh: 707_200,
+      recommended: 725_000,
+    });
+    assert.ok(placed);
+    assert.ok(placed.marker != null && placed.marker < 100 && placed.marker > placed.indicatedRight);
+    assert.match(
+      recommendationRangeRelationship(725_000, 652_800, 707_200) ?? "",
+      /above the indicated range/,
+    );
+    assert.equal(summarizeSoldEvidence([
+      sold(680_000, { mlsNumber: "A" }),
+      sold(680_000, { mlsNumber: "B" }),
+    ]).indicatedLow, 652_800);
+    const exhausted = boundaryNote({
+      polygon: false,
+      stage: 3,
+      maxKm: 6,
+      maxSoldAgeDays: 365,
+      requested: 10,
+      found: 2,
+      firstPassFound: 2,
+      propertyType: "TOWNHOUSE",
+    });
+    assert.match(exhausted, /no further stage is permitted/);
+    assert.match(exhausted, /TOWNHOUSE/);
+    assert.match(exhausted, /found 2/);
+    const polygon = boundaryNote({
+      polygon: true,
+      stage: 2,
+      maxKm: 6,
+      maxSoldAgeDays: 180,
+    });
+    assert.match(polygon, /same drawn boundary/);
+    assert.equal(polygon.includes("6 km"), false);
     console.log("  -> PASS");
   }
 

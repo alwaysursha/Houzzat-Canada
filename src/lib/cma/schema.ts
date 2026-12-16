@@ -119,6 +119,8 @@ export const cmaCompPropertySnapshotSchema = z.object({
   coverImageUrl: z.string().nullable().optional(),
   lotSizeArea: z.string().nullable().optional(),
   garageType: z.string().nullable().optional(),
+  /** Listing brokerage on the MLS row. Absent on older saved comparables. */
+  brokerageName: z.string().nullable().optional(),
 });
 
 export const cmaSelectedCompSchema = z.object({
@@ -168,6 +170,8 @@ export const cmaAnalysisSchema = z.object({
   confidence: cmaConfidenceSchema,
   confidenceReasons: z.array(z.string()),
   widenStage: z.number().int().min(0).max(3),
+  /** Why the last permitted search stage stopped. Older reports omit it. */
+  expansionNote: z.string().optional(),
   marketContext: z.string(),
   limitedInventory: z.boolean(),
 });

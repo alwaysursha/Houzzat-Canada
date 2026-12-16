@@ -13,6 +13,7 @@ import { dedupeCivicHistory, soldWindow } from "@/lib/cma/candidate-pool";
 import { boundaryNote, pointInPolygon, searchBox } from "@/lib/cma/geo-boundary";
 import {
   resolveSelectionLimits,
+  specificationGap,
   studioPasses,
   valuateSoldComparables,
   type StudioCriteria,
@@ -52,6 +53,7 @@ type ListingRow = {
   listedAt: Date;
   soldAt: Date | null;
   facts: unknown;
+  brokerageName?: string | null;
   media: { url: string; isPrimary: boolean }[];
 };
 
@@ -202,6 +204,7 @@ function toCompProperty(row: ListingRow) {
     lotSizeArea:
       facts?.lotSizeArea != null ? String(facts.lotSizeArea) : null,
     garageType: facts?.garageType ?? null,
+    brokerageName: row.brokerageName?.trim() || null,
   };
 }
 
@@ -296,11 +299,16 @@ function scoreCandidate(
       negativeReasons.push("Significant size mismatch");
     }
   } else {
-    negativeReasons.push("Sqft incomplete");
+    const gap = specificationGap({
+      label: "living area",
+      subjectKnown: subject.sqft != null,
+      comparableKnown: row.sqft != null,
+    });
+    if (gap) negativeReasons.push(gap);
   }
 
   if (subject.beds == null) {
-    negativeReasons.push("Bed count unknown");
+    negativeReasons.push("Subject bed count was not recorded");
   } else if (Math.abs(row.beds - subject.beds) < 0.1) {
     score += w.beds;
     reasons.push("Same bed count");
@@ -311,7 +319,7 @@ function scoreCandidate(
   }
 
   if (subject.baths == null) {
-    negativeReasons.push("Bath count unknown");
+    negativeReasons.push("Subject bath count was not recorded");
   } else if (Math.abs(row.baths - subject.baths) < 0.25) {
     score += w.baths;
     reasons.push("Same bath count");
@@ -356,7 +364,12 @@ function scoreCandidate(
     score += w.lot * 0.6;
     reasons.push("Lot size available for both");
   } else if (w.lot > 0) {
-    negativeReasons.push("Lot size unknown");
+    const gap = specificationGap({
+      label: "lot size",
+      subjectKnown: Boolean(subjectFacts),
+      comparableKnown: Boolean(rowFacts),
+    });
+    if (gap) negativeReasons.push(gap);
   }
 
   if (w.age > 0 && subject.yearBuilt && row.yearBuilt) {
@@ -586,10 +599,12 @@ export async function findAdvancedCompsFromSubject(input: {
   let chosenSold: ListingRow[] = [];
   let chosenComp: ListingRow[] = [];
   let candidateCount = 0;
+  let firstPassSold = 0;
 
   const passes = input.criteria
     ? studioPasses(input.criteria)
     : CMA_ENGINE_CONFIG.passes;
+  const limits = resolveSelectionLimits(input.criteria);
   let winningPass = passes[0]!;
   const area = searchBox({
     boundary: input.criteria?.boundary,
@@ -660,10 +675,10 @@ export async function findAdvancedCompsFromSubject(input: {
     chosenComp = filtered.filter(
       (r) => r.status === "ACTIVE" || r.status === "SOLD_CONDITIONAL",
     );
-    if (chosenSold.length >= CMA_ENGINE_CONFIG.minStrongSoldForGood) break;
+    if (widenStage === passes[0]!.stage) firstPassSold = chosenSold.length;
+    if (chosenSold.length >= limits.soldLimit) break;
   }
 
-  const limits = resolveSelectionLimits(input.criteria);
   const rankedSold = chosenSold
     .map((row) => {
       const s = scoreCandidate(subject, row, now);
@@ -707,12 +722,25 @@ export async function findAdvancedCompsFromSubject(input: {
     ...rankedComp.slice(limits.competitionLimit, limits.competitionLimit + 8),
   ];
   const selectedComps = [...soldFlagged, ...scoredComp];
-  const analysis = buildAnalysis(
-    soldFlagged,
-    scoredComp.filter((c) => c.role === "ACTIVE"),
-    scoredComp.filter((c) => c.role === "CONDITIONAL"),
-    widenStage,
-  );
+  const expansionNote = boundaryNote({
+    polygon: polygon != null,
+    stage: winningPass.stage as 1 | 2 | 3,
+    maxKm: winningPass.maxKm,
+    maxSoldAgeDays: winningPass.maxSoldAgeDays,
+    requested: limits.soldLimit,
+    found: chosenSold.length,
+    firstPassFound: firstPassSold,
+    propertyType: subject.propertyType,
+  });
+  const analysis = {
+    ...buildAnalysis(
+      soldFlagged,
+      scoredComp.filter((c) => c.role === "ACTIVE"),
+      scoredComp.filter((c) => c.role === "CONDITIONAL"),
+      widenStage,
+    ),
+    expansionNote,
+  };
 
   const summaryParts = [
     analysis.limitedInventory
@@ -734,12 +762,7 @@ export async function findAdvancedCompsFromSubject(input: {
     alternates,
     analysis,
     candidateCount,
-    expansionNote: boundaryNote({
-      polygon: polygon != null,
-      stage: winningPass.stage as 1 | 2 | 3,
-      maxKm: winningPass.maxKm,
-      maxSoldAgeDays: winningPass.maxSoldAgeDays,
-    }),
+    expansionNote,
     summary: summaryParts.join(". "),
   };
 }

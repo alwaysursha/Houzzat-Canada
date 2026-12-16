@@ -285,6 +285,7 @@ function cmaShareOverrideCopy(
 }
 
 function money(n: number) {
+  if (!Number.isFinite(n)) return "—";
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
     currency: "CAD",

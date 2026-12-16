@@ -59,6 +59,7 @@ export type CmaPresentationComp = {
   adjustmentAmount: number | null;
   adjustmentReason: string | null;
   adjustedPrice: number | null;
+  brokerageName: string | null;
 };
 
 export type CmaPresentationField = {
@@ -143,6 +144,8 @@ export type CmaPresentationDto = {
   mlsDisclaimer: string;
   platformCredit: string;
   photoNotice: string | null;
+  /** Synthetic inventory. Real MLS reports leave this false. */
+  testDocument: boolean;
 };
 
 function absUrl(url: string | null | undefined, origin: string): string | null {
@@ -231,8 +234,17 @@ function mapComp(
       : null;
   const pps = pricePerSqft(soldEvidence, c.property.sqft);
   const matchParts = [...c.reasons.slice(0, 4)];
-  if (c.negativeReasons.length) {
-    matchParts.push(`Differs: ${c.negativeReasons.slice(0, 2).join("; ")}`);
+  const missingFacts = c.negativeReasons.filter((reason) =>
+    reason.includes("was not recorded"),
+  );
+  const differences = c.negativeReasons.filter(
+    (reason) => !reason.includes("was not recorded"),
+  );
+  if (differences.length) {
+    matchParts.push(`Differs: ${differences.slice(0, 2).join("; ")}`);
+  }
+  if (missingFacts.length) {
+    matchParts.push(missingFacts.slice(0, 2).join("; "));
   }
   return {
     mlsNumber: c.mlsNumber,
@@ -265,6 +277,8 @@ function mapComp(
     adjustmentAmount: c.adjustmentAmount ?? null,
     adjustmentReason: c.adjustmentReason ?? null,
     adjustedPrice: soldEvidencePrice(c),
+    brokerageName:
+      c.source === "AGENT" ? null : c.property.brokerageName?.trim() || null,
   };
 }
 
@@ -353,7 +367,9 @@ function comparisonRows(
 function searchCriteria(
   subject: CmaSubjectSnapshot,
   widened: boolean,
+  expansionNote?: string | null,
 ): string | null {
+  if (expansionNote) return expansionNote;
   const session = subject.studioSession;
   const expansion = widened
     ? "Search criteria were widened."
@@ -398,6 +414,7 @@ export type BuildCmaPresentationInput = {
   subjectPhotoUrls?: string[];
   siteOrigin?: string;
   photoNotice?: string | null;
+  testDocument?: boolean;
 };
 
 export function buildCmaPresentationDto(
@@ -468,7 +485,11 @@ export function buildCmaPresentationDto(
       sqft: fallbackSubject.sqft,
       listPrice: fallbackSubject.listPrice,
     },
-    searchCriteria: searchCriteria(fallbackSubject, searchWidened),
+    searchCriteria: searchCriteria(
+      fallbackSubject,
+      searchWidened,
+      analysis?.expansionNote,
+    ),
     analysis: {
       soldCompCount: analysis?.soldCompCount ?? live.soldCount,
       activeCompCount:
@@ -549,6 +570,7 @@ export function buildCmaPresentationDto(
     mlsDisclaimer: MLS_DISCLAIMER_TEXT,
     platformCredit: footer.platformCredit.label || POWERED_BY_HOUZZATPRO_LABEL,
     photoNotice: input.photoNotice?.trim() || null,
+    testDocument: input.testDocument === true,
   };
 }
 

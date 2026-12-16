@@ -6,6 +6,10 @@
 import { formatPrice } from "@/lib/listings/constants";
 import type { CmaPresentationComp, CmaPresentationDto } from "@/lib/cma/presentation";
 import { reportPalette } from "@/lib/cma/report-theme";
+import {
+  rangeChartPlacement,
+  recommendationRangeRelationship,
+} from "@/lib/cma/valuation";
 
 function esc(value: unknown): string {
   const s = typeof value === "string" ? value : value == null ? "" : String(value);
@@ -145,40 +149,51 @@ function rangeBar(dto: CmaPresentationDto): string {
   ) {
     return "";
   }
-  const points = [
-    analysis.actualLow,
-    analysis.actualHigh,
-    analysis.adjustedLow,
-    analysis.adjustedHigh,
-    analysis.indicatedLow,
-    analysis.indicatedHigh,
+  const placed = rangeChartPlacement({
+    indicatedLow: analysis.indicatedLow,
+    indicatedHigh: analysis.indicatedHigh,
     recommended,
-  ].filter((value): value is number => value != null && Number.isFinite(value));
-  const floor = Math.min(...points);
-  const ceiling = Math.max(...points);
-  const span = ceiling - floor;
-  if (span <= 0) return "";
-  const place = (value: number) => ((value - floor) / span) * 100;
-  const left = place(analysis.indicatedLow);
-  const right = place(analysis.indicatedHigh);
+    extras: [
+      analysis.actualLow,
+      analysis.actualHigh,
+      analysis.adjustedLow,
+      analysis.adjustedHigh,
+    ],
+  });
+  if (!placed) return "";
+  const left = placed.indicatedLeft;
+  const right = placed.indicatedRight;
   const width = Math.max(right - left, 2);
   const mid = left + width / 2;
+  const mark = placed.marker;
   const marker =
-    recommended != null
-      ? `<i class="marker" style="left:${place(recommended).toFixed(2)}%"></i>`
-      : "";
+    mark == null
+      ? ""
+      : `<i class="marker" style="left:${mark.toFixed(2)}%"></i>`;
+  const markShift = mark == null ? "" : mark > 72 ? "transform:translateX(-100%);" : mark >= 28 ? "transform:translateX(-50%);" : "";
+  const markLabel =
+    mark == null
+      ? ""
+      : `<span class="range-label" style="left:${mark.toFixed(2)}%;top:16px;font-weight:700;${markShift}">${esc(money(recommended))}</span>`;
   const midLabel =
     width > 36
       ? `<span class="range-label mid" style="left:${mid.toFixed(2)}%">Indicated range</span>`
       : "";
+  const relationship =
+    recommendationRangeRelationship(
+      recommended,
+      analysis.indicatedLow,
+      analysis.indicatedHigh,
+    ) ?? "The bar is the system-supported indicated range.";
   return `<div class="range">
     <div class="range-track"><b style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></b>${marker}</div>
     <div class="range-scale">
       <span class="range-label lo" style="left:${left.toFixed(2)}%">${esc(money(analysis.indicatedLow))}</span>
       ${midLabel}
       <span class="range-label hi" style="left:${right.toFixed(2)}%">${esc(money(analysis.indicatedHigh))}</span>
+      ${markLabel}
     </div>
-    <p class="range-caption">The bar is the system-supported indicated range. The mark is the recommended listing price.</p>
+    <p class="range-caption" style="margin-top:18px">The bar is the system-supported indicated range. ${esc(relationship)}</p>
   </div>`;
 }
 
@@ -192,6 +207,9 @@ function cover(dto: CmaPresentationDto): string {
     ? `<p class="client">Prepared for ${esc(dto.preparedForName)}</p>`
     : "";
   const identity = brandLockup(dto);
+  const testBanner = dto.testDocument
+    ? `<p class="quiet">Test document. Synthetic listing data. Not for client delivery.</p>`
+    : "";
   const agent = `<div class="agent-block">${agentIdentity(
     dto,
     `<p class="quiet">${esc(dto.preparedAt)}</p>`,
@@ -199,6 +217,7 @@ function cover(dto: CmaPresentationDto): string {
   if (!coverPhoto) {
     return `<section class="cover">
       ${identity}
+      ${testBanner}
       <h1 class="report-title">Comparative Market Analysis</h1>
       <h2 class="address">${esc(address)}</h2>
       ${client}
@@ -216,6 +235,7 @@ function cover(dto: CmaPresentationDto): string {
   }
   return `<section class="cover has-photo">
     ${identity}
+    ${testBanner}
     <h1 class="report-title">Comparative Market Analysis</h1>
     <figure class="hero">
       ${coverPhoto}
@@ -326,6 +346,7 @@ function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): strin
     <div class="card-copy">
       <h3>${esc([comp.addressLine, comp.city].filter(Boolean).join(", "))}</h3>
       ${comp.source === "AGENT" ? `<p class="quiet">Agent-provided. Not an MLS record.</p>` : ""}
+      ${comp.brokerageName ? `<p class="quiet">Listing brokerage ${esc(comp.brokerageName)}</p>` : ""}
       ${price}
       ${kind === "sold" && comp.listPrice > 0 ? `<p class="asking">Original asking ${esc(money(comp.listPrice))}</p>` : ""}
       ${specs([

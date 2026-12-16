@@ -1,19 +1,26 @@
+import Link from "next/link";
 import { CmaStudioClient } from "@/components/agent/CmaStudioClient";
 
 export const metadata = { title: "CMA Studio" };
 
-export default function CmaStudioPage() {
+export default async function CmaStudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string; address?: string }>;
+}) {
+  const params = await searchParams;
+  const initialMode =
+    params.mode === "manual" || params.mode === "auto" ? params.mode : null;
+  const initialAddress = params.address?.trim() || null;
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-4xl text-ink">CMA Studio</h1>
-        <p className="mt-2 max-w-2xl text-sm text-ink/60">
-          Prepare a workspace CMA from an MLS record, a previous listing, or a
-          property that has never been listed. Manual properties stay on this
-          report.
-        </p>
+    <div className="min-w-0 space-y-4">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <h1 className="font-display text-3xl text-ink sm:text-4xl">CMA Studio</h1>
+        <Link href="/agent/cma" className="shrink-0 text-sm text-canopy">
+          Saved reports
+        </Link>
       </div>
-      <CmaStudioClient />
+      <CmaStudioClient initialMode={initialMode} initialAddress={initialAddress} />
     </div>
   );
 }
