@@ -33,6 +33,8 @@ export async function sendCmaEmailToLead(input: {
   actorUserId: string;
   role: WorkspaceMemberRole;
   pdfAttachment?: { filename: string; bytes: Uint8Array } | null;
+  invitationOnly?: boolean;
+  skipActivity?: boolean;
 }): Promise<SendCmaEmailResult> {
   const report = await prisma.cmaReport.findFirst({
     where: { id: input.cmaId, workspaceId: input.workspaceId },
@@ -176,10 +178,12 @@ export async function sendCmaEmailToLead(input: {
     subjectAddress: report.subjectAddress ?? report.city,
     subjectCity: report.city,
     cmaUrl,
-    recommendedListPrice: report.recommendedListPrice,
+    ...(input.invitationOnly
+      ? { invitationOnly: true }
+      : { recommendedListPrice: report.recommendedListPrice }),
     ...preferenceFooterFields(chrome),
     ...(leadMail?.chrome ?? {}),
-    publishedCmaShareTemplate: publishedCmaShare,
+    ...(input.invitationOnly ? {} : { publishedCmaShareTemplate: publishedCmaShare }),
   });
 
   const result = await sendAndLogClientEmail({
@@ -191,14 +195,15 @@ export async function sendCmaEmailToLead(input: {
     mlsNumber: report.subjectMls ?? report.listingMls,
     organizationId: lead.organizationId,
     replyTo: report.agent.email || tenantBrand?.replyTo || null,
-    attachments: input.pdfAttachment
-      ? [
-          {
-            filename: input.pdfAttachment.filename,
-            content: Buffer.from(input.pdfAttachment.bytes),
-          },
-        ]
-      : undefined,
+    attachments:
+      input.invitationOnly || !input.pdfAttachment
+        ? undefined
+        : [
+            {
+              filename: input.pdfAttachment.filename,
+              content: Buffer.from(input.pdfAttachment.bytes),
+            },
+          ],
   });
 
   if (!result.ok) {
@@ -210,14 +215,16 @@ export async function sendCmaEmailToLead(input: {
     };
   }
 
-  await prisma.leadActivity.create({
-    data: {
-      leadId: lead.id,
-      type: "cma_emailed",
-      body: `CMA emailed: ${report.subjectAddress ?? report.city} — ${cmaUrl}`,
-      userId: input.actorUserId,
-    },
-  });
+  if (!input.skipActivity) {
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: "cma_invitation_sent",
+        body: "CMA invitation sent by email.",
+        userId: input.actorUserId,
+      },
+    });
+  }
 
   return {
     ok: true,

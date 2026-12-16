@@ -21,6 +21,7 @@ import {
   parseSelectedComps,
   parseSubjectSnapshot,
 } from "@/lib/cma/schema";
+import { retainServerShareState } from "@/lib/cma/share-grant";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -137,7 +138,9 @@ export async function POST(request: Request, ctx: Ctx) {
     const updated = await prisma.cmaReport.update({
       where: { id: report.id },
       data: {
-        subjectSnapshot: found.subject as unknown as Prisma.InputJsonValue,
+        subjectSnapshot: (snapshot
+          ? retainServerShareState(snapshot, found.subject)
+          : found.subject) as unknown as Prisma.InputJsonValue,
         selectedComps: {
           version: CMA_JSON_VERSION,
           items: merged,

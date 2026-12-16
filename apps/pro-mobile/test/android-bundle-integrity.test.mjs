@@ -103,7 +103,7 @@ const locksPreviousCandidate = packagingAllowed(
 assert.equal(locksPreviousCandidate.ok, false);
 const currentRelease = packagingAllowed(gradle, sha256("new-release"), "production");
 assert.equal(currentRelease.ok, true, currentRelease.failures.join("\n"));
-assert.equal(currentRelease.production.versionCode, "20026");
+assert.equal(currentRelease.production.versionCode, "20027");
 const devBundle = packagingAllowed(gradle, sha256("new-dev-bundle"), "dev");
 assert.equal(devBundle.ok, true, devBundle.failures.join("\n"));
 const productionStillLocked = packagingAllowed(

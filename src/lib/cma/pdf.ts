@@ -190,7 +190,10 @@ export async function generateCmaPdfForReport(input: {
       phone: report.agent.agentProfile?.phone ?? null,
       designation: report.agent.agentProfile?.designation ?? null,
     },
-    preparedForName: report.lead?.customer?.name ?? null,
+    preparedForName:
+      parseSubjectSnapshot(report.subjectSnapshot)?.recipientName?.trim() ||
+      report.lead?.customer?.name ||
+      null,
     subjectPhotoUrl,
     subjectPhotoUrls,
     siteOrigin: SITE_URL,

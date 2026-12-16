@@ -5,12 +5,11 @@
  */
 
 import { NextResponse } from "next/server";
+import { decidePublicCmaAccess } from "@/lib/cma/public-cma-access";
 import { reportForPublicDelivery } from "@/lib/cma/published-revision";
 import { parseSubjectSnapshot } from "@/lib/cma/schema";
-import { shareLinkState } from "@/lib/cma/share-access";
 import { subjectPhotoKeyMatches } from "@/lib/cma/subject-photo";
 import { getChatMediaObject } from "@/lib/chat/voice-notes/storage";
-import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
@@ -18,24 +17,22 @@ type Ctx = { params: Promise<{ token: string; photoId: string }> };
 
 export async function GET(_request: Request, ctx: Ctx) {
   const { token, photoId } = await ctx.params;
-  const report = await prisma.cmaReport.findUnique({ where: { token } });
-  if (!report?.workspaceId) {
+  const decision = await decidePublicCmaAccess(token);
+  if (!decision || decision.denial || !decision.report.workspaceId) {
     return NextResponse.json({ error: "Photo not found" }, { status: 404 });
   }
-  const snapshot = parseSubjectSnapshot(report.subjectSnapshot);
+  const report = decision.report;
+  const workspaceId = report.workspaceId;
+  if (!workspaceId) {
+    return NextResponse.json({ error: "Photo not found" }, { status: 404 });
+  }
   const delivered = parseSubjectSnapshot(reportForPublicDelivery(report).subjectSnapshot);
-  const access = shareLinkState({
-    revokedAt: report.revokedAt,
-    shareExpiresAt: snapshot?.shareExpiresAt,
-    now: new Date(),
-  });
   const photo = delivered?.photos?.find((item) => item.id === photoId);
   if (
-    access !== "open" ||
     !photo ||
     !subjectPhotoKeyMatches({
       objectKey: photo.objectKey,
-      workspaceId: report.workspaceId,
+      workspaceId,
       reportId: report.id,
       photoId,
     })

@@ -27,6 +27,8 @@ import {
 } from "@/lib/cma/schema";
 import { valuateSoldComparables } from "@/lib/cma/valuation";
 import { prisma } from "@/lib/prisma";
+import { recordCmaCreated, recordCmaTimeline } from "@/lib/cma/issue-invitation";
+import { applyAgentSnapshotEdit, readShareGrant, subjectForAgent } from "@/lib/cma/share-grant";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
 
 export const runtime = "nodejs";
@@ -59,6 +61,7 @@ const patchSchema = z.object({
   recommendationNote: z.string().max(4000).nullable().optional(),
   narrative: z.string().max(8000).nullable().optional(),
   studioSession: cmaStudioSessionSchema.optional(),
+  recipientName: z.string().trim().max(120).nullable().optional(),
   revoke: z.literal(true).optional(),
   restoreShare: z.literal(true).optional(),
 }).refine((value) => !(value.revoke && value.restoreShare), {
@@ -139,7 +142,9 @@ export async function GET(request: Request, ctx: Ctx) {
     recommendedListPrice: report.recommendedListPrice,
     recommendationNote: report.recommendationNote,
     narrative: report.narrative,
-    subject: parseSubjectSnapshot(report.subjectSnapshot),
+    subject: subjectForAgent(parseSubjectSnapshot(report.subjectSnapshot)),
+    recipientName: parseSubjectSnapshot(report.subjectSnapshot)?.recipientName ?? null,
+    invitationExpiresAt: readShareGrant(parseSubjectSnapshot(report.subjectSnapshot))?.expiresAt ?? null,
     selectedComps: parseSelectedComps(report.selectedComps),
     analysis: analysisForClients(report),
   });
@@ -245,16 +250,19 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
   const items = parsed.data.selectedComps;
   const analysis = items ? analyzeSelectedComps(items) : undefined;
+  const leadChanged =
+    parsed.data.leadId !== undefined && parsed.data.leadId !== loaded.report.leadId;
   let nextSnapshot: Prisma.InputJsonValue | undefined;
-  if (parsed.data.studioSession) {
+  if (parsed.data.studioSession || parsed.data.recipientName !== undefined || leadChanged) {
     const snapshot = parseSubjectSnapshot(loaded.report.subjectSnapshot);
     if (!snapshot) {
       return NextResponse.json({ error: "CMA not found" }, { status: 404 });
     }
-    nextSnapshot = {
-      ...snapshot,
+    nextSnapshot = applyAgentSnapshotEdit(snapshot, {
       studioSession: parsed.data.studioSession,
-    } as unknown as Prisma.InputJsonValue;
+      recipientName: parsed.data.recipientName,
+      leadChanged,
+    }) as unknown as Prisma.InputJsonValue;
   }
   const updated = await prisma.cmaReport.update({
     where: { id: loaded.report.id },
@@ -285,9 +293,25 @@ export async function PATCH(request: Request, ctx: Ctx) {
       ...(nextSnapshot ? { subjectSnapshot: nextSnapshot } : {}),
     },
   });
+  if (leadChanged && parsed.data.leadId) {
+    await recordCmaCreated({
+      leadId: parsed.data.leadId,
+      reportId: loaded.report.id,
+      actorUserId: loaded.agent.user.id,
+    });
+  }
+  if (parsed.data.revoke && updated.leadId) {
+    await recordCmaTimeline({
+      leadId: updated.leadId,
+      actorUserId: loaded.agent.user.id,
+      type: "cma_invitation_revoked",
+      body: "CMA invitation revoked.",
+    });
+  }
   return NextResponse.json({
     updatedAt: updated.updatedAt.toISOString(),
     revoked: Boolean(updated.revokedAt),
     analysis: analysis ?? loaded.report.analysis,
+    invitationExpiresAt: readShareGrant(parseSubjectSnapshot(updated.subjectSnapshot))?.expiresAt ?? null,
   });
 }

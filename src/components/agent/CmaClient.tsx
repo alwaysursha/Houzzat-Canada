@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 type ListingOpt = {
   mlsNumber: string;
@@ -29,7 +28,6 @@ export function CmaClient({ listings }: { listings: ListingOpt[] }) {
   const [mls, setMls] = useState(listings[0]?.mlsNumber ?? "");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
 
@@ -73,9 +71,8 @@ export function CmaClient({ listings }: { listings: ListingOpt[] }) {
       setMessage(data.error ?? "Could not generate CMA.");
       return;
     }
-    setShareUrl(data.shareUrl ?? null);
     setSummary(data.summary ?? null);
-    setMessage("CMA draft ready.");
+    setMessage("Draft saved. Open CMA Studio to download the PDF or invite a lead.");
     await loadReports();
   }
 
@@ -101,19 +98,9 @@ export function CmaClient({ listings }: { listings: ListingOpt[] }) {
         </Button>
         {message ? <p className="text-sm text-ink/65">{message}</p> : null}
         {summary ? <p className="text-sm text-ink/80">{summary}</p> : null}
-        {shareUrl ? (
-          <div className="space-y-2">
-            <Input readOnly value={shareUrl} />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void navigator.clipboard.writeText(shareUrl)}
-            >
-              Copy share link
-            </Button>
-          </div>
-        ) : null}
+        <Link href="/agent/cma/studio" className="text-sm text-canopy">
+          Open CMA Studio
+        </Link>
       </div>
 
       <section className="space-y-3">
@@ -127,8 +114,8 @@ export function CmaClient({ listings }: { listings: ListingOpt[] }) {
               <span>
                 {r.subjectAddress ?? "Subject"} · {r.city}
               </span>
-              <Link href={`/cma/${r.token}`} className="text-canopy">
-                Open →
+              <Link href="/agent/cma/studio" className="text-canopy">
+                Studio
               </Link>
             </li>
           ))}
@@ -137,8 +124,7 @@ export function CmaClient({ listings }: { listings: ListingOpt[] }) {
           ) : null}
         </ul>
         <p className="text-xs text-ink/45">
-          Draft for internal sharing. Sold comps reflect inventory with sold
-          prices — review VOW display rules before sending to clients.
+          Download the PDF from CMA Studio. A client link works only after you invite that lead.
         </p>
       </section>
     </div>

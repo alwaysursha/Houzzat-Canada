@@ -23,7 +23,6 @@ import {
   saveCmaPdfToDevice,
   shareCmaPdf,
 } from "../lib/cma-pdf-native";
-import { cmaNativeShare, cmaWhatsAppHref } from "../../../../src/lib/cma/studio-share";
 import { CmaStudioScreen } from "./CmaStudioScreen";
 
 
@@ -51,6 +50,7 @@ type CmaDetail = {
   recommendationNote: string | null;
   narrative: string | null;
   leadId: string | null;
+  recipientName?: string | null;
   analysis: {
     confidence: string;
     soldCompCount: number;
@@ -101,6 +101,7 @@ export function CmaScreen({ onBack }: Props) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const pdfInFlight = useRef(false);
   const [leadId, setLeadId] = useState("");
+  const [recipientName, setRecipientName] = useState("");
   const [manualAddress, setManualAddress] = useState("");
   const [manualCity, setManualCity] = useState("");
   const [manualLat, setManualLat] = useState("");
@@ -151,6 +152,7 @@ export function CmaScreen({ onBack }: Props) {
       );
       setRecNote(d.recommendationNote ?? "");
       setLeadId(d.leadId ?? "");
+      setRecipientName(d.recipientName ?? "");
     } finally {
       setLoading(false);
     }
@@ -167,6 +169,7 @@ export function CmaScreen({ onBack }: Props) {
       const res = await mobileApiClient.post<{ id?: string }>("/cma", {
         subjectMls: mls,
         ...(leadId.trim() ? { leadId: leadId.trim() } : {}),
+        recipientName: recipientName.trim() || null,
       });
       if (!res.ok) {
         Alert.alert("Couldn't create CMA", res.message || "Try again");
@@ -238,7 +241,8 @@ export function CmaScreen({ onBack }: Props) {
       const res = await mobileApiClient.patch(`/cma/${detail.id}`, {
         recommendedListPrice: price,
         recommendationNote: recNote.trim() || null,
-        ...(leadId.trim() ? { leadId: leadId.trim() } : {}),
+        leadId: leadId.trim() || null,
+        recipientName: recipientName.trim() || null,
       });
       if (!res.ok) {
         Alert.alert("Couldn't save", res.message || "Try again");
@@ -261,8 +265,8 @@ export function CmaScreen({ onBack }: Props) {
       return;
     }
     Alert.alert(
-      "Email CMA?",
-      "This sends a tenant-branded email with the secure CMA link. CASL consent is required.",
+      "Email invitation?",
+      "This emails a secure link only. Sold prices and the PDF are not attached.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -285,7 +289,7 @@ export function CmaScreen({ onBack }: Props) {
                   Alert.alert("Couldn't email", res.message || "Try again");
                   return;
                 }
-                Alert.alert("Sent", "CMA email queued / logged.");
+                Alert.alert("Sent", "Invitation emailed. It contains the secure link and no sold data.");
               } finally {
                 setEmailing(false);
               }
@@ -296,30 +300,52 @@ export function CmaScreen({ onBack }: Props) {
     );
   };
 
-  const shareReportLink = async () => {
-    if (!detail?.shareUrl) return;
-    const payload = cmaNativeShare({
-      address: detail.subjectAddress ?? "this property",
-      url: detail.shareUrl,
-    });
-    await Share.share({
-      title: payload.title,
-      message: payload.text,
-      url: payload.url,
-    });
+  const sendInvitation = async (
+    channel: "email" | "sms" | "whatsapp" | "chat" | "link",
+    renew = false,
+  ) => {
+    if (!detail) return;
+    if (!leadId.trim() && !detail.leadId) {
+      Alert.alert(
+        "Lead required",
+        "Attach a lead before sending an invitation. Download the PDF for a standalone report.",
+      );
+      return;
+    }
+    const res = await mobileApiClient.post<{
+      message?: string;
+      url?: string;
+      whatsAppHref?: string | null;
+    }>(`/cma/${detail.id}/invitation`, renew ? { channel: "link", renew: true } : { channel });
+    if (!res.ok) {
+      Alert.alert("Invitation not sent", res.message || "Try again");
+      return;
+    }
+    const body = res.data as {
+      data?: { message?: string; url?: string; whatsAppHref?: string | null };
+    };
+    const data = body.data;
+    if (channel === "whatsapp" && data?.whatsAppHref) {
+      try {
+        await Linking.openURL(data.whatsAppHref);
+      } catch {
+        Alert.alert("WhatsApp", "This device could not open WhatsApp.");
+      }
+    } else if (channel === "link" && data?.url && !renew) {
+      await Share.share({ message: data.url });
+    }
+    Alert.alert("Invitation", data?.message || "Invitation ready.");
   };
 
-  const shareWhatsApp = async () => {
-    if (!detail?.shareUrl) return;
-    const href = cmaWhatsAppHref({
-      url: detail.shareUrl,
-      address: detail.subjectAddress ?? "this property",
-    });
-    try {
-      await Linking.openURL(href);
-    } catch {
-      Alert.alert("WhatsApp", "This device could not open the share link.");
+  const revokeInvitation = async () => {
+    if (!detail) return;
+    const res = await mobileApiClient.patch(`/cma/${detail.id}`, { revoke: true });
+    if (!res.ok) {
+      Alert.alert("Couldn't revoke", res.message || "Try again");
+      return;
     }
+    Alert.alert("Revoked", "The invitation is revoked. This report remains available to you.");
+    await openDetail(detail.id);
   };
 
   const fetchPdfBytes = async (): Promise<
@@ -528,7 +554,14 @@ export function CmaScreen({ onBack }: Props) {
           />
           <TextInput
             style={styles.input}
-            placeholder="Lead ID (optional, required to email)"
+            placeholder="Recipient name (optional)"
+            value={recipientName}
+            onChangeText={setRecipientName}
+            placeholderTextColor="#94A3B8"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Lead ID (optional, required to invite)"
             value={leadId}
             onChangeText={setLeadId}
             autoCapitalize="none"
@@ -549,7 +582,7 @@ export function CmaScreen({ onBack }: Props) {
             disabled={emailing || pdfBusy}
           >
             <Text style={styles.secondaryBtnText}>
-              {emailing ? "Sending…" : "Email CMA"}
+              {emailing ? "Sending…" : "Email invitation"}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -581,25 +614,50 @@ export function CmaScreen({ onBack }: Props) {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.secondaryBtn}
-            onPress={() => void shareReportLink()}
+            onPress={() => void sendInvitation("link")}
             disabled={pdfBusy || emailing}
           >
-            <Text style={styles.secondaryBtnText}>Share link</Text>
+            <Text style={styles.secondaryBtnText}>Secure link</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.secondaryBtn}
-            onPress={() => void shareWhatsApp()}
+            onPress={() => void sendInvitation("whatsapp")}
             disabled={pdfBusy || emailing}
           >
-            <Text style={styles.secondaryBtnText}>WhatsApp</Text>
+            <Text style={styles.secondaryBtnText}>WhatsApp invitation</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void sendInvitation("sms")}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>SMS invitation</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void sendInvitation("chat")}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>CRM chat invitation</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void sendInvitation("link", true)}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>Renew access</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => void revokeInvitation()}
+            disabled={pdfBusy || emailing}
+          >
+            <Text style={styles.secondaryBtnText}>Revoke invitation</Text>
           </TouchableOpacity>
           <Text style={styles.disclaimer}>
-            Market analysis for discussion — not a formal appraisal. PDF uses
-            the saved CMA (not live re-scoring). The PDF is created only when
-            the rendering account accepts the request.
-          </Text>
-          <Text style={styles.meta} selectable>
-            Share: {detail.shareUrl}
+            Market analysis for discussion — not a formal appraisal. Download
+            the PDF for a standalone report. A client invitation contains the
+            secure link only.
           </Text>
         </ScrollView>
       </View>
@@ -639,7 +697,7 @@ export function CmaScreen({ onBack }: Props) {
           </TouchableOpacity>
           <Text style={styles.intro}>
             Find best sold comparables, review competition, set your recommended
-            list price, then email a tenant-branded CMA link.
+            list price, then download the PDF or invite a lead.
           </Text>
 
           <View style={styles.card}>

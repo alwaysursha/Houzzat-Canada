@@ -1,0 +1,20 @@
+# The Vercel CLI does not apply .gitignore. These paths are local build
+# output and signing material, not web runtime files.
+
+apps/pro-mobile/android/app/build/
+apps/pro-mobile/android/build/
+apps/pro-mobile/android/.gradle/
+apps/pro-mobile/android/local.properties
+apps/pro-mobile/android/keystore.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Local Cloudflare and TypeScript caches.
+.wrangler/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local private chat media is created at runtime and is not a deployment asset.
+private/chat-media/

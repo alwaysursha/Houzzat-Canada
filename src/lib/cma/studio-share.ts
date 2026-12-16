@@ -79,10 +79,10 @@ export function deliveryReadiness(input: {
   }
   if (!input.leadId) {
     return {
-      canShare: true,
+      canShare: false,
       canEmail: false,
-      shareBlock: null,
-      emailBlock: "Select a CRM client with email consent before sending.",
+      shareBlock: "Download the PDF for a standalone report. Attach a lead before sending a client invitation.",
+      emailBlock: "Attach a lead before sending a client invitation.",
     };
   }
   return {

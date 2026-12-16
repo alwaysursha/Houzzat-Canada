@@ -12,9 +12,13 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CHAT_MEDIA_STORAGE_NOT_CONFIGURED } from "@/lib/chat/voice-notes/constants";
+import {
+  deleteLocalChatMedia,
+  getLocalChatMedia,
+  putLocalChatMedia,
+} from "@/lib/chat/voice-notes/storage-local";
 import { tryGetCloudflareEnvAsync } from "@/lib/runtime/cloudflare-context";
 import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
@@ -333,29 +337,6 @@ function createPrivateR2S3Bucket(config: {
   };
 }
 
-async function putLocal(objectKey: string, bytes: Uint8Array): Promise<void> {
-  const full = path.join(localRootDir(), objectKey);
-  await mkdir(path.dirname(full), { recursive: true });
-  await writeFile(full, bytes);
-}
-
-async function getLocal(objectKey: string): Promise<Uint8Array | null> {
-  try {
-    const full = path.join(localRootDir(), objectKey);
-    return await readFile(full);
-  } catch {
-    return null;
-  }
-}
-
-async function deleteLocal(objectKey: string): Promise<void> {
-  try {
-    await unlink(path.join(localRootDir(), objectKey));
-  } catch {
-    // best-effort cleanup
-  }
-}
-
 export function chatMediaStorageConfiguredSyncHint(): {
   configured: boolean;
   mode: "r2-binding" | "r2-s3" | "local-dev" | "missing";
@@ -401,7 +382,7 @@ export async function putChatMediaObject(input: {
   if (isProductionRuntime() || isIsolatedCmaStagingRuntime()) {
     throw new ChatMediaStorageNotConfiguredError();
   }
-  await putLocal(input.objectKey, input.bytes);
+  await putLocalChatMedia(localRootDir(), input.objectKey, input.bytes);
   return { objectKey: input.objectKey };
 }
 
@@ -421,7 +402,7 @@ export async function getChatMediaObject(input: {
   if (isProductionRuntime() || isIsolatedCmaStagingRuntime()) {
     throw new ChatMediaStorageNotConfiguredError();
   }
-  const bytes = await getLocal(input.objectKey);
+  const bytes = await getLocalChatMedia(localRootDir(), input.objectKey);
   if (!bytes) return null;
   return { bytes, contentType: null };
 }
@@ -436,5 +417,5 @@ export async function deleteChatMediaObject(objectKey: string): Promise<void> {
     throw new ChatMediaStorageNotConfiguredError();
   }
   if (isProductionRuntime()) return;
-  await deleteLocal(objectKey);
+  await deleteLocalChatMedia(localRootDir(), objectKey);
 }
