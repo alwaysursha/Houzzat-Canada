@@ -29,6 +29,7 @@ import { valuateSoldComparables } from "@/lib/cma/valuation";
 import { prisma } from "@/lib/prisma";
 import { recordCmaCreated, recordCmaTimeline } from "@/lib/cma/issue-invitation";
 import { applyAgentSnapshotEdit, readShareGrant, subjectForAgent } from "@/lib/cma/share-grant";
+import { attachListingBrokerages } from "@/lib/cma/comp-brokerage";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
 
 export const runtime = "nodejs";
@@ -122,7 +123,10 @@ export async function GET(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
   const report = loaded.report;
-  const brand = await resolveWorkspaceBrand(loaded.agent.workspaceId!);
+  const brand = await resolveWorkspaceBrand(loaded.agent.workspaceId!, {
+    scope: "workspace",
+  });
+  const selected = parseSelectedComps(report.selectedComps);
   return NextResponse.json({
     brand: {
       displayName: brand.displayName,
@@ -145,7 +149,9 @@ export async function GET(request: Request, ctx: Ctx) {
     subject: subjectForAgent(parseSubjectSnapshot(report.subjectSnapshot)),
     recipientName: parseSubjectSnapshot(report.subjectSnapshot)?.recipientName ?? null,
     invitationExpiresAt: readShareGrant(parseSubjectSnapshot(report.subjectSnapshot))?.expiresAt ?? null,
-    selectedComps: parseSelectedComps(report.selectedComps),
+    selectedComps: selected
+      ? { ...selected, items: await attachListingBrokerages(selected.items) }
+      : null,
     analysis: analysisForClients(report),
   });
 }
@@ -192,7 +198,10 @@ export async function POST(request: Request, ctx: Ctx) {
     ...found.selectedComps.filter((comp) => !agentIds.includes(comp.mlsNumber)),
     ...agentKept,
   ];
-  const analysis = analyzeSelectedComps(merged, found.analysis.widenStage);
+  const analysis = {
+    ...analyzeSelectedComps(merged, found.analysis.widenStage),
+    expansionNote: found.expansionNote,
+  };
   const updated = await prisma.cmaReport.update({
     where: { id: loaded.report.id },
     data: {
@@ -249,7 +258,15 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
   }
   const items = parsed.data.selectedComps;
-  const analysis = items ? analyzeSelectedComps(items) : undefined;
+  const previousAnalysis = parseCmaAnalysis(loaded.report.analysis);
+  const analysis = items
+    ? {
+        ...analyzeSelectedComps(items, previousAnalysis?.widenStage ?? 1),
+        ...(previousAnalysis?.expansionNote
+          ? { expansionNote: previousAnalysis.expansionNote }
+          : {}),
+      }
+    : undefined;
   const leadChanged =
     parsed.data.leadId !== undefined && parsed.data.leadId !== loaded.report.leadId;
   let nextSnapshot: Prisma.InputJsonValue | undefined;

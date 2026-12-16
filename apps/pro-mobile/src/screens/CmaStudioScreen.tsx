@@ -6,6 +6,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  Image,
   Linking,
   Platform,
   ScrollView,
@@ -32,11 +33,18 @@ import {
 import { CmaStudioMap, type CmaMapMarker } from "../components/CmaStudioMap";
 import { cmaStudioApiBase, defaultCmaStudioOrigin } from "../lib/cma-studio-api";
 import { isDevFlavor, isStagingMode } from "../lib/variant-flags";
+import { formatCad, parseCadAmount } from "../../../../src/lib/cma/money";
+import { recordedArea, recordedCount } from "../../../../src/lib/cma/recorded-fact";
 import { buildAgentComparable } from "../../../../src/lib/cma/studio-manual-comp";
 const LEAD_ATTESTATION =
   "I confirm I have documented the applicable permission or lawful basis to contact this lead.";
 
-const STEPS = ["Subject", "Details", "Comparables", "Adjust", "Pricing", "Preview", "Deliver"] as const;
+const STAGES = [
+  { label: "Property", step: 0 },
+  { label: "Comparables", step: 2 },
+  { label: "Valuation", step: 4 },
+  { label: "Report & Deliver", step: 5 },
+] as const;
 
 type Origin = "MLS" | "HISTORICAL" | "MANUAL";
 type SearchMode = "radius" | "polygon";
@@ -64,6 +72,7 @@ type Comp = {
     listPrice: number;
     beds: number | null;
     baths?: number | null;
+    sqft?: number | null;
     lat?: number | null;
     lng?: number | null;
   };
@@ -115,6 +124,11 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   const [city, setCity] = useState("");
   const [lat, setLat] = useState("");
   const [lng, setLng] = useState("");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [discoveryNote, setDiscoveryNote] = useState<string | null>(null);
+  const [discoveryFields, setDiscoveryFields] = useState<Array<{ label: string; value: string | null; source: string }>>([]);
+  const [discoveryPhoto, setDiscoveryPhoto] = useState<string | null>(null);
+  const [discoveryChoices, setDiscoveryChoices] = useState<Array<{ mlsNumber: string; addressLine: string; unitNumber: string | null; status: string }>>([]);
   const [testOrigin, setTestOrigin] = useState(defaultCmaStudioOrigin(Platform.OS));
   const [draftId, setDraftId] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -147,6 +161,76 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     return decision.base;
   }
 
+  async function discoverAddress(mls?: string) {
+    const apiBase = studioBase();
+    const query = (mls ?? address).trim();
+    if (!apiBase || query.length < 3) return;
+    const path = mls
+      ? `/cma/discover?mls=${encodeURIComponent(mls)}`
+      : `/cma/discover?q=${encodeURIComponent(query)}`;
+    const res = await mobileApiClient.get<unknown>(path, { apiBase });
+    if (!res.ok) {
+      setMessage(res.message || "Address lookup is unavailable.");
+      return;
+    }
+    const body = res.data as {
+      data?: {
+        ambiguous?: boolean;
+        candidates?: Array<{ mlsNumber: string; addressLine: string; unitNumber: string | null; status: string }>;
+        subject?: {
+          origin: Origin;
+          mlsNumber: string | null;
+          addressLine: string;
+          city: string;
+          propertyType: string | null;
+          beds: number | null;
+          baths: number | null;
+          sqft: number | null;
+          yearBuilt: number | null;
+          parkingSpaces: number | null;
+          garageType: string | null;
+          lotSizeArea: string | null;
+          lat: number | null;
+          lng: number | null;
+          location: { note: string };
+          photos: string[];
+          fields: Array<{ label: string; value: string | null; source: string }>;
+        } | null;
+      };
+    };
+    const result = body.data;
+    if (result?.ambiguous && result.candidates?.length) {
+      setDiscoveryChoices(result.candidates);
+      setDiscoveryNote("More than one property is at this address. Choose the unit.");
+      setMessage("Choose the unit before generating.");
+      return;
+    }
+    setDiscoveryChoices([]);
+    const subject = result?.subject;
+    if (!subject) {
+      setMessage("This address is not in MLS inventory, and its location could not be resolved.");
+      setDiscoveryNote(null);
+      return;
+    }
+    setAddress(subject.addressLine);
+    setCity(subject.city);
+    setOrigin(subject.origin);
+    setMlsNumber(subject.mlsNumber ?? "");
+    setPropertyType(subject.propertyType ?? "");
+    setBeds(subject.beds == null ? "" : String(subject.beds));
+    setBaths(subject.baths == null ? "" : String(subject.baths));
+    setSqft(subject.sqft == null ? "" : String(subject.sqft));
+    setYearBuilt(subject.yearBuilt == null ? "" : String(subject.yearBuilt));
+    setParking(subject.parkingSpaces == null ? "" : String(subject.parkingSpaces));
+    setGarage(subject.garageType ?? "");
+    setLotSize(subject.lotSizeArea ?? "");
+    setLat(subject.lat == null ? "" : String(subject.lat));
+    setLng(subject.lng == null ? "" : String(subject.lng));
+    setDiscoveryNote(subject.location.note);
+    setDiscoveryFields(subject.fields);
+    setDiscoveryPhoto(subject.photos[0] ?? null);
+  }
+
   async function saveDraft(nextStep = 2, originOverride?: Origin): Promise<{ id: string; updatedAt: string } | null> {
     const apiBase = studioBase();
     if (!apiBase) return null;
@@ -157,6 +241,10 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
     const chosen = originOverride ?? origin;
     const latitude = Number(lat);
     const longitude = Number(lng);
+    if (lat.trim() === "" || lng.trim() === "" || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      setMessage("Location is unresolved. Match an MLS listing before searching. A blank location is not sent as 0, 0.");
+      return null;
+    }
     const res = await mobileApiClient.post<{ id?: string; token?: string; updatedAt?: string }>(
       "/cma/draft",
       {
@@ -206,11 +294,10 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   }
 
   async function generateCma() {
-    setOrigin("MANUAL");
-    const saved = await saveDraft(2, "MANUAL");
+    const saved = await saveDraft(2);
     if (!saved) return;
     await findComps(saved);
-    setStep(3);
+    setStep(2);
     setMessage("Draft prepared. Review the comparables and confirm the recommended price before sharing.");
   }
 
@@ -376,10 +463,15 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   async function saveEdits() {
     const apiBase = studioBase();
     if (!apiBase || !draftId || !updatedAt) return;
+    const parsedPrice = parseCadAmount(price);
+    if (!parsedPrice.ok) {
+      setMessage(parsedPrice.message);
+      return;
+    }
     const res = await mobileApiClient.patch<{ updatedAt?: string }>(`/cma/${draftId}`, {
       expectedUpdatedAt: updatedAt,
       selectedComps: comps,
-      recommendedListPrice: price.trim() === "" ? null : Number(price),
+      recommendedListPrice: parsedPrice.amount,
       recommendationNote: note.trim() || null,
       leadId,
       recipientName: recipientName.trim() || null,
@@ -512,6 +604,11 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   }
 
   function addAgentComparable() {
+    const soldPrice = parseCadAmount(manualSold);
+    if (!soldPrice.ok) {
+      setMessage(soldPrice.message);
+      return;
+    }
     const built = buildAgentComparable({
       id: `agent-${Date.now().toString(36)}`,
       role: "SOLD",
@@ -524,7 +621,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
       lat: null,
       lng: null,
       listPrice: null,
-      soldPrice: optionalNumber(manualSold),
+      soldPrice: soldPrice.amount,
       soldAt: null,
       note: manualNote,
     });
@@ -560,6 +657,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
   });
   const subjectLat = Number(lat);
   const subjectLng = Number(lng);
+  const workflow = creationMode === "manual" || (creationMode === "auto" && step >= 2);
 
   return (
     <View style={styles.root}>
@@ -568,15 +666,15 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
         <Text style={styles.title}>CMA Studio</Text>
       </View>
       <ScrollView horizontal contentContainerStyle={styles.steps}>
-        {STEPS.map((label, index) => (
-          <TouchableOpacity key={label} onPress={() => {
-            setStep(index);
+        {STAGES.map((stage) => (
+          <TouchableOpacity key={stage.label} onPress={() => {
+            setStep(stage.step);
             const decision = cmaStudioApiBase(testOrigin);
             if (!decision.ok || !draftId || !updatedAt) return;
             void mobileApiClient.patch(`/cma/${draftId}`, {
               expectedUpdatedAt: updatedAt,
               studioSession: {
-                step: index,
+                step: stage.step,
                 searchMode,
                 radiusKm: Number(radiusKm) || 1.5,
                 soldAgeDays: Number(soldDays) || 90,
@@ -588,8 +686,8 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
               const body = res.data as { data?: { updatedAt?: string } };
               if (body.data?.updatedAt) setUpdatedAt(body.data.updatedAt);
             });
-          }} style={[styles.step, step === index && styles.stepOn]}>
-            <Text style={[styles.stepText, step === index && styles.stepTextOn]}>{index + 1} {label}</Text>
+          }} style={[styles.step, step === stage.step && styles.stepOn]}>
+            <Text style={[styles.stepText, step === stage.step && styles.stepTextOn]}>{stage.label}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -603,40 +701,55 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             </TouchableOpacity>
             <TouchableOpacity style={styles.card} onPress={() => setCreationMode("auto")}>
               <Text style={styles.cardTitle}>Auto Generate CMA</Text>
-              <Text style={styles.meta}>Enter the subject and search preferences. Nothing is published.</Text>
+              <Text style={styles.meta}>Select an address. The draft is prepared from the listing record when one exists.</Text>
             </TouchableOpacity>
           </View>
         ) : null}
-        {creationMode === "auto" && step < 3 ? (
+        {creationMode === "auto" && step === 0 ? (
           <View>
-            <Field label="Address" value={address} onChange={setAddress} />
-            <Field label="City" value={city} onChange={setCity} />
-            <Text style={styles.meta}>Category</Text>
-            {PROPERTY_TYPES.map((type) => (
-              <TouchableOpacity key={type} style={[styles.card, propertyType === type && styles.cardOn]} onPress={() => setPropertyType(type)}>
-                <Text>{type}</Text>
+            <Field label="Property address" value={address} onChange={setAddress} />
+            <TouchableOpacity style={styles.secondary} onPress={() => void discoverAddress()}><Text>Find property</Text></TouchableOpacity>
+            {discoveryPhoto ? <Image source={{ uri: discoveryPhoto }} style={{ height: 160, width: "100%", borderRadius: 12 }} /> : null}
+            {discoveryChoices.map((choice) => (
+              <TouchableOpacity key={choice.mlsNumber} style={styles.card} onPress={() => void discoverAddress(choice.mlsNumber)}>
+                <Text style={styles.cardTitle}>{choice.addressLine}{choice.unitNumber ? `, unit ${choice.unitNumber}` : ""}</Text>
+                <Text style={styles.meta}>{choice.mlsNumber} · {choice.status}</Text>
               </TouchableOpacity>
             ))}
-            <Field label="Bedrooms (blank if unknown)" value={beds} onChange={setBeds} />
-            <Field label="Bathrooms (blank if unknown)" value={baths} onChange={setBaths} />
-            <Field label="Living area sqft" value={sqft} onChange={setSqft} />
-            <Field label="Lot dimensions" value={lotSize} onChange={setLotSize} />
-            <Field label="Garage" value={garage} onChange={setGarage} />
-            <Field label="Parking spaces" value={parking} onChange={setParking} />
-            <Field label="Year built" value={yearBuilt} onChange={setYearBuilt} />
-            <Field label="Features" value={features} onChange={setFeatures} />
-            <Field label="Condition" value={conditionNote} onChange={setConditionNote} />
-            <Field label="Agent notes" value={agentNotes} onChange={setAgentNotes} />
-            <Field label="Latitude" value={lat} onChange={setLat} />
-            <Field label="Longitude" value={lng} onChange={setLng} />
-            <Field label="Search radius km" value={radiusKm} onChange={setRadiusKm} />
-            <Field label="Sold within days" value={soldDays} onChange={setSoldDays} />
-            <Field label="Comparable count" value={soldLimit} onChange={setSoldLimit} />
-            <TouchableOpacity style={styles.secondary} onPress={() => setExpand((value) => !value)}><Text>{expand ? "Search expansion on" : "Search expansion off"}</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} onPress={() => setCompetitionOn((value) => !value)}><Text>{competitionOn ? "Include active and conditional" : "Sold evidence only"}</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("camera")}><Text>Camera</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("library")}><Text>Gallery</Text></TouchableOpacity>
+            {discoveryNote ? <Text style={styles.meta}>{discoveryNote}</Text> : null}
+            {discoveryFields.filter((item) => item.value != null && item.value !== "").map((item) => (
+              <Text key={item.label} style={styles.meta}>{item.label}: {item.value} · {item.source === "current" ? "MLS" : item.source === "historical" ? "Historical MLS" : "Not recorded"}</Text>
+            ))}
+            {!propertyType && discoveryNote ? (
+              <View>
+                <Text style={styles.meta}>Category is not in the listing record</Text>
+                {PROPERTY_TYPES.map((type) => (
+                  <TouchableOpacity key={type} style={[styles.card, propertyType === type && styles.cardOn]} onPress={() => setPropertyType(type)}>
+                    <Text>{type}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+            <TouchableOpacity style={styles.secondary} onPress={() => setAdvancedOpen((value) => !value)}>
+              <Text>{advancedOpen ? "Hide advanced search settings" : "Advanced search settings"}</Text>
+            </TouchableOpacity>
+            {advancedOpen ? (
+              <View>
+                <Field label="Search radius km" value={radiusKm} onChange={setRadiusKm} />
+                <Field label="Sold within days" value={soldDays} onChange={setSoldDays} />
+                <Field label="Comparable count" value={soldLimit} onChange={setSoldLimit} />
+                <TouchableOpacity style={styles.secondary} onPress={() => setExpand((value) => !value)}><Text>{expand ? "Search expansion on" : "Search expansion off"}</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.secondary} onPress={() => setCompetitionOn((value) => !value)}><Text>{competitionOn ? "Include active and conditional" : "Sold evidence only"}</Text></TouchableOpacity>
+              </View>
+            ) : null}
             <TouchableOpacity style={styles.primary} onPress={() => void generateCma()}><Text style={styles.primaryText}>Generate CMA</Text></TouchableOpacity>
+            {draftId && !discoveryPhoto ? (
+              <View>
+                <Text style={styles.meta}>No MLS photograph is on file. Add one from this device.</Text>
+                <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("camera")}><Text>Camera</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("library")}><Text>Gallery</Text></TouchableOpacity>
+              </View>
+            ) : null}
           </View>
         ) : null}
         {creationMode === "manual" && step === 0 ? (
@@ -665,7 +778,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <TouchableOpacity style={styles.primary} onPress={() => setStep(1)}><Text style={styles.primaryText}>Continue</Text></TouchableOpacity>
           </View>
         ) : null}
-        {(creationMode === "manual" || step >= 3) && step === 1 ? (
+        {creationMode === "manual" && step === 1 ? (
           <View>
             {origin !== "MANUAL" ? <Field label="MLS number" value={mlsNumber} onChange={setMlsNumber} /> : null}
             <Field label="Address" value={address} onChange={setAddress} />
@@ -686,8 +799,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <Field label="Features" value={features} onChange={setFeatures} />
             <Field label="Condition" value={conditionNote} onChange={setConditionNote} />
             <Field label="Agent notes" value={agentNotes} onChange={setAgentNotes} />
-            <Field label="Latitude" value={lat} onChange={setLat} />
-            <Field label="Longitude" value={lng} onChange={setLng} />
+            <Text style={styles.meta}>Location comes from the MLS match or the address directory. Coordinates are not typed in.</Text>
             <TouchableOpacity style={styles.primary} onPress={() => void saveDraft()}><Text style={styles.primaryText}>Save draft</Text></TouchableOpacity>
             <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("camera")}><Text>Camera</Text></TouchableOpacity>
             <TouchableOpacity style={styles.secondary} onPress={() => void addPhoto("library")}><Text>Gallery</Text></TouchableOpacity>
@@ -713,7 +825,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             ))}
           </View>
         ) : null}
-        {(creationMode === "manual" || step >= 3) && step === 2 ? (
+        {workflow && step === 2 ? (
           <View>
             <Field label="Search radius km" value={radiusKm} onChange={setRadiusKm} />
             <Field label="Sold within days" value={soldDays} onChange={setSoldDays} />
@@ -738,7 +850,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
                 onToggle={toggleComp}
               />
             ) : (
-              <Text style={styles.meta}>Enter the subject latitude and longitude to open the map.</Text>
+              <Text style={styles.meta}>The map opens after the address location is resolved. Latitude and longitude are not typed in.</Text>
             )}
             <Text style={styles.meta}>
               {searchMode === "polygon"
@@ -758,6 +870,9 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
                         ? `Sold $${comp.property.soldPrice.toLocaleString()}`
                         : "Sold price unavailable"
                       : `Asking $${comp.property.listPrice.toLocaleString()}`}
+                    {` · ${recordedCount(comp.property.beds, "bd")}`}
+                    {comp.property.baths == null ? "" : ` · ${recordedCount(comp.property.baths, "ba")}`}
+                    {` · ${recordedArea(comp.property.sqft)}`}
                     {included ? " · tap to remove" : " · tap to add"}
                   </Text>
                 </TouchableOpacity>
@@ -765,7 +880,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             })}
           </View>
         ) : null}
-        {(creationMode === "manual" || step >= 3) && step === 3 ? (
+        {workflow && step === 3 ? (
           <View>
             {comps.filter((comp) => comp.role === "SOLD").map((comp) => (
               <View key={comp.mlsNumber} style={styles.card}>
@@ -806,7 +921,7 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <TouchableOpacity style={styles.primary} onPress={() => { void (async () => { await saveEdits(); setStep(4); })(); }}><Text style={styles.primaryText}>Save and price</Text></TouchableOpacity>
           </View>
         ) : null}
-        {(creationMode === "manual" || step >= 3) && step === 4 ? (
+        {workflow && step === 4 ? (
           <View>
             <Text style={styles.cardTitle}>Evidence {quality}</Text>
             <Text style={styles.meta}>Actual sold median {money(analysis?.actualMedianSoldPrice ?? analysis?.medianSoldPrice)}</Text>
@@ -819,16 +934,16 @@ export function CmaStudioScreen({ onBack }: { onBack: () => void }) {
             <TouchableOpacity style={styles.primary} onPress={() => { void (async () => { await saveEdits(); setStep(5); })(); }}><Text style={styles.primaryText}>Save and preview</Text></TouchableOpacity>
           </View>
         ) : null}
-        {(creationMode === "manual" || step >= 3) && step === 5 ? (
+        {workflow && step === 5 ? (
           <View style={styles.preview}>
             <Text style={styles.previewTitle}>{address || "Subject property"}</Text>
             <Text style={styles.meta}>{quality}</Text>
             <Text style={styles.previewText}>System-supported indicated range {indicated}</Text>
-            <Text style={styles.previewText}>Agent recommendation: {price.trim() ? `$${Number(price).toLocaleString()}` : "Not set"}</Text>
+            <Text style={styles.previewText}>Agent recommendation: {priceLabel(price)}</Text>
             <TouchableOpacity style={styles.primary} onPress={() => setStep(6)}><Text style={styles.primaryText}>Continue to delivery</Text></TouchableOpacity>
           </View>
         ) : null}
-        {(creationMode === "manual" || step >= 3) && step === 6 ? (
+        {workflow && step === 6 ? (
           <View>
             <Text style={styles.meta}>{token ? "Download the PDF yourself, or invite a lead. The link does not open sold data until that client signs in." : "Save a draft before delivery."}</Text>
             <Field label="Recipient name (optional)" value={recipientName} onChange={setRecipientName} />
@@ -1003,9 +1118,15 @@ function optionalNumber(value: string): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+function priceLabel(value: string): string {
+  if (!value.trim()) return "Not set";
+  const parsed = parseCadAmount(value);
+  if (!parsed.ok || parsed.amount == null) return "Enter a valid price";
+  return formatCad(parsed.amount);
+}
+
 function money(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  return `$${Math.round(value).toLocaleString()}`;
+  return formatCad(value);
 }
 
 function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {

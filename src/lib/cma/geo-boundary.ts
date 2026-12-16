@@ -71,15 +71,43 @@ export function boundaryNote(input: {
   stage: 1 | 2 | 3;
   maxKm: number;
   maxSoldAgeDays: number;
+  requested?: number;
+  found?: number;
+  firstPassFound?: number;
+  propertyType?: string;
 }): string {
+  const found = input.found;
+  const requested = input.requested;
+  const reached =
+    requested != null && found != null && found >= requested;
+  const typeNote = input.propertyType
+    ? ` Subject category remained ${input.propertyType}. The property category was not changed between stages.`
+    : " The property category was not changed between stages.";
   if (!input.polygon) {
     if (input.stage <= 1) {
+      if (requested != null && found != null && !reached) {
+        return `Searched ${input.maxKm} km and ${input.maxSoldAgeDays} days and found ${found} sold comparables. ${requested} were requested. Expansion is off, so the search stopped.${typeNote}`;
+      }
+      if (requested != null && found != null) {
+        return `Searched ${input.maxKm} km and ${input.maxSoldAgeDays} days and found ${found} sold comparables, which meets the requested ${requested}. No filters were relaxed.${typeNote}`;
+      }
       return `Searched ${input.maxKm} km and ${input.maxSoldAgeDays} days. No filters were relaxed.`;
     }
-    return `Fewer than 3 sold comparables matched the tighter search, so it expanded to ${input.maxKm} km and ${input.maxSoldAgeDays} days.`;
+    const first =
+      input.firstPassFound != null
+        ? `The first search found ${input.firstPassFound} sold comparables`
+        : "The tighter search found fewer sold comparables than requested";
+    if (reached) {
+      return `${first}, short of ${requested}. The permitted expansion stages ran through ${input.maxKm} km and ${input.maxSoldAgeDays} days and found ${found}. Expansion stopped because the requested count was reached.${typeNote}`;
+    }
+    return `Requested ${requested ?? "the selected number of"} sold comparables. ${first}. The permitted expansion stages ran through ${input.maxKm} km and ${input.maxSoldAgeDays} days and found ${found ?? 0}. Expansion stopped because no further stage is permitted.${typeNote}`;
   }
   if (input.stage <= 1) {
-    return `Searched inside the drawn boundary and ${input.maxSoldAgeDays} days. The boundary was not expanded.`;
+    return `Searched inside the drawn boundary and ${input.maxSoldAgeDays} days. The boundary was not expanded.${typeNote}`;
   }
-  return `Fewer than 3 sold comparables matched, so the sold-date window expanded to ${input.maxSoldAgeDays} days inside the same drawn boundary.`;
+  const count =
+    found != null && requested != null
+      ? ` Found ${found} of ${requested} requested sold comparables.`
+      : "";
+  return `The sold-date window expanded to ${input.maxSoldAgeDays} days inside the same drawn boundary.${count} The boundary was not expanded.${typeNote}`;
 }

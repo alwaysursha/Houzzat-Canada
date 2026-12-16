@@ -18,6 +18,21 @@ import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
+function draftLibraryStatus(
+  recommendedListPrice: number | null,
+  selectedComps: unknown,
+): "Draft" | "In review" | "Priced" {
+  if (recommendedListPrice != null) return "Priced";
+  const items =
+    selectedComps &&
+    typeof selectedComps === "object" &&
+    "items" in selectedComps &&
+    Array.isArray(selectedComps.items)
+      ? selectedComps.items
+      : [];
+  return items.length > 0 ? "In review" : "Draft";
+}
+
 const draftSchema = z.object({
   leadId: z.string().trim().min(1).max(128).nullable().optional(),
   recipientName: z.string().trim().max(120).nullable().optional(),
@@ -64,17 +79,40 @@ export async function GET(request: Request) {
         id: true,
         subjectAddress: true,
         city: true,
+        subjectMls: true,
+        createdAt: true,
         updatedAt: true,
         revokedAt: true,
+        recommendedListPrice: true,
+        selectedComps: true,
       },
     });
+    const mlsNumbers = rows
+      .map((row) => row.subjectMls)
+      .filter((mls): mls is string => Boolean(mls));
+    const covers =
+      mlsNumbers.length === 0
+        ? []
+        : await prisma.listingMedia.findMany({
+            where: {
+              isPrimary: true,
+              listing: { mlsNumber: { in: mlsNumbers } },
+            },
+            select: { url: true, listing: { select: { mlsNumber: true } } },
+          });
+    const coverByMls = new Map(
+      covers.map((media) => [media.listing.mlsNumber, media.url]),
+    );
     return NextResponse.json({
       drafts: rows.map((row) => ({
         id: row.id,
         address: row.subjectAddress,
         city: row.city,
+        createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
         revoked: Boolean(row.revokedAt),
+        status: draftLibraryStatus(row.recommendedListPrice, row.selectedComps),
+        coverUrl: row.subjectMls ? coverByMls.get(row.subjectMls) ?? null : null,
       })),
     });
   }
@@ -134,6 +172,9 @@ export async function GET(request: Request) {
       soldAt: true,
       beds: true,
       baths: true,
+      sqft: true,
+      yearBuilt: true,
+      parkingSpaces: true,
       lat: true,
       lng: true,
       propertyType: true,

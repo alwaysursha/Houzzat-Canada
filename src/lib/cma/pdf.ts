@@ -19,11 +19,13 @@ import { renderCmaPrintHtml } from "@/lib/cma/print-html";
 import { SITE_URL } from "@/lib/constants";
 import { cmaPdfCacheKey, readCmaPdfCache, storeCmaPdfCache } from "@/lib/cma/pdf-cache";
 import { reportForPublicDelivery } from "@/lib/cma/published-revision";
-import { parseSubjectSnapshot } from "@/lib/cma/schema";
+import { parseSelectedComps, parseSubjectSnapshot } from "@/lib/cma/schema";
 import { subjectPhotoKeyMatches } from "@/lib/cma/subject-photo";
 import { getChatMediaObject } from "@/lib/chat/voice-notes/storage";
+import { attachListingBrokerages } from "@/lib/cma/comp-brokerage";
 import { listingPhotoSrc } from "@/lib/listings/photo-src";
 import { prisma } from "@/lib/prisma";
+import { cmaReportAgentIdentity } from "@/lib/cma/report-identity";
 import { resolveWorkspaceBrand } from "@/lib/tenancy/resolve-workspace-brand";
 
 export const CMA_PDF_STATUS = {
@@ -81,24 +83,23 @@ async function loadSubjectPhotoUrl(
   }
 }
 
+type SavedPrintHtml =
+  | {
+      ok: true;
+      html: string;
+      filename: string;
+      updatedAtMs: number;
+    }
+  | GenerateCmaPdfErr;
+
 /**
- * Generate PDF for an authenticated agent CMA (workspace-scoped caller).
- * Uses saved snapshots only — never find-comps / scoring.
+ * The approved Universal Premium report HTML.
+ * Preview, print, and PDF all start from this document.
  */
-export async function generateCmaPdfForReport(input: {
+export async function renderSavedCmaPrintHtml(input: {
   reportId: string;
   workspaceId: string;
-}): Promise<GenerateCmaPdfOk | GenerateCmaPdfErr> {
-  if (!isBrowserRenderingConfigured()) {
-    return {
-      ok: false,
-      status: 503,
-      code: "PDF_UNAVAILABLE",
-      message:
-        "PDF generation is not configured. Browser Rendering credentials or binding required.",
-    };
-  }
-
+}): Promise<SavedPrintHtml> {
   const report = await prisma.cmaReport.findFirst({
     where: {
       id: input.reportId,
@@ -109,6 +110,8 @@ export async function generateCmaPdfForReport(input: {
         select: {
           name: true,
           email: true,
+          phone: true,
+          image: true,
           agentProfile: { select: { phone: true, designation: true } },
         },
       },
@@ -140,19 +143,68 @@ export async function generateCmaPdfForReport(input: {
     };
   }
 
-  const cacheKey = cmaPdfCacheKey(report.id, report.updatedAt.getTime());
-  const cached = readCmaPdfCache(cacheKey);
-  if (cached) {
-    return {
-      ok: true,
-      bytes: cached.bytes,
-      filename: cached.filename,
-      contentType: "application/pdf",
-      via: "cache",
-    };
-  }
-
-  const brand = await resolveWorkspaceBrand(report.workspaceId);
+  const brand = await resolveWorkspaceBrand(report.workspaceId, {
+    scope: "workspace",
+  });
+  const [workspace, membership] = await Promise.all([
+    prisma.workspace.findUnique({
+      where: { id: report.workspaceId },
+      select: {
+        brokerageAffiliation: true,
+        professionalIdentity: {
+          select: {
+            agentDesignation: true,
+            agentCellPhone: true,
+            brokerageRegisteredName: true,
+          },
+        },
+      },
+    }),
+    prisma.workspaceMember.findFirst({
+      where: {
+        workspaceId: report.workspaceId,
+        userId: report.agentId,
+        status: "ACTIVE",
+      },
+      select: { workspaceId: true, userId: true, status: true },
+    }),
+  ]);
+  const identity = cmaReportAgentIdentity({
+    workspaceId: report.workspaceId,
+    userId: report.agentId,
+    name: report.agent.name,
+    email: report.agent.email,
+    userPhone: report.agent.phone,
+    userImage: report.agent.image,
+    profilePhone: report.agent.agentProfile?.phone ?? null,
+    profileDesignation: report.agent.agentProfile?.designation ?? null,
+    membership,
+    professionalDesignation:
+      workspace?.professionalIdentity?.agentDesignation ?? null,
+    professionalCellPhone: workspace?.professionalIdentity?.agentCellPhone ?? null,
+    brokerageRegisteredName:
+      workspace?.professionalIdentity?.brokerageRegisteredName ?? null,
+    brokerageAffiliation: workspace?.brokerageAffiliation ?? null,
+  });
+  const savedComps = parseSelectedComps(delivered.selectedComps);
+  const selectedComps = savedComps
+    ? {
+        ...savedComps,
+        items: await attachListingBrokerages(savedComps.items),
+      }
+    : delivered.selectedComps;
+  const inventoryIds = [
+    report.subjectMls,
+    report.listingMls,
+    ...(savedComps?.items.map((item) => item.mlsNumber) ?? []),
+  ].filter((value): value is string => Boolean(value?.trim()));
+  const inventory = inventoryIds.length
+    ? await prisma.listing.findMany({
+        where: { mlsNumber: { in: inventoryIds } },
+        select: { isMock: true },
+      })
+    : [];
+  const testDocument = inventory.length > 0 && inventory.every((row) => row.isMock);
   const snapshot = parseSubjectSnapshot(delivered.subjectSnapshot);
   const subjectPhotoUrls: string[] = [];
   for (const photo of snapshot?.photos ?? []) {
@@ -182,13 +234,16 @@ export async function generateCmaPdfForReport(input: {
     (await loadSubjectPhotoUrl(report.subjectMls ?? report.listingMls));
 
   const dto = buildCmaPresentationDto({
-    report: delivered,
+    report: { ...delivered, selectedComps },
     brand,
+    brokerageName: identity.brokerageName,
+    testDocument,
     agent: {
-      name: report.agent.name,
-      email: report.agent.email,
-      phone: report.agent.agentProfile?.phone ?? null,
-      designation: report.agent.agentProfile?.designation ?? null,
+      name: identity.name,
+      email: identity.email,
+      phone: identity.phone,
+      designation: identity.designation,
+      photoUrl: identity.photoUrl,
     },
     preparedForName:
       parseSubjectSnapshot(report.subjectSnapshot)?.recipientName?.trim() ||
@@ -200,7 +255,65 @@ export async function generateCmaPdfForReport(input: {
   });
 
   const html = renderCmaPrintHtml(dto);
-  const rendered = await renderHtmlToPdf(html);
+  const filename = sanitizeCmaPdfFilename({
+    addressLine: dto.subject.addressLine,
+    preparedDate: report.createdAt,
+  });
+  return {
+    ok: true,
+    html,
+    filename,
+    updatedAtMs: report.updatedAt.getTime(),
+  };
+}
+
+/**
+ * Generate PDF for an authenticated agent CMA (workspace-scoped caller).
+ * Uses saved snapshots only — never find-comps / scoring.
+ */
+export async function generateCmaPdfForReport(input: {
+  reportId: string;
+  workspaceId: string;
+}): Promise<GenerateCmaPdfOk | GenerateCmaPdfErr> {
+  if (!isBrowserRenderingConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      code: "PDF_UNAVAILABLE",
+      message:
+        "PDF generation is not configured. Browser Rendering credentials or binding required.",
+    };
+  }
+
+  const stamp = await prisma.cmaReport.findFirst({
+    where: { id: input.reportId, workspaceId: input.workspaceId },
+    select: { updatedAt: true },
+  });
+  if (!stamp) {
+    return {
+      ok: false,
+      status: 404,
+      code: "NOT_FOUND",
+      message: "CMA not found",
+    };
+  }
+
+  const cacheKey = cmaPdfCacheKey(input.reportId, stamp.updatedAt.getTime());
+  const cached = readCmaPdfCache(cacheKey);
+  if (cached) {
+    return {
+      ok: true,
+      bytes: cached.bytes,
+      filename: cached.filename,
+      contentType: "application/pdf",
+      via: "cache",
+    };
+  }
+
+  const prepared = await renderSavedCmaPrintHtml(input);
+  if (!prepared.ok) return prepared;
+
+  const rendered = await renderHtmlToPdf(prepared.html);
   if (!rendered.ok) {
     return {
       ok: false,
@@ -212,20 +325,16 @@ export async function generateCmaPdfForReport(input: {
     };
   }
 
-  const filename = sanitizeCmaPdfFilename({
-    addressLine: dto.subject.addressLine,
-    preparedDate: report.createdAt,
-  });
   storeCmaPdfCache(cacheKey, {
     bytes: rendered.bytes,
-    filename,
+    filename: prepared.filename,
     contentType: "application/pdf",
   });
 
   return {
     ok: true,
     bytes: rendered.bytes,
-    filename,
+    filename: prepared.filename,
     contentType: "application/pdf",
     via: rendered.via,
   };

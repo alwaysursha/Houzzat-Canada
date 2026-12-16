@@ -79,7 +79,88 @@ export function expansionExplanation(pass: StudioPass): string {
   if (pass.stage <= 1) {
     return `Searched ${pass.maxKm} km and ${pass.maxSoldAgeDays} days. No filters were relaxed.`;
   }
-  return `Fewer than 3 sold comparables matched the tighter search, so it expanded to ${pass.maxKm} km and ${pass.maxSoldAgeDays} days.`;
+  return `The tighter search found fewer sold comparables than requested, so it expanded to ${pass.maxKm} km and ${pass.maxSoldAgeDays} days.`;
+}
+
+/** Label a missing fact without calling a known comparable value unknown. */
+export function specificationGap(input: {
+  label: string;
+  subjectKnown: boolean;
+  comparableKnown: boolean;
+}): string | null {
+  if (input.subjectKnown && input.comparableKnown) return null;
+  if (!input.subjectKnown && input.comparableKnown) {
+    return `Subject ${input.label} was not recorded`;
+  }
+  if (input.subjectKnown && !input.comparableKnown) {
+    return `Comparable ${input.label} was not recorded`;
+  }
+  return `${input.label[0]?.toUpperCase() ?? ""}${input.label.slice(1)} was not recorded for the subject or this comparable`;
+}
+
+export function rangeChartPlacement(input: {
+  indicatedLow: number;
+  indicatedHigh: number;
+  recommended: number | null;
+  extras?: Array<number | null | undefined>;
+}): {
+  indicatedLeft: number;
+  indicatedRight: number;
+  marker: number | null;
+} | null {
+  if (
+    !Number.isFinite(input.indicatedLow) ||
+    !Number.isFinite(input.indicatedHigh) ||
+    input.indicatedLow >= input.indicatedHigh
+  ) {
+    return null;
+  }
+  const points = [
+    input.indicatedLow,
+    input.indicatedHigh,
+    input.recommended,
+    ...(input.extras ?? []),
+  ].filter((value): value is number => value != null && Number.isFinite(value));
+  const dataFloor = Math.min(...points);
+  const dataCeiling = Math.max(...points);
+  const dataSpan = dataCeiling - dataFloor;
+  if (dataSpan <= 0) return null;
+  const pad = Math.max(dataSpan * 0.15, 1);
+  const floor = dataFloor - pad;
+  const ceiling = dataCeiling + pad;
+  const span = ceiling - floor;
+  const place = (value: number) => ((value - floor) / span) * 100;
+  return {
+    indicatedLeft: place(input.indicatedLow),
+    indicatedRight: place(input.indicatedHigh),
+    marker: input.recommended == null ? null : place(input.recommended),
+  };
+}
+
+export function recommendationRangeRelationship(
+  recommended: number | null,
+  low: number | null,
+  high: number | null,
+): string | null {
+  if (
+    recommended == null ||
+    low == null ||
+    high == null ||
+    !Number.isFinite(recommended) ||
+    !Number.isFinite(low) ||
+    !Number.isFinite(high)
+  ) {
+    return null;
+  }
+  const range = `$${low.toLocaleString("en-CA")}–$${high.toLocaleString("en-CA")}`;
+  const price = `$${recommended.toLocaleString("en-CA")}`;
+  if (recommended > high) {
+    return `Recommended price ${price} is above the indicated range of ${range}.`;
+  }
+  if (recommended < low) {
+    return `Recommended price ${price} is below the indicated range of ${range}.`;
+  }
+  return `Recommended price ${price} is inside the indicated range of ${range}.`;
 }
 
 export const INDICATED_SPREAD_RATIO = 0.04;

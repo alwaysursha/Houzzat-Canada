@@ -11,6 +11,7 @@ import {
   canAccessCmaInWorkspace,
   findWorkspaceCma,
 } from "@/lib/cma/access";
+import { attachListingBrokerages } from "@/lib/cma/comp-brokerage";
 import { analyzeSelectedComps } from "@/lib/cma/engine";
 import {
   CMA_JSON_VERSION,
@@ -23,6 +24,15 @@ import {
 import { recordCmaCreated, recordCmaTimeline } from "@/lib/cma/issue-invitation";
 import { applyAgentSnapshotEdit, readShareGrant, subjectForAgent } from "@/lib/cma/share-grant";
 import { SITE_URL } from "@/lib/constants";
+
+async function compsWithBrokerage(raw: unknown) {
+  const selected = parseSelectedComps(raw);
+  if (!selected) return null;
+  return {
+    ...selected,
+    items: await attachListingBrokerages(selected.items),
+  };
+}
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -90,7 +100,7 @@ export async function GET(request: Request, ctx: Ctx) {
         subjectSnapshot: subjectForAgent(parseSubjectSnapshot(report.subjectSnapshot)),
         recipientName: parseSubjectSnapshot(report.subjectSnapshot)?.recipientName ?? null,
         invitationExpiresAt: readShareGrant(parseSubjectSnapshot(report.subjectSnapshot))?.expiresAt ?? null,
-        selectedComps: parseSelectedComps(report.selectedComps),
+        selectedComps: await compsWithBrokerage(report.selectedComps),
         analysis: parseCmaAnalysis(report.analysis),
         createdAt: report.createdAt.toISOString(),
         updatedAt: report.updatedAt.toISOString(),
@@ -327,7 +337,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
         recommendationNote: updated.recommendationNote,
         narrative: updated.narrative,
         leadId: updated.leadId,
-        selectedComps: parseSelectedComps(updated.selectedComps),
+        selectedComps: await compsWithBrokerage(updated.selectedComps),
         analysis: parseCmaAnalysis(updated.analysis),
         updatedAt: updated.updatedAt.toISOString(),
       },
