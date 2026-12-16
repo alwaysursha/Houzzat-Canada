@@ -121,7 +121,7 @@ export async function PATCH(request: Request) {
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { pushNotificationPrefs: next },
+    data: { pushNotificationPrefs: next as Prisma.InputJsonValue },
   });
 
   const items = catalogForAudience(audience).map((item) => ({
