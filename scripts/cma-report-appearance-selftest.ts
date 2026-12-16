@@ -7,8 +7,13 @@ import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { MLS_DISCLAIMER_TEXT } from "../src/lib/compliance/mls-disclaimer-text";
 import { renderCmaPrintHtml } from "../src/lib/cma/print-html";
-import type { CmaPresentationComp, CmaPresentationDto } from "../src/lib/cma/presentation";
+import {
+  CMA_MARKET_DISCLAIMER,
+  type CmaPresentationComp,
+  type CmaPresentationDto,
+} from "../src/lib/cma/presentation";
 import {
   readAgentReportColor,
   resolveReportColor,
@@ -18,7 +23,9 @@ import {
 import {
   clientSearchExplanation,
   displayAddress,
+  distanceAwayLabel,
   lotMeasurementLabel,
+  shownDistanceKm,
 } from "../src/lib/cma/report-copy";
 import { formatCad } from "../src/lib/cma/money";
 import {
@@ -40,6 +47,13 @@ assert.equal(lotMeasurementLabel("0.25", null), "Not recorded");
 assert.equal(lotMeasurementLabel("0.25", "acres"), "0.25 acres");
 assert.equal(lotMeasurementLabel("4500", "Square Feet"), "4500 sq ft");
 assert.equal(lotMeasurementLabel(null, "acres"), "Not recorded");
+assert.equal(shownDistanceKm(1.26), 1.3);
+assert.equal(distanceAwayLabel(1.26), "1.3 km away");
+assert.equal(distanceAwayLabel(shownDistanceKm(1.26)), distanceAwayLabel(1.26));
+assert.match(MLS_DISCLAIMER_TEXT, /MLS®/);
+assert.match(MLS_DISCLAIMER_TEXT, /Canadian Real Estate Association \(CREA\)/);
+assert.match(MLS_DISCLAIMER_TEXT, /PropTx/);
+assert.match(MLS_DISCLAIMER_TEXT, /Virtual Office Website \(VOW\)/);
 assert.equal(formatPrice(694000), formatCad(694000));
 assert.match(formatCad(694000), /\$694,000/);
 
@@ -101,6 +115,7 @@ function comp(
   const sold = role === "SOLD";
   const soldPrice = sold ? 690000 + index * 4000 : null;
   const sqft = 1800 + index * 20;
+  const distanceKm = shownDistanceKm(0.4 + index / 10);
   const adjustmentAmount = sold ? 5000 : null;
   const adjustmentReason = sold ? "Smaller lot" : null;
   const adjustedPrice = soldEvidencePrice({
@@ -116,7 +131,7 @@ function comp(
     role,
     source: "AUTO",
     score: 90 - index,
-    distanceKm: 0.4 + index / 10,
+    distanceKm,
     reasons: ["Same property type"],
     negativeReasons: [],
     outlier: false,
@@ -140,7 +155,7 @@ function comp(
     daysOnMarket: 12,
     pricePerSqft:
       soldPrice != null && sqft > 0 ? Math.round(soldPrice / sqft) : null,
-    matchExplanation: "Same property type · 0.8 km away",
+    matchExplanation: `Same property type · ${distanceAwayLabel(distanceKm)}`,
     adjustmentAmount,
     adjustmentReason,
     adjustedPrice,
@@ -230,6 +245,17 @@ function dto(input: {
     competitionComps: [...active, ...conditional],
     comparisonRows: [
       { label: "Beds", subject: "4", comps: sold.map((item) => String(item.beds)) },
+      { label: "Bathrooms", subject: "3", comps: sold.map((item) => String(item.baths)) },
+      {
+        label: "Living Area (sqft)",
+        subject: "2,400",
+        comps: sold.map((item) => (item.sqft ?? 0).toLocaleString("en-CA")),
+      },
+      {
+        label: "Lot",
+        subject: "0.21 acres",
+        comps: sold.map((item) => lotMeasurementLabel(item.lotSizeArea, item.lotSizeUnits)),
+      },
       { label: "Sold price", subject: "—", comps: sold.map((item) => formatCad(item.soldPrice)) },
       {
         label: "Adjustment",
@@ -240,11 +266,6 @@ function dto(input: {
         label: "Adjusted price",
         subject: "—",
         comps: sold.map((item) => formatCad(item.adjustedPrice)),
-      },
-      {
-        label: "Lot",
-        subject: "0.21 acres",
-        comps: sold.map((item) => lotMeasurementLabel(item.lotSizeArea, item.lotSizeUnits)),
       },
     ],
     recommendation: {
@@ -271,8 +292,8 @@ function dto(input: {
       photoUrl: input.portraitUrl ?? null,
       website: null,
     },
-    disclaimer: "Market analysis for discussion only — not a formal appraisal.",
-    mlsDisclaimer: "Listing data is used with authorization.",
+    disclaimer: CMA_MARKET_DISCLAIMER,
+    mlsDisclaimer: MLS_DISCLAIMER_TEXT,
     platformCredit: "Powered by HouzzatPRO",
     photoNotice: input.photo ? null : "No photograph was on file for the subject.",
     testDocument: true,
@@ -313,6 +334,26 @@ assert.doesNotMatch(pair, /class="cover-photo"/);
 assert.doesNotMatch(pair, /class="portrait"/);
 assert.doesNotMatch(pair, /<div class="comp-media">/);
 assert.match(pair, /Photo unavailable/);
+assert.match(pair, /<th>Bathrooms<\/th>/);
+assert.match(pair, /<th>Living Area \(sqft\)<\/th>/);
+assert.match(pair, /<th>Beds<\/th>/);
+assert.match(pair, /<th>Lot<\/th>/);
+assert.match(pair, /<th>Sold price<\/th>/);
+assert.match(pair, /<th>Adjustment<\/th>/);
+assert.match(pair, /<th>Adjusted price<\/th>/);
+assert.match(pair, /Same property type · 0\.5 km away/);
+assert.match(pair, /Same property type · 0\.6 km away/);
+assert.doesNotMatch(pair, /0\.8 km away/);
+assert.match(pair, />0\.5 km</);
+assert.match(pair, />0\.6 km</);
+assert.match(pair, /Canadian Real Estate Association \(CREA\)/);
+assert.match(pair, /PropTx/);
+assert.match(pair, /Virtual Office Website \(VOW\)/);
+assert.doesNotMatch(pair, /Listing data is used with authorization/);
+assert.match(
+  ten,
+  /<div class="lead-in">\s*<h2>Current market competition<\/h2>[\s\S]*?<article class="card/,
+);
 assert.equal(ten.split('<section class="comparison">').length - 1, 3);
 assert.match(ten, /Sold homes 1–4 of 10/);
 assert.match(ten, /\$694,000/);

@@ -3,11 +3,20 @@
  * Brand colour, logo, and agent details come from the presentation DTO.
  */
 
+import { MLS_DISCLAIMER_TEXT } from "@/lib/compliance/mls-disclaimer-text";
 import { formatPrice } from "@/lib/listings/constants";
-import type { CmaPresentationComp, CmaPresentationDto } from "@/lib/cma/presentation";
+import {
+  CMA_MARKET_DISCLAIMER,
+  type CmaPresentationComp,
+  type CmaPresentationDto,
+} from "@/lib/cma/presentation";
 import { reportPalette } from "@/lib/cma/report-theme";
 import { CMA_REPORT_FONT_FACES } from "@/lib/cma/report-font-faces";
-import { displayAddress, lotMeasurementLabel } from "@/lib/cma/report-copy";
+import {
+  displayAddress,
+  lotMeasurementLabel,
+  shownDistanceKm,
+} from "@/lib/cma/report-copy";
 import {
   rangeChartPlacement,
   recommendationRangeRelationship,
@@ -384,7 +393,7 @@ function propertyCard(comp: CmaPresentationComp, kind: "sold" | "asking"): strin
           label: "Distance",
           value:
             comp.distanceKm != null && Number.isFinite(comp.distanceKm)
-              ? `${comp.distanceKm.toFixed(1)} km`
+              ? `${shownDistanceKm(comp.distanceKm).toFixed(1)} km`
               : null,
         },
         {
@@ -402,19 +411,26 @@ function competition(dto: CmaPresentationDto): string {
   const active = dto.competitionComps.filter((comp) => comp.role === "ACTIVE");
   const conditional = dto.competitionComps.filter((comp) => comp.role === "CONDITIONAL");
   if (active.length + conditional.length === 0) return "";
-  const group = (title: string, comps: CmaPresentationComp[]) =>
-    comps.length
-      ? `<div class="group"><h3>${esc(title)}</h3>${comps
-          .map((comp) => propertyCard(comp, "asking"))
-          .join("")}</div>`
-      : "";
+  const firstGroup = active.length
+    ? { title: "Active listings", comps: active }
+    : { title: "Conditional listings", comps: conditional };
+  const remainder = active.length ? conditional : [];
+  const [first, ...rest] = firstGroup.comps;
+  const cards = (comps: CmaPresentationComp[]) =>
+    comps.map((comp) => propertyCard(comp, "asking")).join("");
   return `<section class="competition">
     <div class="lead-in">
       <h2>Current market competition</h2>
       <p class="quiet">Asking prices are shown for context. They are not used as sold evidence.</p>
+      <h3>${esc(firstGroup.title)}</h3>
+      ${propertyCard(first!, "asking")}
     </div>
-    ${group("Active listings", active)}
-    ${group("Conditional listings", conditional)}
+    ${cards(rest)}
+    ${
+      remainder.length
+        ? `<div class="group"><h3>Conditional listings</h3>${cards(remainder)}</div>`
+        : ""
+    }
   </section>`;
 }
 
@@ -506,8 +522,8 @@ function closing(dto: CmaPresentationDto): string {
         ${brandLockup(dto)}
         ${agentIdentity(dto)}
       </div>
-      <p class="disclaimer">${esc(dto.disclaimer)}</p>
-      <p class="quiet">${esc(dto.mlsDisclaimer)}</p>
+      <p class="disclaimer">${esc(CMA_MARKET_DISCLAIMER)}</p>
+      <p class="quiet">${esc(MLS_DISCLAIMER_TEXT)}</p>
       <p class="credit">${esc(dto.platformCredit)}</p>
     </div>
   </section>`;
@@ -550,7 +566,7 @@ function documentCss(dto: CmaPresentationDto): string {
     .report-title { margin: 11px 0 10px; font-size: 22pt; line-height: 1.05; color: ${palette.ink}; }
     .address { margin: 0; font-size: 24pt; line-height: 1.08; }
     h2.address { border: 0; padding: 0; margin: 0 0 8px; }
-    .lead-in, article, tr, .card, .close-identity, .close-foot, .price-card, .adjust, .range, .search-area, .stats div, .stats-secondary, caption, thead { break-inside: avoid; }
+    .lead-in, article, tr, .card, .closing, .close-identity, .close-foot, .price-card, .adjust, .range, .search-area, .stats div, .stats-secondary, caption, thead { break-inside: avoid; }
     h2, h3 { break-after: avoid; page-break-after: avoid; }
     h2 + *, h3 + * { break-before: avoid; page-break-before: avoid; }
     .is-hidden { display: none !important; }

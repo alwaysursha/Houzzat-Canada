@@ -26,6 +26,7 @@ import {
 import type { WorkspaceBrandInternal } from "@/lib/tenancy/brand-dto";
 import {
   clientSearchExplanation,
+  distanceAwayLabel,
   lotMeasurementLabel,
 } from "@/lib/cma/report-copy";
 
@@ -236,7 +237,19 @@ function mapComp(
       ? c.property.soldPrice
       : null;
   const pps = pricePerSqft(soldEvidence, c.property.sqft);
-  const matchParts = [...c.reasons.slice(0, 4)];
+  const distanceLabel =
+    c.distanceKm != null && Number.isFinite(c.distanceKm)
+      ? distanceAwayLabel(c.distanceKm)
+      : null;
+  let distanceUsed = false;
+  const matchParts = c.reasons.slice(0, 4).flatMap((reason) => {
+    if (/\bkm away\b/i.test(reason)) {
+      if (!distanceLabel || distanceUsed) return [];
+      distanceUsed = true;
+      return [distanceLabel];
+    }
+    return [reason];
+  });
   const missingFacts = c.negativeReasons.filter((reason) =>
     reason.includes("was not recorded"),
   );
@@ -302,12 +315,12 @@ function comparisonRows(
       pick: (c) => (c.beds == null ? "Not recorded" : String(c.beds)),
     },
     {
-      label: "Baths",
+      label: "Bathrooms",
       subject: subject.baths == null ? "Not recorded" : String(subject.baths),
       pick: (c) => (c.baths == null ? "Not recorded" : String(c.baths)),
     },
     {
-      label: "Sqft",
+      label: "Living Area (sqft)",
       subject:
         subject.sqft != null
           ? subject.sqft.toLocaleString("en-CA")

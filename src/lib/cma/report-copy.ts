@@ -7,6 +7,15 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Kilometres shown on a card and in its match sentence. */
+export function shownDistanceKm(distanceKm: number): number {
+  return Math.round(distanceKm * 10) / 10;
+}
+
+export function distanceAwayLabel(distanceKm: number): string {
+  return `${shownDistanceKm(distanceKm).toFixed(1)} km away`;
+}
+
 export function displayAddress(input: {
   addressLine: string;
   unitNumber?: string | null;

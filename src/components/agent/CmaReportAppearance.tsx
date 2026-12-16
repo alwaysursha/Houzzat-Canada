@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CMA_REPORT_COLORS,
   normalizeReportHex,
@@ -25,10 +25,15 @@ export function CmaReportAppearance({
     resetToWorkspace: boolean;
   }) => Promise<void>;
 }) {
-  const [custom, setCustom] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const selected = normalizeReportHex(reportColor) ?? workspaceColor;
+  const selectedHex = `#${selected.replace("#", "").toUpperCase()}`;
+  const [custom, setCustom] = useState(selectedHex);
   const customHex = normalizeReportHex(custom);
+
+  useEffect(() => {
+    setCustom(selectedHex);
+  }, [selectedHex]);
 
   async function choose(color: string, saveAsDefault: boolean, resetToWorkspace: boolean) {
     setMessage(null);
@@ -76,6 +81,7 @@ export function CmaReportAppearance({
               className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm disabled:opacity-60"
               style={{ borderColor: active ? color.hex : "#e7e5e4" }}
               onClick={() => {
+                setCustom(color.hex.toUpperCase());
                 void choose(color.hex, false, false);
               }}
             >
@@ -91,7 +97,7 @@ export function CmaReportAppearance({
           <input
             className="mt-1 block w-36 rounded-lg border border-[#1c1917]/15 px-3 py-2 font-mono"
             value={custom}
-            placeholder="#1B4332"
+            placeholder="#RRGGBB"
             onChange={(event) => setCustom(event.target.value)}
           />
         </label>
