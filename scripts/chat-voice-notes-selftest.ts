@@ -659,6 +659,28 @@ async function testPrivateStorageAndSend() {
       }
     }
     assert.equal(blocked, true);
+
+    setChatMediaStorageTestDeps({
+      isProduction: () => false,
+      localRoot,
+      getBucket: async () => null,
+    });
+    const localKey = buildVoiceNoteObjectKey({
+      workspaceId: "wsA",
+      conversationId: "convA",
+      userId: "userA",
+      uploadId: "uploadlocal1",
+      ext: "webm",
+    });
+    await putChatMediaObject({
+      objectKey: localKey,
+      bytes: webmBytes(),
+      contentType: "audio/webm",
+    });
+    const localGot = await getChatMediaObject({ objectKey: localKey });
+    assert.equal(localGot?.bytes.byteLength, 64);
+    await deleteChatMediaObject(localKey);
+    assert.equal(await getChatMediaObject({ objectKey: localKey }), null);
   } finally {
     setChatMediaStorageTestDeps(null);
     rmSync(localRoot, { recursive: true, force: true });
