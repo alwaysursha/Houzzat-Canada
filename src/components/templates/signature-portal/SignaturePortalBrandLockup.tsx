@@ -19,6 +19,7 @@ export function SignaturePortalBrandLockup({
   displaySrc,
   variant,
   showName: showNameProp,
+  framed = false,
 }: {
   name: string;
   logoUrl: string | null;
@@ -26,6 +27,8 @@ export function SignaturePortalBrandLockup({
   variant: SignaturePortalBrandVariant;
   /** False when the parent prints the agent name on its own line. */
   showName?: boolean;
+  /** Light plate for a navy business logo on a dark surface. */
+  framed?: boolean;
 }) {
   const [shape, setShape] = useState<LogoShape>("wide");
   const label = name.trim();
@@ -47,7 +50,13 @@ export function SignaturePortalBrandLockup({
       )}
     >
       {logoUrl ? (
-        <span className={footerPlateClass(variant)}>
+        <span
+          className={
+            framed
+              ? "inline-flex w-auto shrink-0 items-center rounded-md bg-[#F7F5F2] px-3 py-2"
+              : undefined
+          }
+        >
           {/* eslint-disable-next-line @next/next/no-img-element -- workspace branding URL */}
           <img
             src={displaySrc || logoUrl}
@@ -80,20 +89,6 @@ export function SignaturePortalBrandLockup({
       ) : null}
     </span>
   );
-}
-
-function footerPlateClass(variant: SignaturePortalBrandVariant): string | undefined {
-  switch (variant) {
-    case "header":
-    case "auth":
-      return undefined;
-    case "footer":
-      return "inline-flex w-auto shrink-0 items-center rounded-md bg-[#F7F5F2] px-3 py-2";
-    default: {
-      const unreachable: never = variant;
-      return unreachable;
-    }
-  }
 }
 
 function nameColorClass(variant: SignaturePortalBrandVariant): string {
