@@ -57,6 +57,7 @@ export async function POST(
                 displayName: true,
                 primaryColor: true,
                 logoUrl: true,
+                version: true,
               },
             },
           },
@@ -95,6 +96,7 @@ export async function POST(
           brand: {
             primaryColor: membership.workspace.branding?.primaryColor || null,
             logoUrl: membership.workspace.branding?.logoUrl || null,
+            version: membership.workspace.branding?.version ?? null,
           },
         },
         membership: {

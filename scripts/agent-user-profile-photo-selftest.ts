@@ -501,14 +501,13 @@ async function main() {
       file: jpegFile(),
       prisma: mockPrisma(state),
     });
-    assert.equal(result.syncedBrandingPortrait, true);
+    const customPortrait = state.brandings.get(WS)?.agentProfilePhotoUrl;
+    assert.equal(result.syncedBrandingPortrait, false);
     assert.equal(state.users.get(PRIMARY)?.image, result.image);
-    assert.equal(
-      state.brandings.get(WS)?.agentProfilePhotoUrl,
-      result.image,
-    );
+    assert.equal(customPortrait?.includes("/branding/agent-profile/"), true);
+    assert.notEqual(customPortrait, result.image);
     assert.equal(state.users.get(AGENT)?.image, null);
-    console.log("[dual-write] Primary sync... PASS");
+    console.log("[portrait] Custom website portrait preserved... PASS");
   }
 
   // A — dual-write then onboarding remove: retain CDN + User.image
@@ -582,32 +581,54 @@ async function main() {
     console.log("[C] Unreferenced object deleted... PASS");
   }
 
-  // D — primary User.image remove clears branding so public cards cannot resurrect
+  // D — clearing the headshot keeps a separate website portrait
   {
     const state = createState(PRIMARY);
     const deletes: string[] = [];
     useMemoryBucket(deletes, []);
+    const custom = state.brandings.get(WS)!.agentProfilePhotoUrl;
     const uploaded = await uploadAgentUserProfilePhoto({
       workspaceId: WS,
       userId: PRIMARY,
       file: jpegFile(),
       prisma: mockPrisma(state),
     });
-    const portrait = uploaded.image!;
+    const headshot = uploaded.image!;
     const removed = await removeAgentUserProfilePhoto({
       workspaceId: WS,
       userId: PRIMARY,
       prisma: mockPrisma(state),
     });
-    assert.equal(removed.syncedBrandingPortrait, true);
+    assert.equal(removed.syncedBrandingPortrait, false);
     assert.equal(state.users.get(PRIMARY)?.image, null);
-    assert.equal(state.brandings.get(WS)?.agentProfilePhotoUrl, null);
-    // Branding + User.image cleared → unreferenced object deleted from storage.
+    assert.equal(state.brandings.get(WS)?.agentProfilePhotoUrl, custom);
     assert.ok(
-      deletes.some((k) => portrait.endsWith(k) || portrait.includes(k)),
-      `expected CDN delete for ${portrait}, got ${JSON.stringify(deletes)}`,
+      deletes.some((key) => headshot.endsWith(key) || headshot.includes(key)),
+      `expected headshot delete for ${headshot}, got ${JSON.stringify(deletes)}`,
     );
-    console.log("[D] Primary remove clears website portrait... PASS");
+    assert.ok(!deletes.some((key) => key.includes("legacy.jpg")));
+    console.log("[D] Headshot clear keeps custom website portrait... PASS");
+  }
+
+  // D2 — a mirrored headshot URL is cleared with the headshot
+  {
+    const state = createState(PRIMARY);
+    const mirror =
+      "https://cdn.example/workspaces/ws_photo_a/agents/user_primary/profile/head.jpg";
+    state.users.get(PRIMARY)!.image = mirror;
+    state.brandings.get(WS)!.agentProfilePhotoUrl = mirror;
+    const deletes: string[] = [];
+    useMemoryBucket(deletes, []);
+    const removed = await removeAgentUserProfilePhoto({
+      workspaceId: WS,
+      userId: PRIMARY,
+      prisma: mockPrisma(state),
+    });
+    assert.equal(removed.syncedBrandingPortrait, false);
+    assert.equal(state.users.get(PRIMARY)?.image, null);
+    assert.equal(state.brandings.get(WS)?.agentProfilePhotoUrl, mirror);
+    assert.equal(deletes.length, 0);
+    console.log("[D2] Stored portrait survives headshot removal... PASS");
   }
 
   // E — non-primary remove does not affect branding
@@ -680,8 +701,8 @@ async function main() {
       state.brandings.get(WS)?.agentProfilePhotoUrl,
       brandingBefore,
     );
-    assert.equal(state.primaryAgentId, AGENT);
-    console.log("[G] Stale primary cannot dual-write branding... PASS");
+    assert.equal(state.primaryAgentId, PRIMARY);
+    console.log("[G] Custom portrait is not replaced on headshot upload... PASS");
   }
 
   // null primary — no OWNER inference

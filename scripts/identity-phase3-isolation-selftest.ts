@@ -318,7 +318,7 @@ function testSourceGuards() {
   assert.ok(migration.includes("DROP INDEX IF EXISTS \"User_email_key\""));
   assert.ok(migration.includes("Account_workspace_provider_account_tenant_key"));
 
-  assert.ok(schema.includes("email                  String"));
+  assert.ok(schema.includes("email                    String"));
   assert.equal(
     /email\s+String\s+@unique/.test(schema.split("model User")[1]!.split("model Account")[0]!),
     false,

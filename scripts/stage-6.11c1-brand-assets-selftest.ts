@@ -176,25 +176,39 @@ async function main() {
     assert.equal(liveNoPhoto.photoUrl, null);
     assert.ok(liveNoPhoto.name.startsWith("RE/MAX"));
 
+    const portrait =
+      "/uploads/branding/workspaces/ws/branding/agent-profile/a.jpg";
     const liveWithPhoto = resolveAgentSignatureView(
       baseBrand({
         agent: {
           name: "Jordan Lee",
           title: null,
-          photoUrl: "/uploads/branding/workspaces/ws/branding/agent-profile/a.jpg",
+          photoUrl: "/images/stale-headshot.jpg",
           bio: null,
           brokerageName: "RE/MAX",
           phone: null,
           email: null,
           markets: [],
         },
+        professionalIdentity: {
+          agent: {
+            name: "Jordan Lee",
+            designation: null,
+            cellPhone: null,
+            photoUrl: portrait,
+          },
+          brokerage: {
+            name: null,
+            fax: null,
+            address: null,
+            phone: null,
+            logoUrl: null,
+          },
+        },
         logoUrl: "/images/should-not-be-portrait.png",
       }),
     );
-    assert.equal(
-      liveWithPhoto.photoUrl,
-      "/uploads/branding/workspaces/ws/branding/agent-profile/a.jpg",
-    );
+    assert.equal(liveWithPhoto.photoUrl, portrait);
     assert.ok(liveWithPhoto.photoUrl !== "/images/should-not-be-portrait.png");
 
     const preview = resolveAgentSignatureView(
@@ -211,14 +225,14 @@ async function main() {
 
     const identity = read("src/lib/tenancy/resolve-public-agent-identity.ts");
     assert.ok(identity.includes("agentProfilePhotoUrl"));
-    assert.ok(!identity.includes("agent?.image"));
+    assert.ok(identity.includes("resolvePublicPrimaryAgentPhoto"));
     assert.ok(
       !identity.includes("firstNonEmpty(agent?.image, workspace.branding?.logoUrl)"),
     );
     const view = read(
       "src/lib/tenancy/templates/resolve-agent-signature-view.ts",
     );
-    assert.ok(view.includes("brand.agent?.photoUrl ?? null"));
+    assert.ok(view.includes("professional.agent.photoUrl ?? null"));
     assert.ok(!view.includes("brand.agent?.photoUrl ?? brand.logoUrl"));
     console.log("[2] Portrait resolution (demo / live / monogram)... PASS");
   }

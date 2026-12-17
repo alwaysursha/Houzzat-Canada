@@ -182,6 +182,7 @@
     "vercel-r2-s3:selftest": "node --import tsx scripts/vercel-r2-s3-selftest.ts",
     "agent-user-profile-photo:selftest": "node --import tsx scripts/agent-user-profile-photo-selftest.ts",
     "agent-photo:selftest": "node --import tsx scripts/agent-photo-selftest.ts",
+    "master-admin-agent-identity:selftest": "node --import tsx scripts/master-admin-agent-identity-selftest.ts",
     "email-headshot:selftest": "node --import tsx scripts/email-headshot-selftest.ts",
     "email-headshot-storage:selftest": "node --import tsx scripts/email-headshot-storage-selftest.ts",
     "email-headshot-upload:selftest": "node --import tsx scripts/email-headshot-upload-selftest.ts",

@@ -176,7 +176,7 @@ async function main() {
   assert.notEqual(identityA.photoUrl, identityB.photoUrl);
   assertPublicOnly(identityA);
 
-  // ACTIVE primary with cleared User.image must not resurrect branding portrait.
+  // A stored website portrait stays after the headshot is cleared.
   const clearedPersonal = prismaFor(
     {
       "ws-cleared": workspace({
@@ -203,15 +203,21 @@ async function main() {
     "ws-cleared",
     clearedPersonal.client,
   );
-  assert.equal(clearedIdentity.photoUrl, null);
+  assert.equal(clearedIdentity.photoUrl, "https://cdn.example/a.jpg");
 
-  // ACTIVE primary with User.image prefers personal over branding.
+  // With no stored portrait, the active primary headshot is public.
   const personalPhoto = "https://cdn.example/personal.jpg";
   const withPersonal = prismaFor(
     {
       "ws-personal": workspace({
         name: "Personal Agent",
         email: "personal@workspace.test",
+        branding: {
+          displayName: "Workspace",
+          contactEmail: "personal@workspace.test",
+          agentProfilePhotoUrl: null,
+          brokerageLogoUrl: null,
+        },
         primaryAgent: {
           id: "agent-user",
           name: "Personal Agent",

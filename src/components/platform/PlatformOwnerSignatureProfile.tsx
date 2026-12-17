@@ -8,14 +8,18 @@ type OwnerSignatureProfile = {
   userId: string;
   role: string;
   name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   phone: string;
+  bio: string;
   designation: string;
   brokerageName: string;
   jurisdiction: string;
   recoLicenseNumber: string;
   recoLicenseExpiresAt: string;
   registrationNumber: string;
+  markets: string[];
   hasPhoto: boolean;
   photoUrl: string | null;
   hasAgentProfile: boolean;
@@ -30,6 +34,10 @@ type ApiEnvelope<T> = { ok: true; data: T } | { ok: false; code: string; message
 
 export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: string }) {
   const [view, setView] = useState<OwnerSignatureProfile | null>(null);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [bio, setBio] = useState("");
+  const [markets, setMarkets] = useState("");
   const [designation, setDesignation] = useState("");
   const [brokerageName, setBrokerageName] = useState("");
   const [phone, setPhone] = useState("");
@@ -44,6 +52,10 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
 
   function apply(data: OwnerSignatureProfile) {
     setView(data);
+    setFirstName(data.firstName);
+    setLastName(data.lastName);
+    setBio(data.bio);
+    setMarkets(data.markets.join(", "));
     setDesignation(data.designation);
     setBrokerageName(data.brokerageName);
     setPhone(data.phone);
@@ -81,14 +93,20 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
         method: "PATCH",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify({
+          firstName,
+          lastName,
+          bio,
+          markets: markets
+            .split(/[,;\n]+/)
+            .map((item) => item.trim())
+            .filter(Boolean),
           designation,
+          brokerageName,
+          phone,
           jurisdiction,
-          ...(brokerageName.trim() ? { brokerageName } : {}),
-          ...(phone.trim() ? { phone } : {}),
-          ...(registrationNumber.trim() ? { registrationNumber } : {}),
-          ...(recoLicenseNumber.trim() || recoLicenseExpiresAt.trim()
-            ? { recoLicenseNumber, recoLicenseExpiresAt }
-            : {}),
+          registrationNumber,
+          recoLicenseNumber,
+          recoLicenseExpiresAt,
         }),
       });
       const body = (await response.json()) as ApiEnvelope<OwnerSignatureProfile>;
@@ -97,7 +115,7 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
         return;
       }
       apply(body.data);
-      setFeedback("Owner signature profile saved.");
+      setFeedback("Owner professional profile saved.");
     } catch {
       setError("Network error.");
     } finally {
@@ -107,9 +125,9 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
 
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-      <h2 className="text-sm font-semibold text-slate-100">Owner agent signature</h2>
+      <h2 className="text-sm font-semibold text-slate-100">Owner professional profile</h2>
       <p className="mt-1 text-xs text-slate-400">
-        Uses the existing owner account. Blank brokerage or phone fields are left unchanged.
+        Prepares the existing owner account. Saving writes that same profile for the website, CRM, and mobile apps. Blank biography, phone, brokerage, or service areas are cleared.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button
@@ -127,7 +145,7 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
             onClick={() => void save()}
             className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-60"
           >
-            {pending === "save" ? "Saving…" : "Save signature details"}
+            {pending === "save" ? "Saving…" : "Save professional profile"}
           </button>
         ) : null}
       </div>
@@ -163,6 +181,50 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
               ? "Professional profile complete. A photograph and licensing details are optional."
               : `Still needed: ${view.completion.missingLabels.join(", ")}.`}
           </p>
+          <label className="text-xs text-slate-400">
+            First name
+            <input
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+          </label>
+          <label className="text-xs text-slate-400">
+            Last name
+            <input
+              value={lastName}
+              onChange={(event) => setLastName(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+          </label>
+          <label className="text-xs text-slate-400 sm:col-span-2">
+            Professional biography
+            <textarea
+              value={bio}
+              rows={4}
+              onChange={(event) => setBio(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+          </label>
+          <label className="text-xs text-slate-400 sm:col-span-2">
+            Service areas
+            <input
+              value={markets}
+              onChange={(event) => setMarkets(event.target.value)}
+              placeholder="Toronto, Peel Region"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+          </label>
+          <label className="text-xs text-slate-400">
+            Professional phone
+            <input
+              value={formatPhoneAsYouType(phone)}
+              onChange={(event) => setPhone(formatPhoneAsYouType(event.target.value))}
+              inputMode="tel"
+              placeholder="(123) 456 - 7890"
+              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+            />
+          </label>
           <label className="text-xs text-slate-400">
             Title / designation
             <input
@@ -230,16 +292,6 @@ export function PlatformOwnerSignatureProfile({ workspaceId }: { workspaceId: st
               />
             </label>
           ) : null}
-          <label className="text-xs text-slate-400">
-            Cell phone
-            <input
-              value={formatPhoneAsYouType(phone)}
-              onChange={(event) => setPhone(formatPhoneAsYouType(event.target.value))}
-              inputMode="tel"
-              placeholder="(123) 456 - 7890"
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-            />
-          </label>
         </div>
       ) : null}
       {feedback ? <p className="mt-3 text-sm text-emerald-300">{feedback}</p> : null}

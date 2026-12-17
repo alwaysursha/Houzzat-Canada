@@ -68,7 +68,8 @@ export async function POST(request: Request) {
       ok: true,
       data: {
         image: result.image,
-        agentProfilePhotoUrl: result.agentProfilePhotoUrl,
+        agentProfilePhotoUrl: result.image,
+        websitePortraitUrl: result.agentProfilePhotoUrl,
       },
     });
   } catch (error) {

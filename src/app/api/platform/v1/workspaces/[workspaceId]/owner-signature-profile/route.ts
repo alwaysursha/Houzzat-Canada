@@ -1,6 +1,8 @@
 import { runPlatformRouteWithOperator } from "@/lib/platform/api/route";
+import { writePlatformAuditEvent } from "@/lib/platform/audit";
 import {
   inspectOwnerSignatureProfile,
+  ownerProfileChangedFieldNames,
   updateOwnerSignatureProfile,
 } from "@/lib/platform/agent/owner-signature-profile";
 import { prisma } from "@/lib/prisma";
@@ -17,19 +19,28 @@ export async function GET(_request: Request, context: RouteContext) {
   );
 }
 
-/** MASTER_ADMIN — save designation, brokerage, or cell without clearing omitted fields. */
+/** MASTER_ADMIN — prepare the existing owner profile. Omitted fields stay unchanged. */
 export async function PATCH(request: Request, context: RouteContext) {
   const { workspaceId } = await context.params;
-  const body = (await request.json().catch(() => null)) as {
-    designation?: unknown;
-    brokerageName?: unknown;
-    phone?: unknown;
-    jurisdiction?: unknown;
-    registrationNumber?: unknown;
-    recoLicenseNumber?: unknown;
-    recoLicenseExpiresAt?: unknown;
-  } | null;
-  return runPlatformRouteWithOperator(async () =>
-    updateOwnerSignatureProfile(prisma, workspaceId, body ?? {}),
-  );
+  const body = (await request.json().catch(() => null)) as unknown;
+  return runPlatformRouteWithOperator(async (operator) => {
+    const profile = await updateOwnerSignatureProfile(prisma, workspaceId, body ?? {});
+    await writePlatformAuditEvent(
+      {
+        actorOperatorId: operator.operatorId,
+        actorType: "OPERATOR",
+        action: "WORKSPACE_OWNER_PROFILE_PREPARED",
+        entityType: "Workspace",
+        entityId: workspaceId,
+        summary: "Master Admin prepared the owner professional profile",
+        metadata: {
+          workspaceId,
+          userId: profile.userId,
+          fields: ownerProfileChangedFieldNames(body),
+        },
+      },
+      prisma,
+    );
+    return profile;
+  });
 }

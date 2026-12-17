@@ -119,9 +119,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({
       ok: true,
-      // Compat: existing uploader reads agentProfilePhotoUrl.
-      agentProfilePhotoUrl: result.agentProfilePhotoUrl,
+      // Compat: existing uploader reads agentProfilePhotoUrl as the headshot.
+      agentProfilePhotoUrl: result.image,
       image: result.image,
+      websitePortraitUrl: result.agentProfilePhotoUrl,
       syncedBrandingPortrait: result.syncedBrandingPortrait,
       primaryAgentUnset: result.primaryAgentUnset,
       // Availability only — never a CDN URL / never a signature preference.
@@ -170,8 +171,9 @@ export async function DELETE(request: Request) {
     });
     return NextResponse.json({
       ok: true,
-      agentProfilePhotoUrl: result.agentProfilePhotoUrl,
+      agentProfilePhotoUrl: result.image,
       image: result.image,
+      websitePortraitUrl: result.agentProfilePhotoUrl,
       syncedBrandingPortrait: result.syncedBrandingPortrait,
       primaryAgentUnset: result.primaryAgentUnset,
     });

@@ -5,7 +5,6 @@
 import type { WorkspaceInviteStatus, WorkspaceMemberRole, WorkspaceMemberStatus } from "@prisma/client";
 import type { AgentOrgContext } from "@/lib/agent";
 import {
-  applyAdminManagedAgentProfile,
   composeStaffDisplayName,
   inviteSnapshotFromProfile,
   profileFromInviteSnapshot,
@@ -49,20 +48,17 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-async function applyInviteSnapshotIfPresent(
-  userId: string,
-  invite: {
-    email: string;
-    firstName?: string | null;
-    lastName?: string | null;
-    phone?: string | null;
-    recoLicenseNumber?: string | null;
-    recoLicenseExpiresAt?: Date | null;
-  },
-) {
-  const profile = profileFromInviteSnapshot(invite);
-  if (!profile) return;
-  await applyAdminManagedAgentProfile(prisma, userId, profile);
+/**
+ * An existing account already holds the prepared profile.
+ * Acceptance sets the password and membership only.
+ * A new account is seeded once, at creation, from the invitation snapshot.
+ * Acceptance never copies that snapshot back over current or cleared fields.
+ */
+export function inviteAcceptanceProfileAction(
+  accountAlreadyExists: boolean,
+): "keep-prepared-profile" | "seed-new-account" {
+  if (accountAlreadyExists) return "keep-prepared-profile";
+  return "seed-new-account";
 }
 
 async function findWorkspaceInviteByRawToken(rawToken: string) {
@@ -408,11 +404,9 @@ export async function createWorkspaceInvite(input: {
 
   // Existing staff with a usable login: activate membership immediately.
   // Passwordless / newly provisioned Agents stay PENDING until they set a password.
+  // An existing staff profile is not rewritten from the invitation form.
   let alreadyMember = false;
   if (isExistingStaff && existingStaffHasPassword && existingUser) {
-    if (parsedProfile) {
-      await applyAdminManagedAgentProfile(prisma, existingUser.id, parsedProfile);
-    }
     await prisma.workspaceMember.upsert({
       where: {
         workspaceId_userId: {
@@ -440,9 +434,12 @@ export async function createWorkspaceInvite(input: {
       data: { status: "ACCEPTED", acceptedAt: new Date() },
     });
     alreadyMember = true;
-  } else if (isExistingStaff && existingUser && parsedProfile) {
-    await applyAdminManagedAgentProfile(prisma, existingUser.id, parsedProfile);
-  } else if (!existingUser && parsedProfile) {
+  } else if (
+    !isExistingStaff &&
+    !existingUser &&
+    parsedProfile &&
+    inviteAcceptanceProfileAction(false) === "seed-new-account"
+  ) {
     await provisionPasswordlessAgentFromInvite(prisma, {
       email,
       profile: parsedProfile,
@@ -718,7 +715,6 @@ export async function acceptWorkspaceInvite(input: {
       },
     });
     await reconcileUserPlatformStaffState(existing.id);
-    await applyInviteSnapshotIfPresent(existing.id, invite);
     await prisma.workspaceInvite.update({
       where: { id: invite.id },
       data: { status: "ACCEPTED", acceptedAt: new Date() },
@@ -793,7 +789,6 @@ export async function acceptWorkspaceInvite(input: {
       },
     });
     await reconcileUserPlatformStaffState(existing.id);
-    await applyInviteSnapshotIfPresent(existing.id, invite);
     await prisma.workspaceInvite.update({
       where: { id: invite.id },
       data: { status: "ACCEPTED", acceptedAt: new Date() },
@@ -811,6 +806,23 @@ export async function acceptWorkspaceInvite(input: {
 
   // New email: invite proves join permission, but identity requires password signup.
   // Possession of URL alone cannot create a session — credentials required.
+  // An existing account never reaches this seed. Acceptance does not copy the
+  // invitation snapshot over a prepared or intentionally cleared profile.
+  const profileAction = inviteAcceptanceProfileAction(Boolean(existing));
+  switch (profileAction) {
+    case "keep-prepared-profile":
+      return {
+        ok: false,
+        error: "Sign in with this email to accept the invite.",
+        code: "NEED_SIGN_IN",
+      };
+    case "seed-new-account":
+      break;
+    default: {
+      const _never: never = profileAction;
+      return _never;
+    }
+  }
   const snapshot = profileFromInviteSnapshot(invite);
   const name =
     snapshot?.displayName ||
