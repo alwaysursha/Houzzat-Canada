@@ -25,6 +25,18 @@ export function demoInventoryAllowed(input: {
 }
 
 /**
+ * Synthetic catalog rows only. Real MLS numbers and FSBO identifiers stay outside this check.
+ * The server already withholds these rows from public visitors.
+ */
+export function isSyntheticDemoListing(input: {
+  mlsNumber?: string | null;
+  dataSource?: string | null;
+}): boolean {
+  if (input.dataSource === "demo") return true;
+  return (input.mlsNumber ?? "").trim().toUpperCase().startsWith("DEMO-");
+}
+
+/**
  * Missing settings, NONE, and LIVE_MLS all keep the existing entitlement path.
  * DEMO replaces that response only for the matching owner preview.
  */
