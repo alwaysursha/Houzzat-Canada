@@ -29,6 +29,7 @@ export function ListingAgentCard({
   if (!agent) return null;
 
   const photoUrl = agent.photoUrl?.trim() || null;
+  const portraitUrl = agent.headshotUrl?.trim() || photoUrl;
   const name = agent.name?.trim() || null;
   const title = agent.title?.trim() || null;
   const cellRaw = agent.phone?.trim() || null;
@@ -38,7 +39,7 @@ export function ListingAgentCard({
   const brokerageName = agent.brokerageName?.trim() || null;
 
   if (
-    !photoUrl &&
+    !portraitUrl &&
     !name &&
     !title &&
     !cell &&
@@ -114,16 +115,16 @@ export function ListingAgentCard({
         <div
           className={cn(
             "grid items-center gap-3.5",
-            photoUrl ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1",
+            portraitUrl ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1",
           )}
         >
-          {photoUrl ? (
+          {portraitUrl ? (
             <div className="size-[6.25rem] shrink-0 overflow-hidden rounded-full ring-[2px] ring-white/90 sm:size-[6.75rem]">
               {/* eslint-disable-next-line @next/next/no-img-element -- tenant-hosted branding URLs */}
               <img
-                src={photoUrl}
+                src={portraitUrl}
                 alt=""
-                className="h-full w-full object-cover object-top"
+                className="h-full w-full object-cover object-center"
                 decoding="async"
               />
             </div>

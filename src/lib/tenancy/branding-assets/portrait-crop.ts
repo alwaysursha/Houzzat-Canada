@@ -8,6 +8,27 @@
 
 export const PORTRAIT_OUTPUT_WIDTH = 1200;
 export const PORTRAIT_OUTPUT_HEIGHT = 1600;
+
+type CanonicalCircleCrop = {
+  focusX: number;
+  focusY: number;
+  headroom: number;
+  topPadFraction: number;
+};
+
+/**
+ * The confirmed circle is the centre square of the 4:5 portrait.
+ * Email, chat, and contact cards must reuse that square. They must not
+ * crop the portrait again from the top.
+ */
+export function canonicalPortraitCircleCrop(): CanonicalCircleCrop {
+  return {
+    focusX: 0.5,
+    focusY: PORTRAIT_OUTPUT_HEIGHT / 2 / PORTRAIT_OUTPUT_WIDTH,
+    headroom: 0,
+    topPadFraction: 0,
+  };
+}
 export const PORTRAIT_JPEG_QUALITY = 0.92;
 export const PORTRAIT_STAGE_WIDTH = 300;
 export const PORTRAIT_STAGE_HEIGHT = 400;

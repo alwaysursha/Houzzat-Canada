@@ -24,7 +24,8 @@ const search = read("src/components/listings/SearchExperience.tsx");
 assert.equal(detail.includes("ListingDetailPanels"), false);
 assert.equal(detail.includes("DesktopListingActions"), false);
 assert.equal(detail.includes("<ListingEstimateLine"), false);
-assert.ok(detail.includes("<ListingAgentCard agent={publicAgent}"));
+assert.ok(detail.includes("<ListingAgentCard"));
+assert.ok(detail.includes("agent={publicAgent}"));
 assert.ok(
   detail.indexOf("<ListingNotesPanel") < detail.indexOf("<ListingAgentCard"),
 );

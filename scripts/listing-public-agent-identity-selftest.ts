@@ -134,6 +134,7 @@ function assertPublicOnly(identity: PublicAgentIdentity) {
     "brokerageName",
     "brokeragePhone",
     "email",
+    "headshotUrl",
     "markets",
     "name",
     "phone",
@@ -204,6 +205,7 @@ async function main() {
     clearedPersonal.client,
   );
   assert.equal(clearedIdentity.photoUrl, "https://cdn.example/a.jpg");
+  assert.equal(clearedIdentity.headshotUrl, null);
 
   // With no stored portrait, the active primary headshot is public.
   const personalPhoto = "https://cdn.example/personal.jpg";
@@ -240,6 +242,41 @@ async function main() {
     withPersonal.client,
   );
   assert.equal(personalIdentity.photoUrl, personalPhoto);
+  assert.equal(personalIdentity.headshotUrl, personalPhoto);
+
+  const portraitUrl = "https://cdn.example/workspaces/ws-split/branding/agent-profile/portrait.jpg";
+  const headshotUrl = "https://cdn.example/workspaces/ws-split/agents/agent-user/profile/headshot.jpg";
+  const split = prismaFor(
+    {
+      "ws-split": workspace({
+        name: "Split Agent",
+        email: "split@workspace.test",
+        branding: {
+          displayName: "Workspace",
+          contactEmail: "split@workspace.test",
+          agentProfilePhotoUrl: portraitUrl,
+          brokerageLogoUrl: null,
+        },
+        primaryAgent: {
+          id: "agent-user",
+          name: "Split Agent",
+          email: "split@workspace.test",
+          phone: "416-555-0101",
+          image: headshotUrl,
+          agentProfile: {
+            bio: "Bio",
+            phone: "416-555-0102",
+            markets: ["Mississauga"],
+            active: true,
+          },
+        },
+      }),
+    },
+    { activePrimaryMembership: true },
+  );
+  const splitIdentity = await resolvePublicAgentIdentity("ws-split", split.client);
+  assert.equal(splitIdentity.photoUrl, portraitUrl);
+  assert.equal(splitIdentity.headshotUrl, headshotUrl);
 
   const emptyCalls = prismaFor({});
   const missingWorkspace = await resolvePublicAgentIdentity(
@@ -479,7 +516,8 @@ async function main() {
   assert.ok(!panel.includes("listing.brokerageName"));
   assert.ok(mapper.includes("publicAgent: payload.publicAgent ?? null"));
   assert.ok(view.includes("publicAgent?: PublicAgentIdentity | null"));
-  assert.ok(view.includes("<ListingAgentCard agent={publicAgent}"));
+  assert.ok(view.includes("<ListingAgentCard"));
+  assert.ok(view.includes("agent={publicAgent}"));
   assert.ok(!view.includes("publicAgent.name"));
   assert.equal(view.split("<ViewingRequestPanel").length - 1, 1);
   const agentCard = read("src/components/listings/ListingAgentCard.tsx");
@@ -512,6 +550,9 @@ async function main() {
   // Public agent presentation lives on ListingAgentCard (not concierge).
   assert.ok(agentCard.includes("rounded-full"));
   assert.ok(agentCard.includes("telHref") || agentCard.includes("tel:"));
+  assert.ok(agentCard.includes("headshotUrl"));
+  assert.ok(agentCard.includes("object-center"));
+  assert.equal(agentCard.includes("object-top"), false);
   assert.ok(
     view.indexOf("<ListingNotesPanel") < view.indexOf("<ListingAgentCard"),
   );

@@ -572,7 +572,7 @@ function documentCss(dto: CmaPresentationDto): string {
     .is-hidden { display: none !important; }
     .brand-row, .agent-row { display: flex; gap: 14px; align-items: center; }
     .logo { max-width: 168px; max-height: 52px; width: auto; height: auto; object-fit: contain; background: transparent; }
-    .portrait { width: 72px; height: 72px; object-fit: cover; border-radius: 50%; background: transparent; }
+    .portrait { width: 72px; height: 72px; object-fit: cover; object-position: center; border-radius: 50%; background: transparent; }
     .agent-name { margin: 0; font-size: 14pt; line-height: 1.15; }
     .designation { margin: 1px 0 0; color: ${palette.muted}; font-size: 10.5pt; }
     .contact { margin: 0; color: ${palette.ink}; font-size: 10.5pt; line-height: 1.35; }

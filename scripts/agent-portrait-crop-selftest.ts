@@ -5,9 +5,11 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { planEmailHeadshotCrop } from "@/lib/tenancy/branding-assets/email-headshot";
 import {
   PORTRAIT_OUTPUT_HEIGHT,
   PORTRAIT_OUTPUT_WIDTH,
+  canonicalPortraitCircleCrop,
   fittedImageBox,
   portraitDestRect,
   portraitFocusFromCircle,
@@ -49,6 +51,49 @@ const uploader = readFileSync(
   "utf8",
 );
 assert.match(uploader, /portraitDestRect/);
+assert.match(uploader, /canonicalPortraitCircleCrop/);
 assert.equal(uploader.toLowerCase().includes("vanita"), false);
+
+function assertConfirmedCircle(
+  sourceW: number,
+  sourceH: number,
+  focusX: number,
+  focusY: number,
+  focusW: number,
+) {
+  const box = fittedImageBox(sourceW, sourceH);
+  const focus = portraitFocusFromCircle(box, {
+    cx: box.left + focusX * box.drawnW,
+    cy: box.top + focusY * box.drawnH,
+    d: focusW * box.drawnW,
+  });
+  const dest = portraitDestRect(sourceW, sourceH, focus);
+  const centerX = dest.left + focus.focusX * dest.width;
+  const centerY = dest.top + focus.focusY * dest.height;
+  assert.ok(Math.abs(centerX - PORTRAIT_OUTPUT_WIDTH / 2) < 0.05);
+  assert.ok(Math.abs(centerY - PORTRAIT_OUTPUT_HEIGHT / 2) < 0.05);
+  assert.ok(Math.abs(focus.focusW * dest.width - PORTRAIT_OUTPUT_WIDTH) < 0.05);
+}
+
+assertConfirmedCircle(1000, 1600, 0.5, 0.5, 0.72);
+assertConfirmedCircle(1800, 1000, 0.5, 0.5, 0.5);
+assertConfirmedCircle(1000, 1000, 0.5, 0.5, 0.8);
+assertConfirmedCircle(1200, 1800, 0.32, 0.68, 0.4);
+
+const emailPlan = planEmailHeadshotCrop({
+  sourceWidth: PORTRAIT_OUTPUT_WIDTH,
+  sourceHeight: PORTRAIT_OUTPUT_HEIGHT,
+  ...canonicalPortraitCircleCrop(),
+});
+assert.equal(emailPlan.ok, true);
+if (emailPlan.ok) {
+  assert.equal(emailPlan.cropX, 0);
+  assert.equal(emailPlan.padTop, 0);
+  assert.equal(emailPlan.side, PORTRAIT_OUTPUT_WIDTH);
+  assert.equal(
+    emailPlan.cropY,
+    (PORTRAIT_OUTPUT_HEIGHT - PORTRAIT_OUTPUT_WIDTH) / 2,
+  );
+}
 
 console.log("agent-portrait-crop-selftest: ok");
