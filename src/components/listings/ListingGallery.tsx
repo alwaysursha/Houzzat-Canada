@@ -28,7 +28,7 @@ import {
   shouldShowGalleryVerifyLock,
 } from "@/lib/listings/merge-gallery-photos";
 import { useTenantBrand } from "@/components/tenancy/TenantBrandProvider";
-import { isPrestigeCollectionOneTemplateId } from "@/lib/tenancy/templates";
+import { isPrestigeCollectionOneTemplateId, isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
 import { cn } from "@/lib/utils";
 import { Images, Lock, MapPinned, Video } from "lucide-react";
 
@@ -157,6 +157,7 @@ export function ListingGallery({
 }) {
   const resolvedContact = useListingContactDefaults(contact);
   const prestigeCursor = isPrestigeCollectionOneTemplateId(useTenantBrand()?.templateId) ? "view" : undefined;
+  const signaturePortal = isSignaturePortalTemplateId(useTenantBrand()?.templateId);
   const { openClientToolsVerification } = useClientToolsVerification();
   const tourUrl = virtualTourUrl?.trim() || null;
   const lockCallback = callbackPath ?? `/listing/${mlsNumber}`;
@@ -450,7 +451,10 @@ export function ListingGallery({
   }
 
   return (
-    <>
+    <div
+      className="w-full min-w-0"
+      data-signature-portal-gallery={signaturePortal ? "" : undefined}
+    >
       {/* ——— Mobile cover: full-bleed swipe carousel (desktop unchanged below) ——— */}
       <div className="relative -mx-4 sm:-mx-6 md:hidden">
         <div
@@ -591,16 +595,19 @@ export function ListingGallery({
       <div className="relative hidden md:block">
         <div
           className={cn(
-            "grid gap-2 overflow-hidden rounded-2xl md:gap-2.5",
+            "grid w-full gap-2 overflow-hidden rounded-2xl md:gap-2.5",
             detailsLocked && "blur-[6px] saturate-75",
-            showVerifyLock && side.length >= 4
-              ? "md:grid-cols-3 md:grid-rows-2"
-              : side.length >= 4
-                ? "md:grid-cols-4 md:grid-rows-2"
-                : side.length > 0
-                  ? "md:grid-cols-[1.6fr_1fr] md:grid-rows-2"
-                  : "",
+            signaturePortal
+              ? "md:grid-cols-4 md:grid-rows-2"
+              : showVerifyLock && side.length >= 4
+                ? "md:grid-cols-3 md:grid-rows-2"
+                : side.length >= 4
+                  ? "md:grid-cols-4 md:grid-rows-2"
+                  : side.length > 0
+                    ? "md:grid-cols-[1.6fr_1fr] md:grid-rows-2"
+                    : "",
           )}
+          data-gallery-layout={signaturePortal ? "full-width-mosaic" : undefined}
         >
           <button
             type="button"
@@ -611,13 +618,15 @@ export function ListingGallery({
             }}
             className={cn(
               "group relative min-h-[52vh] overflow-hidden bg-mist text-left",
-              showVerifyLock && side.length >= 4
-                ? "md:min-h-[274px]"
-                : side.length >= 4
-                  ? "md:col-span-2 md:row-span-2 md:min-h-[560px]"
-                  : side.length > 0
-                    ? "md:row-span-2 md:min-h-[560px]"
-                    : "md:min-h-[560px]",
+              signaturePortal
+                ? "md:col-span-2 md:row-span-2 md:min-h-[32rem]"
+                : showVerifyLock && side.length >= 4
+                  ? "md:min-h-[274px]"
+                  : side.length >= 4
+                    ? "md:col-span-2 md:row-span-2 md:min-h-[560px]"
+                    : side.length > 0
+                      ? "md:row-span-2 md:min-h-[560px]"
+                      : "md:min-h-[560px]",
             )}
             aria-label={`View photo 1 of ${count}`}
           >
@@ -629,7 +638,14 @@ export function ListingGallery({
               className="object-cover transition duration-500 group-hover:scale-[1.02]"
               sizes="(max-width: 768px) 100vw, 50vw"
             />
-            <span className="absolute inset-0 bg-gradient-to-t from-ink/40 via-transparent to-transparent opacity-90" />
+            <span
+              className={cn(
+                "absolute inset-0 bg-gradient-to-t via-transparent to-transparent",
+                signaturePortal
+                  ? "from-[#101B2D]/20"
+                  : "from-ink/40 opacity-90",
+              )}
+            />
           </button>
 
           {side.map((photo, i) => {
@@ -646,7 +662,10 @@ export function ListingGallery({
                 }}
                 className={cn(
                   "group relative hidden min-h-[274px] overflow-hidden bg-mist text-left md:block",
-                  !showVerifyLock && side.length === 1 ? "md:row-span-2" : "",
+                  signaturePortal && "md:h-full md:min-h-[15.5rem]",
+                  !signaturePortal && !showVerifyLock && side.length === 1
+                    ? "md:row-span-2"
+                    : "",
                 )}
                 aria-label={
                   isLastTile
@@ -688,7 +707,7 @@ export function ListingGallery({
           ) : null}
         </div>
 
-        {mapSubject && !detailsLocked ? (
+        {mapSubject && !detailsLocked && !signaturePortal ? (
           <div className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4">
             <ListingMapViewButton subject={mapSubject} />
           </div>
@@ -744,6 +763,12 @@ export function ListingGallery({
           </div>
         ) : null}
       </div>
+
+      {signaturePortal && mapSubject && !detailsLocked ? (
+        <div className="mt-3 hidden md:block">
+          <ListingMapViewButton subject={mapSubject} />
+        </div>
+      ) : null}
 
       {/* Step 1 — mobile stacked gallery */}
       {stackOpen ? (
@@ -1034,6 +1059,6 @@ export function ListingGallery({
           callbackPath={callbackPath}
         />
       ) : null}
-    </>
+    </div>
   );
 }

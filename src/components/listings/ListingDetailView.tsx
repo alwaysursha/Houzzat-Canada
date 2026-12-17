@@ -4,6 +4,8 @@ import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { Bath, Bed, Car, Maximize2, Megaphone, ArrowDown, ArrowUp } from "lucide-react";
 import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
+import { useTemplatePresentation } from "@/components/templates/TemplatePresentationProvider";
+import { SignaturePortalMortgageCalculator } from "@/components/templates/signature-portal/SignaturePortalMortgageCalculator";
 import { ListingNotesPanel } from "@/components/account/ListingNotesPanel";
 import { ListingDetailFooter } from "@/components/listings/ListingDetailFooter";
 import { SavedSearchChipBar } from "@/components/account/SavedSearchChipBar";
@@ -62,6 +64,7 @@ import type { HistoryRow } from "@/lib/listings/history-rows";
 import type { GalleryMedia } from "@/lib/listings/resolve-gallery";
 import type { ListingDetail } from "@/lib/listings/types";
 import type { PublicAgentIdentity } from "@/lib/tenancy/resolve-public-agent-identity";
+import { isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
 import { highOctaneDevelopmentListingBadge } from "@/lib/tenancy/templates/high-octane-development-listings";
 import {
   homesForSaleCityPath,
@@ -147,6 +150,9 @@ export function ListingDetailView({
     unit: "sqft",
   });
   const prestigeListing = usePrestigeCollectionSkin();
+  const signaturePortal = isSignaturePortalTemplateId(
+    useTemplatePresentation().templateId,
+  );
 
   useEffect(() => {
     if (!prestigeListing || isListingSheet) return undefined;
@@ -263,7 +269,8 @@ export function ListingDetailView({
       />
       <div
         data-prestige-listing={prestigeListing ? "" : undefined}
-        className={`w-full min-w-0 space-y-8 bg-[linear-gradient(180deg,rgb(244_247_245)_0%,rgb(255_255_255)_28%,rgb(255_255_255)_100%)] px-4 pb-[calc(2rem+5.25rem+var(--mobile-bottom-nav,0px)+var(--listing-action-pad-bottom))] pt-3 sm:px-6 md:pb-8 lg:px-10 ${isListingSheet ? "md:pt-0" : "md:pt-6"}`}
+        data-signature-portal-listing={signaturePortal ? "" : undefined}
+        className={`w-full min-w-0 space-y-8 px-4 pb-[calc(2rem+5.25rem+var(--mobile-bottom-nav,0px)+var(--listing-action-pad-bottom))] pt-3 sm:px-6 md:pb-8 lg:px-10 ${signaturePortal ? "mx-auto max-w-[1600px] bg-[#F7F5F2]" : "bg-[linear-gradient(180deg,rgb(244_247_245)_0%,rgb(255_255_255)_28%,rgb(255_255_255)_100%)]"} ${isListingSheet ? "md:pt-0" : "md:pt-6"}`}
       >
         {/*
           Sticky bar must be a descendant of this tall page section (including the
@@ -468,7 +475,7 @@ export function ListingDetailView({
               <div
                 className={
                   listing.segment !== "COMMERCIAL"
-                    ? `grid w-full ${prestigeListing && sqftLabel ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-2 md:flex md:w-auto md:items-start md:gap-3 ${detailsLocked ? "select-none blur-[5px]" : ""}`
+                    ? `grid w-full ${(prestigeListing || signaturePortal) && sqftLabel ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-2 md:flex md:w-auto md:items-start md:gap-3 ${detailsLocked ? "select-none blur-[5px]" : ""}`
                     : `flex w-full justify-end md:w-auto md:items-start ${detailsLocked ? "select-none blur-[5px]" : ""}`
                 }
               >
@@ -511,7 +518,7 @@ export function ListingDetailView({
                     {listing.parkingSpaces === 1 ? "Spot" : "Spots"}
                   </span>
                 </div>
-                {prestigeListing && sqftLabel ? (
+                {(prestigeListing || signaturePortal) && sqftLabel ? (
                   <div className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-mist/60 px-2 py-2.5 text-center md:min-w-[5.25rem] md:px-3">
                     <Maximize2
                       className="size-5 text-canopy md:size-6"
@@ -526,6 +533,7 @@ export function ListingDetailView({
               </div>
             </div>
             </div>
+            {signaturePortal ? null : (
             <div className="mt-4 flex w-full items-center justify-between gap-3 border-t border-line/70 pt-4">
               <p className="flex min-w-0 items-start gap-2 text-sm text-ink sm:items-center">
                 <Megaphone
@@ -545,6 +553,7 @@ export function ListingDetailView({
                 Find out now
               </Link>
             </div>
+            )}
           </div>
 
           <ListingDetailSectionNav
@@ -654,6 +663,13 @@ export function ListingDetailView({
             className="hidden md:block"
           />
           <ListingAgentCard agent={publicAgent} />
+          {signaturePortal ? (
+            <SignaturePortalMortgageCalculator
+              homePrice={
+                isOnMarketListingStatus(listing.status) ? listing.listPrice : null
+              }
+            />
+          ) : null}
           <ListingQaPanel
             mlsNumber={listing.mlsNumber}
             addressLine={streetLine}

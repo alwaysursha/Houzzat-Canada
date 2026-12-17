@@ -267,6 +267,11 @@ function createFakePrisma(state: FakeState): PrismaClient {
         };
       },
     },
+    subscription: {
+      async findFirst() {
+        return null;
+      },
+    },
     workspaceBranding: {
       async findUnique({ where }: { where: { workspaceId: string } }) {
         const row = state.brandings.get(where.workspaceId);
@@ -396,7 +401,8 @@ async function main() {
     // 0. Catalog
     {
       const selectable = listSelectableTemplates();
-      assert.equal(selectable.length, 3);
+      assert.equal(selectable.length, 4);
+      assert.ok(selectable.some((t) => t.id === "signature-portal"));
       const agent = selectable.find((t) => t.id === AGENT_SIGNATURE_TEMPLATE_ID);
       assert.ok(agent);
       assert.equal(agent.category, "AGENT");

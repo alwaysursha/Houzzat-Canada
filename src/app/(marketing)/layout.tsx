@@ -23,6 +23,8 @@ import prestigeCollectionStyles from "@/components/templates/prestige-collection
 import { RoyalCollectionHeader } from "@/components/templates/royal-collection-one/RoyalCollectionHeader";
 import { royalCollectionFonts } from "@/components/templates/royal-collection-one/royal-collection-fonts";
 import royalCollectionStyles from "@/components/templates/royal-collection-one/royal-collection.module.css";
+import { SignaturePortalHeader } from "@/components/templates/signature-portal/SignaturePortalHeader";
+import { signaturePortalFonts } from "@/components/templates/signature-portal/signature-portal-fonts";
 import { TeamSignatureHeader } from "@/components/templates/team-signature/TeamSignatureHeader";
 import { OwnerTemplatePreviewBar } from "@/components/templates/OwnerTemplatePreviewBar";
 import { TemplatePresentationProvider } from "@/components/templates/TemplatePresentationProvider";
@@ -32,6 +34,7 @@ import {
   isAgentSignatureTemplateId,
   isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
+  isSignaturePortalTemplateId,
   isTeamSignatureTemplateId,
 } from "@/lib/tenancy/templates";
 import { resolveAgentSignatureView } from "@/lib/tenancy/templates/resolve-agent-signature-view";
@@ -41,6 +44,7 @@ import {
   resolveRoyalCollectionView,
 } from "@/lib/tenancy/templates/resolve-royal-collection-view";
 import { RoyalCollectionPreviewGuard } from "@/components/templates/royal-collection-one/RoyalCollectionPreviewGuard";
+import { resolveSignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import { resolveTeamSignatureView } from "@/lib/tenancy/templates/resolve-team-signature-view";
 import { resolveCanonicalPublicOrigin } from "@/lib/tenancy/canonical-public-origin";
 import {
@@ -261,6 +265,10 @@ export default async function MarketingLayout({
   const prestigeCollectionView = prestigeCollection
     ? resolvePrestigeCollectionView(chromeBrand)
     : null;
+  const signaturePortal = isSignaturePortalTemplateId(chromeBrand.templateId);
+  const signaturePortalView = signaturePortal
+    ? resolveSignaturePortalView(chromeBrand)
+    : null;
   const requestPath = (await headers()).get("x-houzzat-request-path") ?? "";
   const heroChatWithScroll =
     Boolean(royalCollectionView?.heroPortrait) && requestPath === "/";
@@ -287,7 +295,7 @@ export default async function MarketingLayout({
             prestigeCollection
               ? ` ${prestigeCollectionFonts} ${prestigeCollectionStyles.shell}`
               : ""
-          }`}
+          }${signaturePortal ? ` ${signaturePortalFonts} bg-[#F7F5F2]` : ""}`}
         >
           {prestigeCollection && prestigeCollectionView ? (
             <>
@@ -341,6 +349,8 @@ export default async function MarketingLayout({
                     chromeBrand.templatePreview?.active,
                   )}
                 />
+              ) : signaturePortal && signaturePortalView ? (
+                <SignaturePortalHeader view={signaturePortalView} />
               ) : (
                 <SiteHeader chromeBrand={chromeBrand} />
               )}

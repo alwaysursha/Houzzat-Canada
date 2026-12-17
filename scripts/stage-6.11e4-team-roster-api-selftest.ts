@@ -34,7 +34,7 @@ async function main() {
   {
     const team = getTemplate(TEAM_SIGNATURE_TEMPLATE_ID);
     assert.equal(team?.selectable, true);
-    assert.equal(listSelectableTemplates().length, 3);
+    assert.equal(listSelectableTemplates().length, 4);
     console.log("[0] selectable=true... PASS");
   }
 
