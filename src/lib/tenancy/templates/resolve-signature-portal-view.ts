@@ -13,6 +13,7 @@ export type SignaturePortalView = {
   phone: string | null;
   email: string | null;
   logoUrl: string | null;
+  brandingVersion: number;
   markets: string[];
   brokerage: PublicBrokerageIdentity;
   footerLegalText: string | null;
@@ -50,6 +51,7 @@ export function resolveSignaturePortalView(
       null,
     email: brand.agent?.email ?? brand.contact.email ?? null,
     logoUrl: brand.logoUrl,
+    brandingVersion: brand.version,
     markets: [...new Set(markets)].slice(0, 6),
     brokerage,
     footerLegalText: brand.footerLegalText,

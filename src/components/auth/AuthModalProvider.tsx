@@ -17,9 +17,14 @@ import { LeadCaptureFunnel } from "@/components/auth/lead-funnel/LeadCaptureFunn
 import { TourThisHomePrompt } from "@/components/auth/lead-funnel/TourThisHomePrompt";
 import { SignInForm } from "@/components/auth/SignInForm";
 import { SignUpForm } from "@/components/auth/SignUpForm";
+import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
 import { TenantHeaderBrand } from "@/components/tenancy/TenantHeaderBrand";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
-import { isPrestigeCollectionOneTemplateId } from "@/lib/tenancy/templates";
+import {
+  isPrestigeCollectionOneTemplateId,
+  isSignaturePortalTemplateId,
+} from "@/lib/tenancy/templates";
+import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
 import { prestigeHasWebsiteWordmark } from "@/lib/tenancy/templates/prestige-workspace-content";
 import prestigeAuthStyles from "@/components/auth/prestige-auth-modal.module.css";
 import {
@@ -347,6 +352,16 @@ function AuthModalPanel({
                     src="/media/royal-collection/high-octane/logo-ink.svg"
                     alt="HIGH OCTANE"
                     className="block h-8 w-auto max-w-full object-contain object-left sm:h-9"
+                  />
+                ) : isSignaturePortalTemplateId(brand?.templateId) ? (
+                  <SignaturePortalBrandLockup
+                    name={brand?.displayName?.trim() || ""}
+                    logoUrl={brand?.logoUrl ?? null}
+                    displaySrc={signaturePortalLogoDisplaySrc(
+                      brand?.logoUrl ?? null,
+                      brand?.version ?? 0,
+                    )}
+                    variant="auth"
                   />
                 ) : (
                   <TenantHeaderBrand

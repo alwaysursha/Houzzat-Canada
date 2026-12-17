@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
+import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
+import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
 
 const LINKS = [
   { label: "Buy", href: "/search?transactionType=SALE&status=ACTIVE" },
@@ -20,9 +22,12 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
     <footer className="bg-[#142B42] text-white">
       <div className="mx-auto grid max-w-[1600px] gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:px-8">
         <div>
-          <p className="font-[family-name:var(--sp-font-head)] text-sm font-semibold uppercase tracking-[0.22em]">
-            {view.name}
-          </p>
+          <SignaturePortalBrandLockup
+            name={view.name}
+            logoUrl={view.logoUrl}
+            displaySrc={signaturePortalLogoDisplaySrc(view.logoUrl, view.brandingVersion)}
+            variant="footer"
+          />
           {view.title ? (
             <p className="mt-2 text-sm text-white/75">{view.title}</p>
           ) : null}

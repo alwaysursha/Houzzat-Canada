@@ -101,6 +101,9 @@ importers:
       resend:
         specifier: ^6.14.0
         version: 6.17.2
+      sharp:
+        specifier: 0.34.5
+        version: 0.34.5
       stripe:
         specifier: 18.5.0
         version: 18.5.0(@types/node@20.19.43)

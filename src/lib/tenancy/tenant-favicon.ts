@@ -24,16 +24,51 @@ export function resolveTenantFaviconHref(
   return tenantFaviconApiHref(brand.version);
 }
 
+export type TenantFaviconMetadataOptions = {
+  /**
+   * Emit 16, 32, 48, 180, 192, and 512 icon links for an uploaded favicon.
+   * Generated letter marks and explicit single-file brands stay unchanged.
+   */
+  deriveSizes?: boolean;
+};
+
+const DERIVED_FAVICON_SIZES = [16, 32, 48, 192, 512] as const;
+
+/** Versioned raster of the workspace's uploaded favicon. */
+export function sizedTenantFaviconHref(version: number, size: number): string {
+  const v = Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0;
+  return `${GENERATED_FAVICON_PATH}?size=${size}&v=${v}`;
+}
+
+function absoluteIcon(canonicalOrigin: string, href: string): string {
+  return href.startsWith("http")
+    ? href
+    : absoluteUrlForOrigin(canonicalOrigin, href) ?? href;
+}
+
 export function resolveTenantFaviconMetadata(
   brand: MarketingPresentationBrand,
   canonicalOrigin: string,
+  options?: TenantFaviconMetadataOptions,
 ): NonNullable<Metadata["icons"]> {
   const href = resolveTenantFaviconHref(brand);
-  const iconUrl =
-    href.startsWith("http")
-      ? href
-      : absoluteUrlForOrigin(canonicalOrigin, href) ?? href;
+  const iconUrl = absoluteIcon(canonicalOrigin, href);
   const isGenerated = href.startsWith(GENERATED_FAVICON_PATH);
+  const custom = Boolean(brand.faviconUrl?.trim());
+
+  if (options?.deriveSizes && custom && !isGenerated) {
+    const sized = (size: number) =>
+      absoluteIcon(canonicalOrigin, sizedTenantFaviconHref(brand.version, size));
+    return {
+      icon: DERIVED_FAVICON_SIZES.map((size) => ({
+        url: sized(size),
+        sizes: `${size}x${size}`,
+        type: "image/png" as const,
+      })),
+      shortcut: sized(32),
+      apple: [{ url: sized(180), sizes: "180x180", type: "image/png" }],
+    };
+  }
 
   return {
     icon: [

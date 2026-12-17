@@ -176,9 +176,25 @@ function testCustomFaviconWinsOverGenerated() {
     customFaviconTenancy(),
     "https://purple.example.com",
   );
-  const url = iconUrl(meta);
-  assert.ok(url.includes("/uploads/custom-favicon.png"));
-  assert.ok(!url.includes("/api/tenancy/favicon"));
+  const icons = meta.icons;
+  assert.ok(icons && !Array.isArray(icons) && typeof icons !== "string");
+  if (!icons || Array.isArray(icons) || typeof icons === "string") return;
+  const icon = icons.icon;
+  assert.ok(Array.isArray(icon));
+  if (!Array.isArray(icon)) return;
+  const urls = icon.map((entry) => (typeof entry === "string" ? entry : entry.url ?? ""));
+  assert.ok(icon.every((entry) => typeof entry !== "string" && entry.type === "image/png"));
+  assert.ok(urls.some((url) => url.includes("size=16")));
+  assert.ok(urls.some((url) => url.includes("size=32")));
+  assert.ok(urls.some((url) => url.includes("size=48")));
+  assert.ok(urls.some((url) => url.includes("size=192")));
+  assert.ok(urls.some((url) => url.includes("size=512")));
+  assert.ok(urls.every((url) => url.includes("/api/tenancy/favicon")));
+  assert.ok(urls.every((url) => url.includes("v=3")));
+  const apple = Array.isArray(icons.apple) ? icons.apple[0] : icons.apple;
+  const appleUrl = typeof apple === "string" ? apple : apple?.url ?? "";
+  assert.ok(appleUrl.includes("size=180"));
+  assert.equal(icons.shortcut, urls.find((url) => url.includes("size=32")));
 }
 
 function testVersionedCacheIdentity() {

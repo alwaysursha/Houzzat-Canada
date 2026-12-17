@@ -60,7 +60,7 @@ function marketingIcons(
       apple: HIGH_OCTANE_FAVICON_URL,
     };
   }
-  return resolveTenantFaviconMetadata(brand, canonicalOrigin);
+  return resolveTenantFaviconMetadata(brand, canonicalOrigin, { deriveSizes: true });
 }
 
 function defaultOgImage(brand: MarketingPresentationBrand) {
