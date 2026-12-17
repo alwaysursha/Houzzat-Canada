@@ -553,6 +553,17 @@ async function main() {
   assert.ok(agentCard.includes("headshotUrl"));
   assert.ok(agentCard.includes("object-center"));
   assert.equal(agentCard.includes("object-top"), false);
+  assert.ok(agentCard.includes("linear-gradient"));
+  const contactCard = read(
+    "src/components/templates/signature-portal/SignaturePortalContactCard.tsx",
+  );
+  assert.ok(agentCard.includes("SignaturePortalContactCard"));
+  assert.ok(contactCard.includes("object-center"));
+  assert.ok(contactCard.includes("#142B42"));
+  assert.ok(contactCard.includes("#F7F5F2"));
+  assert.ok(contactCard.includes("#B7790C"));
+  assert.equal(contactCard.includes("linear-gradient"), false);
+  assert.equal(contactCard.toLowerCase().includes("bruce"), false);
   assert.ok(
     view.indexOf("<ListingNotesPanel") < view.indexOf("<ListingAgentCard"),
   );
