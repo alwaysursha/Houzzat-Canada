@@ -8,12 +8,13 @@ import { DEMO_LISTING_CATALOG } from "@/lib/listings/demo/catalog";
 import { demoListingDetail } from "@/lib/listings/demo/detail";
 import { verifyDemoPreviewHandoff, signDemoPreviewHandoff } from "@/lib/listings/demo/preview-handoff";
 import {
+  DEMO_WEBSITE_NOTICE,
   demoInventoryAllowed,
   isMissingInventorySchemaSignal,
   isSyntheticDemoListing,
   usesExistingMlsEntitlement,
 } from "@/lib/listings/demo/policy";
-import { demoHomeRails, searchDemoListings } from "@/lib/listings/demo/query";
+import { demoHomeRails, relatedDemoListings, searchDemoListings } from "@/lib/listings/demo/query";
 import { MLS_PROVIDER_CATALOG, isImplementedMlsProvider } from "@/lib/listings/mls-providers/catalog";
 import { testPropTxConnection } from "@/lib/listings/mls-providers/proptx-test";
 import {
@@ -79,30 +80,15 @@ for (const row of DEMO_LISTING_CATALOG) {
   }
 }
 
-assert.equal(
-  demoInventoryAllowed({ mode: "DEMO", workspaceId: bruce, previewWorkspaceId: bruce }),
-  true,
-);
-assert.equal(
-  demoInventoryAllowed({ mode: "DEMO", workspaceId: other, previewWorkspaceId: bruce }),
-  false,
-);
-assert.equal(
-  demoInventoryAllowed({ mode: "NONE", workspaceId: bruce, previewWorkspaceId: bruce }),
-  false,
-);
-assert.equal(
-  demoInventoryAllowed({ mode: "DEMO", workspaceId: bruce, previewWorkspaceId: null }),
-  false,
-);
-assert.equal(
-  demoInventoryAllowed({ mode: "LIVE_MLS", workspaceId: bruce, previewWorkspaceId: bruce }),
-  false,
-);
-assert.equal(usesExistingMlsEntitlement({ mode: "NONE", workspaceId: bruce, previewWorkspaceId: null }), true);
-assert.equal(usesExistingMlsEntitlement({ mode: "LIVE_MLS", workspaceId: bruce, previewWorkspaceId: bruce }), true);
-assert.equal(usesExistingMlsEntitlement({ mode: "DEMO", workspaceId: bruce, previewWorkspaceId: null }), true);
-assert.equal(usesExistingMlsEntitlement({ mode: "DEMO", workspaceId: bruce, previewWorkspaceId: bruce }), false);
+assert.equal(demoInventoryAllowed({ mode: "DEMO", workspaceId: bruce }), true);
+assert.equal(demoInventoryAllowed({ mode: "DEMO", workspaceId: other }), true);
+assert.equal(demoInventoryAllowed({ mode: "DEMO", workspaceId: "" }), false);
+assert.equal(demoInventoryAllowed({ mode: "NONE", workspaceId: bruce }), false);
+assert.equal(demoInventoryAllowed({ mode: "LIVE_MLS", workspaceId: bruce }), false);
+assert.equal(usesExistingMlsEntitlement({ mode: "NONE", workspaceId: bruce }), true);
+assert.equal(usesExistingMlsEntitlement({ mode: "LIVE_MLS", workspaceId: bruce }), true);
+assert.equal(usesExistingMlsEntitlement({ mode: "DEMO", workspaceId: bruce }), false);
+assert.equal(usesExistingMlsEntitlement({ mode: "DEMO", workspaceId: "" }), true);
 assert.equal(isMissingInventorySchemaSignal("P2021", ""), true);
 assert.equal(isMissingInventorySchemaSignal("P2022", ""), true);
 assert.equal(isMissingInventorySchemaSignal(null, "connect ECONNREFUSED"), false);
@@ -161,6 +147,18 @@ assert.equal(detail.media[0]?.isPrimary, true);
 assert.ok(detail.listPrice > 0);
 assert.ok(Number.isFinite(detail.lat) && Number.isFinite(detail.lng));
 assert.ok(detail.history.length > 0);
+const sold = DEMO_LISTING_CATALOG.find((row) => row.status === "SOLD" && (row.soldPrice ?? 0) > 0);
+if (!sold || sold.soldPrice == null) throw new Error("sold demonstration listing is missing a price");
+assert.equal(demoListingDetail(sold).soldPrice, sold.soldPrice);
+const related = relatedDemoListings({
+  mlsNumber: sold.mlsNumber,
+  mode: "same-area",
+  tab: "sold",
+  limit: 8,
+});
+assert.ok(related.length > 0);
+assert.ok(related.every((card) => card.mlsNumber.startsWith("DEMO-") && card.city === sold.city));
+assert.equal(related.some((card) => card.mlsNumber === sold.mlsNumber), false);
 
 const filtered = searchDemoListings({
   city: "Mississauga",
@@ -188,6 +186,29 @@ assert.equal(entitlement.includes("WorkspaceListingInventorySetting"), false);
 assert.equal(entitlement.includes("WORKSPACE_CONNECTION_SECRET_KEY"), false);
 assert.equal(proptxConfig.includes("WORKSPACE_CONNECTION_SECRET_KEY"), false);
 assert.equal(proptxSync.includes("listings/demo"), false);
+const access = readFileSync("src/lib/listings/demo/access.ts", "utf8");
+assert.equal(access.includes("OWNER_TEMPLATE_PREVIEW_COOKIE"), false);
+assert.equal(DEMO_WEBSITE_NOTICE, "Demo Website — Sample Listings");
+const layout = readFileSync("src/app/(marketing)/layout.tsx", "utf8");
+assert.ok(layout.includes("DEMO_WEBSITE_NOTICE"));
+const robots = readFileSync("src/app/robots.ts", "utf8");
+assert.ok(robots.includes("demoInventoryAllowed"));
+const relatedRoute = readFileSync("src/app/api/listings/related/route.ts", "utf8");
+assert.ok(relatedRoute.includes("relatedDemoListings"));
+const gallery = readFileSync("src/app/api/listings/[mlsNumber]/gallery/route.ts", "utf8");
+assert.ok(gallery.includes("demoListingForServerPreview"));
+const insights = readFileSync("src/app/api/listings/[mlsNumber]/insights/route.ts", "utf8");
+assert.ok(insights.indexOf("isSyntheticDemoListing") < insights.indexOf("getMarketPulse("));
+const leads = readFileSync("src/app/api/leads/route.ts", "utf8");
+assert.ok(leads.indexOf("startsWith(DEMO_MLS_PREFIX)") < leads.indexOf("publicResolveOrCreateLead("));
+const inventoryPanel = readFileSync("src/components/platform/PlatformListingInventory.tsx", "utf8");
+assert.equal(inventoryPanel.includes("Open Demo Website"), false);
+const onboarding = readFileSync("src/lib/platform/onboarding/manual-tenant.ts", "utf8");
+assert.ok(onboarding.includes("listingInventorySetting?.mode === \"DEMO\""));
+const detailPage = readFileSync("src/app/(marketing)/listing/[...parts]/listing-operational.tsx", "utf8");
+assert.ok(detailPage.indexOf("developmentFixture || sampleListing") < detailPage.indexOf("listingView.create"));
+const panel = readFileSync("src/app/api/listings/[mlsNumber]/panel/route.ts", "utf8");
+assert.ok(panel.indexOf("isSyntheticDemoListing") < panel.indexOf("listingView.create"));
 assert.equal(proptxSync.includes("WORKSPACE_CONNECTION_SECRET_KEY"), false);
 assert.ok(provider.includes("__entitlement_deny__"));
 const migration = readFileSync(

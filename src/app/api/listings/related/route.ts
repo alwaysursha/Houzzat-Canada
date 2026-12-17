@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import type { ListingStatus, Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
+import { readWorkspaceListingInventoryMode } from "@/lib/listings/demo/access";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
+import { relatedDemoListings } from "@/lib/listings/demo/query";
 import { toCard } from "@/lib/listings/provider";
 import { prisma } from "@/lib/prisma";
 import { mlsClientGate } from "@/lib/proptx/mls-gate";
@@ -50,6 +53,20 @@ export async function GET(request: Request) {
 
   // Never trust client workspaceId / org / provider / SAK.
   const context = await resolveListingEntitlementContextForRequest(request);
+  if (context.resolution.ok) {
+    const inventoryMode = await readWorkspaceListingInventoryMode(context.resolution.host.workspaceId);
+    if (inventoryMode === "DEMO") {
+      return NextResponse.json(
+        {
+          items: relatedDemoListings({ mlsNumber, mode, tab, limit }),
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+  }
+  if (isSyntheticDemoListing({ mlsNumber })) {
+    return NextResponse.json({ error: "Listing not found." }, { status: 404 });
+  }
   const { entitlement } = context;
   const stagingSnapshotVisible = stagingSnapshotVisibleFromResolution(
     context.resolution,

@@ -72,62 +72,23 @@ export async function GET(request: Request) {
     );
   }
 
-  const session = await auth();
-  const user = session?.user?.email
-    ? await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: { id: true, emailVerified: true, createdAt: true },
-      })
-    : null;
-  const isClient = hasClientAccess(user);
-
-  if (restrictedStatus && !isClient) {
-    const locked = Boolean(user?.id);
-    return NextResponse.json(
-      {
-        error: locked
-          ? "Email verification required to view sold and unlisted listings."
-          : "Sign in required to view sold and unlisted listings.",
-        items: [],
-        requiresAuth: !locked,
-        requiresEmailVerification: locked,
-      },
-      { status: locked ? 403 : 401 },
-    );
-  }
-
+  const context = await resolveListingEntitlementContextForRequest(request);
   const { region, browseCity } = resolveRegionFromCoords(lat, lng);
   const box = boundingBox(lat, lng, radiusKm);
-  const provider = getListingProvider();
-  // G.10B2/B3B: resolve hostname entitlement once; reuse + force-enable all searches.
-  const context = await resolveListingEntitlementContextForRequest(request);
-  const { entitlement } = context;
-  const stagingSnapshotVisible = stagingSnapshotVisibleFromResolution(
-    context.resolution,
-  );
-  const searchTransactionType: ListingTransactionType =
-    status === "UNLISTED"
-      ? "SALE"
-      : status === "SOLD"
-        ? "SALE"
-        : status === "LEASED"
-          ? "LEASE"
-          : transactionType;
-
-  const base = {
-    status,
-    segment: "RESIDENTIAL" as const,
-    transactionType: searchTransactionType,
-    sort: "newest" as const,
-    entitlement,
-    // G.10B3B: web-only force-enable (global G5 stays OFF).
-    entitlementFilteringEnabled: true,
-    stagingSnapshotVisible,
-  };
-
   if (context.resolution.ok) {
     const demo = await demoSearchForRequest(request, context.resolution.host.workspaceId, {
-      ...base,
+      status,
+      segment: "RESIDENTIAL",
+      transactionType:
+        status === "LEASED"
+          ? "LEASE"
+          : status === "SOLD" || status === "UNLISTED"
+            ? "SALE"
+            : transactionType,
+      sort: "newest",
+      entitlement: context.entitlement,
+      entitlementFilteringEnabled: true,
+      stagingSnapshotVisible: stagingSnapshotVisibleFromResolution(context.resolution),
       west: box.west,
       south: box.south,
       east: box.east,
@@ -154,10 +115,58 @@ export async function GET(request: Request) {
           region: { id: region.id, label: region.label, browseCity },
           total: ranked.length,
         },
-        { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
+        { headers: { "Cache-Control": "private, no-store" } },
       );
     }
   }
+
+  const session = await auth();
+  const user = session?.user?.email
+    ? await prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { id: true, emailVerified: true, createdAt: true },
+      })
+    : null;
+  const isClient = hasClientAccess(user);
+
+  if (restrictedStatus && !isClient) {
+    const locked = Boolean(user?.id);
+    return NextResponse.json(
+      {
+        error: locked
+          ? "Email verification required to view sold and unlisted listings."
+          : "Sign in required to view sold and unlisted listings.",
+        items: [],
+        requiresAuth: !locked,
+        requiresEmailVerification: locked,
+      },
+      { status: locked ? 403 : 401 },
+    );
+  }
+
+  const provider = getListingProvider();
+  const { entitlement } = context;
+  const stagingSnapshotVisible = stagingSnapshotVisibleFromResolution(
+    context.resolution,
+  );
+  const searchTransactionType: ListingTransactionType =
+    status === "UNLISTED"
+      ? "SALE"
+      : status === "SOLD"
+        ? "SALE"
+        : status === "LEASED"
+          ? "LEASE"
+          : transactionType;
+
+  const base = {
+    status,
+    segment: "RESIDENTIAL" as const,
+    transactionType: searchTransactionType,
+    sort: "newest" as const,
+    entitlement,
+    entitlementFilteringEnabled: true,
+    stagingSnapshotVisible,
+  };
 
   // Tight local box so older-but-close homes aren't dropped by "100 newest".
   const nearBox = boundingBox(lat, lng, Math.min(radiusKm, 5));

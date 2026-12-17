@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { demoListingForServerPreview } from "@/lib/listings/demo/access";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { NEON_LISTING_MEDIA_CAP } from "@/lib/listings/gallery-constants";
 import { loadListingDetailApiAccess } from "@/lib/listings/listing-detail-api-access";
 import { mayInvokePropTxOnDemandForDetail } from "@/lib/listings/load-listing-for-detail";
@@ -29,6 +31,28 @@ type Params = { params: Promise<{ mlsNumber: string }> };
  */
 export async function GET(request: Request, { params }: Params) {
   const { mlsNumber: raw } = await params;
+  if (isSyntheticDemoListing({ mlsNumber: raw })) {
+    const context = await resolveListingEntitlementContextForRequest(request);
+    const workspaceId = context.resolution.ok ? context.resolution.host.workspaceId : "";
+    const demo = workspaceId ? await demoListingForServerPreview(workspaceId, raw) : null;
+    if (!demo) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    return NextResponse.json(
+      {
+        photos: demo.imageUrls.map((url, index) => ({
+          id: `demo-${demo.mlsNumber}-${index}`,
+          url,
+          sortOrder: index,
+          isPrimary: index === 0,
+        })),
+        neonMediaCount: demo.imageUrls.length,
+        galleryCapped: false,
+        totalPhotoCount: demo.imageUrls.length,
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
   if (isHighOctaneDevelopmentListingMls(raw)) {
     const context = await resolveListingEntitlementContextForRequest(request);
     const workspaceSlug = context.resolution.ok

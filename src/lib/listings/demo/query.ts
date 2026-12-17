@@ -1,6 +1,6 @@
 /**
  * In-memory queries over the shared demo catalog.
- * Callers must already have decided the request is an authorized preview.
+ * Callers must already have decided this workspace saved DEMO mode.
  */
 import type { ListingCard, ListingSearchParams, ListingSearchResult } from "@/lib/listings/types";
 import {
@@ -153,6 +153,31 @@ export function searchDemoListings(params: ListingSearchParams): ListingSearchRe
     total,
     provider: "mock",
   };
+}
+
+export function relatedDemoListings(input: {
+  mlsNumber: string;
+  mode: "same-area" | "same-features";
+  tab: "for-sale" | "sold";
+  limit: number;
+}): ListingCard[] {
+  const subject = demoListingByNumber(input.mlsNumber);
+  if (!subject) return [];
+  const rows = DEMO_LISTING_CATALOG.filter((row) => {
+    if (row.mlsNumber === subject.mlsNumber) return false;
+    if (input.tab === "sold") return row.status === "SOLD" || row.status === "SOLD_CONDITIONAL";
+    return row.status === "ACTIVE";
+  }).filter((row) => {
+    if (input.mode === "same-features") {
+      return (
+        row.propertyType === subject.propertyType &&
+        row.transactionType === subject.transactionType &&
+        Math.abs(row.beds - subject.beds) <= 1
+      );
+    }
+    return row.city === subject.city;
+  });
+  return rows.slice(0, input.limit).map(card);
 }
 
 export function demoRecord(mlsNumber: string): DemoListingRecord | null {

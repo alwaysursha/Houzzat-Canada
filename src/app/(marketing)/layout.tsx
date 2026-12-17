@@ -30,6 +30,8 @@ import { OwnerTemplatePreviewBar } from "@/components/templates/OwnerTemplatePre
 import { TemplatePresentationProvider } from "@/components/templates/TemplatePresentationProvider";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
 import { suggestedCitiesForLocation } from "@/lib/geo/regions";
+import { readWorkspaceListingInventoryMode } from "@/lib/listings/demo/access";
+import { DEMO_WEBSITE_NOTICE, demoInventoryAllowed } from "@/lib/listings/demo/policy";
 import {
   isAgentSignatureTemplateId,
   isPrestigeCollectionOneTemplateId,
@@ -182,7 +184,20 @@ export async function generateMetadata(): Promise<Metadata> {
     tenancy.hostname,
     tenancy.origin.startsWith("http://") ? "http:" : "https:",
   );
-  return buildMarketingRootMetadata(tenancy, canonicalOrigin);
+  const metadata = buildMarketingRootMetadata(tenancy, canonicalOrigin);
+  const inventoryMode = await readWorkspaceListingInventoryMode(tenancy.workspaceId);
+  if (demoInventoryAllowed({ mode: inventoryMode, workspaceId: tenancy.workspaceId })) {
+    return {
+      ...metadata,
+      robots: {
+        index: false,
+        follow: false,
+        nocache: true,
+        googleBot: { index: false, follow: false, noimageindex: true },
+      },
+    };
+  }
+  return metadata;
 }
 
 export default async function MarketingLayout({
@@ -245,6 +260,11 @@ export default async function MarketingLayout({
     notFound();
   }
 
+  const inventoryMode = await readWorkspaceListingInventoryMode(tenancy.workspaceId);
+  const demoWebsite = demoInventoryAllowed({
+    mode: inventoryMode,
+    workspaceId: tenancy.workspaceId,
+  });
   const cities = suggestedCitiesForLocation({ limit: 12 });
   const phone =
     whatsappNumberFromPresentationBrand(chromeBrand) ?? undefined;
@@ -297,6 +317,11 @@ export default async function MarketingLayout({
               : ""
           }${signaturePortal ? ` ${signaturePortalFonts} bg-[#F7F5F2]` : ""}`}
         >
+          {demoWebsite ? (
+            <p className="border-b border-amber-200/80 bg-amber-50 px-4 py-1.5 text-center text-[11px] font-medium tracking-wide text-amber-950">
+              {DEMO_WEBSITE_NOTICE}
+            </p>
+          ) : null}
           {prestigeCollection && prestigeCollectionView ? (
             <>
               <script dangerouslySetInnerHTML={{ __html: PRESTIGE_INTRO_BOOT_SCRIPT }} />

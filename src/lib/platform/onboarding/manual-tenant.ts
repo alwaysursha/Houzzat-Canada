@@ -19,9 +19,6 @@ import {
   provisionComplimentaryWorkspace,
   type ComplimentaryProvisionResult,
 } from "@/lib/platform/provisioning/complimentary";
-import { highOctaneSyntheticListingsAllowed } from "@/lib/tenancy/templates/high-octane-public-showcase";
-import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
-
 export const PREPARE_TENANT_WORKSPACE_AUTHORIZATION =
   "PREPARE_TENANT_WORKSPACE" as const;
 
@@ -451,6 +448,7 @@ export async function deriveManualOnboardingIndicators(input: {
         select: { id: true },
         take: 1,
       },
+      listingInventorySetting: { select: { mode: true } },
     },
   });
   if (!workspace) {
@@ -477,9 +475,7 @@ export async function deriveManualOnboardingIndicators(input: {
       connection.providerKey === "proptx" &&
       connection.capabilities.some((row) => row.capability === "ACTIVE_LISTINGS"),
   );
-  const demoEnabled =
-    workspace.slug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG &&
-    highOctaneSyntheticListingsAllowed(input.env);
+  const demoEnabled = workspace.listingInventorySetting?.mode === "DEMO";
   const subscription = workspace.currentSubscription;
   const paid =
     subscription?.source === "STRIPE" &&

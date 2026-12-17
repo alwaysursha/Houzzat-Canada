@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { buildListingPanelPayload } from "@/lib/listings/build-listing-panel";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { loadListingForDetailPage } from "@/lib/listings/load-listing-for-detail";
 import { prisma, scheduleWorkerSideEffect } from "@/lib/prisma";
 import { resolveListingEntitlementContextForRequest } from "@/lib/tenancy/listing-entitlement";
@@ -25,6 +26,12 @@ export async function GET(request: Request, { params }: Params) {
     const mlsNumber = decodeURIComponent(raw).trim().toUpperCase();
     if (!mlsNumber) {
       return NextResponse.json({ error: "Missing MLS number" }, { status: 400 });
+    }
+    if (isSyntheticDemoListing({ mlsNumber })) {
+      return NextResponse.json(
+        { error: "Listing not found" },
+        { status: 404, headers: { "Cache-Control": "private, no-store" } },
+      );
     }
 
     // Never trust client workspaceId / org / provider / SAK.

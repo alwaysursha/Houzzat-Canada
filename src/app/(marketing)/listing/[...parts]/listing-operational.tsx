@@ -10,6 +10,7 @@ import {
 import { formatListingAddressOneLine, isOnMarketListingStatus } from "@/lib/listings/constants";
 import { loadListingForDetailPage } from "@/lib/listings/load-listing-for-detail";
 import { DEMO_MLS_PREFIX } from "@/lib/listings/demo/catalog";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { demoListingForServerPreview } from "@/lib/listings/demo/access";
 import { demoListingDetail } from "@/lib/listings/demo/detail";
 import { resolveListingGalleryPhotos } from "@/lib/listings/resolve-gallery";
@@ -190,7 +191,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     path: canonicalPath,
   });
   const synthetic =
-    listing.dataSource === HIGH_OCTANE_DEVELOPMENT_LISTING_SOURCE;
+    listing.dataSource === HIGH_OCTANE_DEVELOPMENT_LISTING_SOURCE ||
+    isSyntheticDemoListing({
+      mlsNumber: listing.mlsNumber,
+      dataSource: listing.dataSource,
+    });
 
   return {
     ...pageMeta,
@@ -270,7 +275,11 @@ export async function OperationalListingDetail({
   const panelAccess = resolveListingDetailAccess(user, listing, siteName);
   const developmentFixture =
     listing.dataSource === HIGH_OCTANE_DEVELOPMENT_LISTING_SOURCE;
-  if (panelAccess.vowBlocked && !developmentFixture) {
+  const sampleListing = isSyntheticDemoListing({
+    mlsNumber: listing.mlsNumber,
+    dataSource: listing.dataSource,
+  });
+  if (panelAccess.vowBlocked && !developmentFixture && !sampleListing) {
     if (needsEmailVerification(user)) {
       redirect(
         `/auth/verify-email?callbackUrl=${encodeURIComponent(canonicalPath)}`,
@@ -284,13 +293,13 @@ export async function OperationalListingDetail({
   const verifyLocked = panelAccess.needsEmailVerification;
   const gateDetails = panelAccess.gateDetails;
   const gateSold = panelAccess.gateSold;
-  const canSeeRestricted = panelAccess.canSeeRestricted;
-  const detailsLocked = panelAccess.detailsLocked;
+  const canSeeRestricted = panelAccess.canSeeRestricted || sampleListing;
+  const detailsLocked = sampleListing ? false : panelAccess.detailsLocked;
   const { listing: listingForClient, listingHistoryRows } =
     serializeListingDetailClientModel(listing, canSeeRestricted);
 
   scheduleWorkerSideEffect(
-    listing.dataSource === HIGH_OCTANE_DEVELOPMENT_LISTING_SOURCE
+    developmentFixture || sampleListing
       ? Promise.resolve()
       : prisma.listingView.create({
           data: { userId: user?.id, mlsNumber: listing.mlsNumber },

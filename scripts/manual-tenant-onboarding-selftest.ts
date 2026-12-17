@@ -236,6 +236,28 @@ assert.deepEqual(
     "Owner Invitation: Not Sent",
   ],
 );
+const demoIndicators = await deriveManualOnboardingIndicators({
+  prisma: fakePrisma({
+    workspace: {
+      id: "ws_demo",
+      slug: "bruce-bell",
+      name: "Bruce Bell",
+      status: "ACTIVE",
+      currentSubscription: null,
+      members: [],
+      domains: [{ kind: "PLATFORM", status: "ACTIVE" }],
+      emailIdentity: null,
+      dataConnections: [],
+      ownerActivations: [],
+      listingInventorySetting: { mode: "DEMO" },
+    },
+  }),
+  workspaceId: "ws_demo",
+});
+assert.equal(
+  demoIndicators.find((item) => item.label === "Demo Listings")?.value,
+  "Enabled",
+);
 
 const prepareSource = readFileSync(
   join(root, "src/lib/platform/onboarding/manual-tenant.ts"),
