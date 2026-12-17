@@ -65,8 +65,8 @@ function testTemplateUsesWorkspaceLogo() {
   assert.equal(header.includes("py-4"), false);
   assert.ok(header.includes("Buy"));
   assert.ok(header.includes("md:hidden"));
-  assert.ok(header.includes("SignaturePortalBrokerageMark"));
-  assert.ok(header.includes('surface="header"'));
+  assert.equal(header.includes("SignaturePortalBrokerageMark"), false);
+  assert.equal(header.includes("view.brokerage"), false);
   assert.ok(footer.includes('variant="footer"'));
   assert.ok(footer.includes("showName={false}"));
   const footerOrder = [
