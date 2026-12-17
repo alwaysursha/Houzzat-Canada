@@ -6,8 +6,6 @@ import { SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC } from "@/lib/tenancy/templates/s
  */
 const CANVAS = { width: 1024, height: 436 };
 const INK = { left: 78, top: 146, width: 870, height: 153 };
-/** Left edge of the B in BRUCE, measured on the original file, as a share of the painted ink. */
-export const SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN = "27.93%";
 
 const FRAME = {
   footer: "relative inline-block h-7 w-[159px] shrink-0 overflow-hidden sm:h-[42px] sm:w-[239px]",
