@@ -194,7 +194,8 @@ async function main() {
     assert.ok(brand.includes("resolveVerifiedAgentEmailSignaturePhoto"));
     assert.ok(brand.includes("loadAgentEmailHeadshotAssociation"));
     assert.ok(brand.includes("loadAgentEmailHeadshotAssociationBestEffort"));
-    assert.ok(brand.includes("object-position:center 30%"));
+    assert.ok(brand.includes("object-position:center"));
+    assert.equal(brand.includes("object-position:center 30%"), false);
     assert.ok(!src.includes("$executeRaw"));
     assert.ok(!src.includes("putBrandingAssetObject"));
     assert.ok(!src.includes(".head("));
@@ -256,7 +257,8 @@ async function main() {
       emailHeadshotAssociation: null,
     });
     assert.match(sig.html, /object-fit:cover/);
-    assert.match(sig.html, /object-position:center 30%/);
+    assert.match(sig.html, /object-position:center/);
+    assert.doesNotMatch(sig.html, /object-position:center 30%/);
     section("Legacy agent falls back to User.image + CSS crop");
   }
 
@@ -529,7 +531,8 @@ async function main() {
       brand.signatureHtml,
       new RegExp(THUMB_KEY.replace(/\./g, "\\.")),
     );
-    assert.match(brand.signatureHtml, /object-position:center 30%/);
+    assert.match(brand.signatureHtml, /object-position:center/);
+    assert.doesNotMatch(brand.signatureHtml, /object-position:center 30%/);
     section("Association not found → canonical User.image");
   }
 

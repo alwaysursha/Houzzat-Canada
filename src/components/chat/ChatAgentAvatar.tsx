@@ -3,8 +3,8 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Circular agent portrait. object-position top-center keeps heads in frame
- * for common tall headshot crops without stretching.
+ * Circular agent portrait. object-center keeps the confirmed circle, which
+ * is the centre square of the saved 4:5 portrait.
  */
 export function ChatAgentAvatar({
   name,
@@ -29,7 +29,7 @@ export function ChatAgentAvatar({
         src={photoUrl}
         alt={name}
         className={cn(
-          "shrink-0 rounded-full object-cover object-[center_18%] ring-2 ring-[#d7e8df]",
+          "shrink-0 rounded-full object-cover object-center ring-2 ring-[#d7e8df]",
           sizeClass,
           className,
         )}

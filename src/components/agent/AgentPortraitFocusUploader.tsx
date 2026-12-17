@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createEmailHeadshotFile } from "@/lib/tenancy/branding-assets/email-headshot";
 import {
+  canonicalPortraitCircleCrop,
   PORTRAIT_ACCEPTED_TYPES,
   PORTRAIT_JPEG_QUALITY,
   PORTRAIT_OUTPUT_HEIGHT,
@@ -71,7 +72,7 @@ async function maybeCreateEmailHeadshot(profileFile: File): Promise<File | null>
   const url = URL.createObjectURL(profileFile);
   try {
     const img = await loadImage(url);
-    return await createEmailHeadshotFile(img);
+    return await createEmailHeadshotFile(img, canonicalPortraitCircleCrop());
   } catch (error) {
     console.warn("[agent-portrait] email headshot generation failed", error);
     return null;

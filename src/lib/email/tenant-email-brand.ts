@@ -423,12 +423,12 @@ export function buildAgentEmailSignature(input: {
       (line): line is string => Boolean(line),
     );
 
-    // Verified thumbs are pre-cropped circular PNGs. Legacy originals keep the
-    // existing CSS circular crop + object-position framing adjustment.
+    // Verified thumbs are already the confirmed circle. A canonical 4:5
+    // portrait uses the same centre square, with no second top crop.
     const photoStyle =
       photo?.kind === "email-headshot"
         ? `display:block;width:${SIGNATURE_PHOTO_PX}px;height:${SIGNATURE_PHOTO_PX}px;border-radius:50%;border:0`
-        : `display:block;width:${SIGNATURE_PHOTO_PX}px;height:${SIGNATURE_PHOTO_PX}px;border-radius:50%;border:0;object-fit:cover;object-position:center 30%`;
+        : `display:block;width:${SIGNATURE_PHOTO_PX}px;height:${SIGNATURE_PHOTO_PX}px;border-radius:50%;border:0;object-fit:cover;object-position:center`;
 
     const photoCell = photo
       ? `<td width="${SIGNATURE_PHOTO_PX + 12}" valign="top" style="width:${SIGNATURE_PHOTO_PX + 12}px;padding:0 12px 0 0;vertical-align:top">

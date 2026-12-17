@@ -9,6 +9,7 @@ import { cache } from "react";
 import type { PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/lib/prisma";
 import {
+  resolvePersonalAgentPhoto,
   resolvePublicPrimaryAgentPhoto,
   verifiedActiveMembership,
 } from "@/lib/tenancy/agent-photo";
@@ -18,6 +19,11 @@ export type PublicAgentIdentity = {
   /** Professional title / designation — only when available (never invented). */
   title: string | null;
   photoUrl: string | null;
+  /**
+   * Confirmed circular headshot (User.image). Circular contact surfaces
+   * prefer this over the separate website portrait in photoUrl.
+   */
+  headshotUrl: string | null;
   bio: string | null;
   brokerageName: string | null;
   /** Workspace branding asset — never invented. */
@@ -44,6 +50,7 @@ function emptyPublicAgentIdentity(): PublicAgentIdentity {
     name: null,
     title: null,
     photoUrl: null,
+    headshotUrl: null,
     bio: null,
     brokerageName: null,
     brokerageLogoUrl: null,
@@ -153,6 +160,12 @@ export const resolvePublicAgentIdentity = cache(async function resolvePublicAgen
     brandingAgentProfilePhotoUrl:
       workspace.branding?.agentProfilePhotoUrl ?? null,
   });
+  const headshotUrl = resolvePersonalAgentPhoto({
+    workspaceId,
+    userId: agent?.id ?? "",
+    userImage: agent?.image ?? null,
+    membership: primaryMembership,
+  });
 
   return {
     // User.name is canonical. Workspace registered name fills a blank only.
@@ -167,6 +180,7 @@ export const resolvePublicAgentIdentity = cache(async function resolvePublicAgen
       professional?.agentDesignation,
     ),
     photoUrl,
+    headshotUrl,
     bio: firstNonEmpty(profile?.bio),
     brokerageName: firstNonEmpty(
       professional?.brokerageRegisteredName,
