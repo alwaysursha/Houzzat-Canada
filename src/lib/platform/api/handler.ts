@@ -14,6 +14,10 @@ import { WorkspaceStatusActionError } from "@/lib/platform/workspaces/status";
 import { SmsAutomationActionError } from "@/lib/platform/sms-automations/errors";
 import { SmsQuickTextActionError } from "@/lib/platform/sms-quick-texts/errors";
 import { SignupAnalyticsQueryError } from "@/lib/platform/signup-analytics";
+import {
+  DataConnectionActionError,
+  ListingInventoryActionError,
+} from "@/lib/platform/listing-inventory/errors";
 
 export class PlatformApiError extends Error {
   readonly status: number;
@@ -45,6 +49,8 @@ export async function withPlatformOperator<T>(
       error instanceof SmsAutomationActionError ||
       error instanceof SmsQuickTextActionError ||
       error instanceof SignupAnalyticsQueryError ||
+      error instanceof ListingInventoryActionError ||
+      error instanceof DataConnectionActionError ||
       error instanceof CustomSendingError ||
       error instanceof Prisma.PrismaClientKnownRequestError
     ) {
@@ -97,6 +103,12 @@ export function toPlatformHttpError(error: unknown) {
     return platformError(error.status, error.code, error.message);
   }
   if (error instanceof SignupAnalyticsQueryError) {
+    return platformError(error.status, error.code, error.message);
+  }
+  if (error instanceof ListingInventoryActionError) {
+    return platformError(error.status, error.code, error.message);
+  }
+  if (error instanceof DataConnectionActionError) {
     return platformError(error.status, error.code, error.message);
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {

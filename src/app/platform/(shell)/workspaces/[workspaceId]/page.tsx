@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PlatformDetailGrid, PlatformSection } from "@/components/platform/PlatformDetailGrid";
 import { PlatformItsoListingSources } from "@/components/platform/PlatformItsoListingSources";
+import { PlatformListingInventory } from "@/components/platform/PlatformListingInventory";
+import { PlatformMlsConnection } from "@/components/platform/PlatformMlsConnection";
 import { PlatformCustomDomain } from "@/components/platform/PlatformCustomDomain";
 import { PlatformCustomSending } from "@/components/platform/PlatformCustomSending";
 import { PlatformOwnerSignatureProfile } from "@/components/platform/PlatformOwnerSignatureProfile";
@@ -156,6 +158,14 @@ export default async function PlatformWorkspaceDetailPage({ params }: PageProps)
             ]}
           />
         </PlatformPanel>
+
+        <PlatformListingInventory
+          workspaceId={typeof workspace.id === "string" ? workspace.id : ""}
+        />
+
+        <PlatformMlsConnection
+          workspaceId={typeof workspace.id === "string" ? workspace.id : ""}
+        />
 
         <PlatformItsoListingSources
           slug={str(workspace.slug)}

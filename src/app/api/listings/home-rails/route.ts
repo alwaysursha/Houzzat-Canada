@@ -19,6 +19,7 @@ import {
   omitHighOctaneSyntheticListings,
 } from "@/lib/tenancy/templates/high-octane-public-showcase";
 import { typesenseHomeRails } from "@/lib/typesense/search";
+import { demoHomeRailsForRequest } from "@/lib/listings/demo/access";
 import { hasClientAccess } from "@/lib/vow";
 
 export async function GET(request: Request) {
@@ -109,6 +110,18 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     );
+  }
+
+  if (context.resolution.ok) {
+    const demoRails = await demoHomeRailsForRequest(
+      request,
+      context.resolution.host.workspaceId,
+    );
+    if (demoRails) {
+      return NextResponse.json(demoRails, {
+        headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+      });
+    }
   }
 
   const sessionPromise = auth().then(async (session) => {

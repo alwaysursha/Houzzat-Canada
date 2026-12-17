@@ -30,6 +30,7 @@ import {
 } from "@/lib/email/appointment-customer-email";
 import { scheduleViewingRequestedSmsAutomation } from "@/lib/sms/automations";
 import { isHighOctaneDevelopmentListingMls } from "@/lib/tenancy/templates/high-octane-development-listings";
+import { DEMO_MLS_PREFIX } from "@/lib/listings/demo/catalog";
 
 const schema = z.object({
   mlsNumber: z.string().min(3).max(32),
@@ -71,7 +72,10 @@ export async function POST(request: Request) {
       );
     }
     const data = parsed.data;
-    if (isHighOctaneDevelopmentListingMls(data.mlsNumber)) {
+    if (
+      isHighOctaneDevelopmentListingMls(data.mlsNumber) ||
+      data.mlsNumber.toUpperCase().startsWith(DEMO_MLS_PREFIX)
+    ) {
       return NextResponse.json(
         { error: "This demonstration property does not accept inquiries." },
         { status: 403 },

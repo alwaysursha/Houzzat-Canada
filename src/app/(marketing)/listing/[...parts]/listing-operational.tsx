@@ -9,6 +9,9 @@ import {
 } from "@/lib/listings/build-listing-panel";
 import { formatListingAddressOneLine, isOnMarketListingStatus } from "@/lib/listings/constants";
 import { loadListingForDetailPage } from "@/lib/listings/load-listing-for-detail";
+import { DEMO_MLS_PREFIX } from "@/lib/listings/demo/catalog";
+import { demoListingForServerPreview } from "@/lib/listings/demo/access";
+import { demoListingDetail } from "@/lib/listings/demo/detail";
 import { resolveListingGalleryPhotos } from "@/lib/listings/resolve-gallery";
 import { fetchListingPhotosFromPropTx } from "@/lib/proptx/listing-photos";
 import { auth } from "@/lib/auth";
@@ -100,6 +103,11 @@ const resolveListingDetailEntitlementCached = cache(async () => {
  */
 const loadListingByMlsCached = cache(async (mlsNumber: string) => {
   const access = await resolveListingDetailEntitlementCached();
+  if (mlsNumber.startsWith(DEMO_MLS_PREFIX)) {
+    if (!access.entitlement.workspaceId) return null;
+    const demo = await demoListingForServerPreview(access.entitlement.workspaceId, mlsNumber);
+    return demo ? demoListingDetail(demo) : null;
+  }
   const listing = await loadListingForDetailPage(mlsNumber, {
     entitlement: access.entitlement,
     entitlementFilteringEnabled: true,

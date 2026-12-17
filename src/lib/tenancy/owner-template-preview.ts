@@ -30,7 +30,7 @@ export type OwnerTemplatePreviewPayload = {
   expiresAtUnix: number;
 };
 
-function signingSecret(): string {
+export function previewSigningSecret(): string {
   const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
@@ -42,7 +42,7 @@ function signingSecret(): string {
 }
 
 function signPayload(workspaceId: string, themeId: string, exp: number): string {
-  return createHmac("sha256", signingSecret())
+  return createHmac("sha256", previewSigningSecret())
     .update(`${workspaceId}|${themeId}|${exp}`)
     .digest("base64url");
 }
