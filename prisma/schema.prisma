@@ -599,6 +599,18 @@ enum WorkspaceDataConnectionCapabilityKind {
   MEDIA
 }
 
+/**
+ * Master Admin inventory mode for one workspace.
+ * NONE — no demo and no implied MLS feed.
+ * DEMO — shared demonstration catalog for an authorized preview session only.
+ * LIVE_MLS — existing entitlement path; still requires membership, connection, and capabilities.
+ */
+enum WorkspaceListingInventoryMode {
+  NONE
+  DEMO
+  LIVE_MLS
+}
+
 enum AgentTaskType {
   CALL
   EMAIL
@@ -770,6 +782,11 @@ model Workspace {
    * Only ACTIVE + capabilities eventually feed entitlement (resolver not built).
    */
   dataConnections                   WorkspaceDataConnection[]
+  /**
+   * Master Admin listing inventory mode. NONE until a row exists.
+   * Demo mode never writes the live MLS warehouse.
+   */
+  listingInventorySetting           WorkspaceListingInventorySetting?
   workspaceTags                     WorkspaceTag[]
   leadTags                          LeadTag[]
   leadOrigins                       LeadOrigin[]
@@ -2510,12 +2527,18 @@ model WorkspaceDataConnection {
    * Short machine-readable failure code only — never raw provider payloads/secrets.
    */
   lastErrorCode                String?
+  /**
+   * Non-secret provider policy (IDX/VOW flags, selected access class).
+   * Credentials never belong in this document.
+   */
+  providerPolicy               Json?
   createdAt                    DateTime                      @default(now())
   updatedAt                    DateTime                      @updatedAt
 
   workspace    Workspace                           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   organization RealEstateOrganization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   capabilities WorkspaceDataConnectionCapability[]
+  secret       WorkspaceDataConnectionSecret?
 
   /**
    * One connection per workspace + organization + provider integration
@@ -2542,6 +2565,32 @@ model WorkspaceDataConnectionCapability {
 
   @@unique([connectionId, capability])
   @@index([capability])
+}
+
+/**
+ * Per-workspace inventory mode. Absence of a row means NONE.
+ * Changing the row takes effect on the next request. No deployment is required.
+ */
+model WorkspaceListingInventorySetting {
+  workspaceId         String                        @id
+  mode                WorkspaceListingInventoryMode @default(NONE)
+  updatedAt           DateTime                      @updatedAt
+  updatedByOperatorId String?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/**
+ * Encrypted credential blob for one data connection.
+ * credentialRef on the connection is an opaque pointer (`workspace-secret:<id>`).
+ * The plaintext is never stored, logged, or returned by the admin API.
+ */
+model WorkspaceDataConnectionSecret {
+  connectionId String   @id
+  ciphertext   String   @db.Text
+  updatedAt    DateTime @updatedAt
+
+  connection WorkspaceDataConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
 }
 
 model MlsSyncCursor {

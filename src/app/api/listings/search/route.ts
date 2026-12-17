@@ -8,6 +8,7 @@ import type {
 import { auth } from "@/lib/auth";
 import { unspecifiedSearchStatus } from "@/lib/listings/parse-search-query-params";
 import { getListingProvider } from "@/lib/listings/provider";
+import { demoSearchForRequest } from "@/lib/listings/demo/access";
 import type { ListingSearchResult } from "@/lib/listings/types";
 import { prisma } from "@/lib/prisma";
 import {
@@ -208,6 +209,20 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     );
+  }
+
+  if (context.resolution.ok) {
+    const demoSearch = await demoSearchForRequest(
+      request,
+      context.resolution.host.workspaceId,
+      searchParamsBody,
+    );
+    if (demoSearch) {
+      return NextResponse.json(
+        { ...demoSearch, requiresAuth: false },
+        { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
+      );
+    }
   }
 
   // IDX: start search immediately. Guests skip auth; signed-in access runs in parallel.

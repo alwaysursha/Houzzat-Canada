@@ -8,6 +8,7 @@ import {
   parseHomepagePersonalizationQuery,
 } from "@/lib/listings/homepage-personalization";
 import { getListingProvider } from "@/lib/listings/provider";
+import { demoSearchForRequest } from "@/lib/listings/demo/access";
 import type { ListingCard } from "@/lib/listings/types";
 import { prisma } from "@/lib/prisma";
 import { mlsClientGate } from "@/lib/proptx/mls-gate";
@@ -123,6 +124,40 @@ export async function GET(request: Request) {
     entitlementFilteringEnabled: true,
     stagingSnapshotVisible,
   };
+
+  if (context.resolution.ok) {
+    const demo = await demoSearchForRequest(request, context.resolution.host.workspaceId, {
+      ...base,
+      west: box.west,
+      south: box.south,
+      east: box.east,
+      north: box.north,
+      limit: 100,
+    });
+    if (demo) {
+      const ranked = demo.items
+        .map((item) => {
+          const distanceKm = haversineKm(lat, lng, item.lat, item.lng);
+          return { item, distanceKm, inRadius: Number.isFinite(distanceKm) && distanceKm <= radiusKm };
+        })
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .slice(0, limit)
+        .map(({ item, distanceKm, inRadius }) => ({
+          ...item,
+          distanceKm: inRadius ? distanceKm : undefined,
+        }));
+      return NextResponse.json(
+        {
+          items: ranked,
+          center: { lat, lng },
+          radiusKm,
+          region: { id: region.id, label: region.label, browseCity },
+          total: ranked.length,
+        },
+        { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
+      );
+    }
+  }
 
   // Tight local box so older-but-close homes aren't dropped by "100 newest".
   const nearBox = boundingBox(lat, lng, Math.min(radiusKm, 5));
