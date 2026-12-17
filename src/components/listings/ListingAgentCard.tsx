@@ -1,4 +1,5 @@
 import { Phone } from "lucide-react";
+import { SignaturePortalBrokerageMark } from "@/components/templates/signature-portal/SignaturePortalBrokerageMark";
 import { formatPhoneDisplay } from "@/lib/phone/format";
 import { normalizeToE164 } from "@/lib/sms/e164";
 import type { PublicAgentIdentity } from "@/lib/tenancy/resolve-public-agent-identity";
@@ -18,9 +19,12 @@ function telHref(phone: string): string | null {
 export function ListingAgentCard({
   agent,
   className,
+  presentation = "default",
 }: {
   agent: PublicAgentIdentity | null | undefined;
   className?: string;
+  /** Signature Portal uses the shared agent card with its own brokerage mark. */
+  presentation?: "default" | "signature-portal";
 }) {
   if (!agent) return null;
 
@@ -143,33 +147,64 @@ export function ListingAgentCard({
         </div>
 
         {brokerageLogoUrl || brokerageName ? (
-          <div
-            className={cn(
-              "flex items-center gap-3 border-t border-white/20 pt-4",
-            )}
-          >
-            {brokerageLogoUrl ? (
-              <div className="flex h-10 shrink-0 items-center rounded-md bg-white px-2.5 py-1.5">
-                {/* eslint-disable-next-line @next/next/no-img-element -- tenant-hosted branding URLs */}
-                <img
-                  src={brokerageLogoUrl}
-                  alt=""
-                  className="h-6 w-auto max-w-[7.5rem] object-contain object-left"
-                  decoding="async"
-                />
-              </div>
-            ) : null}
-            {brokerageLogoUrl && brokerageName ? (
-              <span aria-hidden className="h-8 w-px shrink-0 bg-white/40" />
-            ) : null}
-            {brokerageName ? (
-              <p className="min-w-0 font-display text-[13px] font-light leading-snug tracking-[-0.01em] text-white/92">
-                {brokerageName}
-              </p>
-            ) : null}
-          </div>
+          <BrokerageIdentity
+            presentation={presentation}
+            logoUrl={brokerageLogoUrl}
+            name={brokerageName}
+          />
         ) : null}
       </div>
     </section>
   );
+}
+
+function BrokerageIdentity({
+  presentation,
+  logoUrl,
+  name,
+}: {
+  presentation: "default" | "signature-portal";
+  logoUrl: string | null;
+  name: string | null;
+}) {
+  switch (presentation) {
+    case "signature-portal":
+      return (
+        <div className="border-t border-white/20 pt-4">
+          <SignaturePortalBrokerageMark
+            logoUrl={logoUrl}
+            name={name}
+            surface="agent"
+          />
+        </div>
+      );
+    case "default":
+      return (
+        <div className="flex items-center gap-3 border-t border-white/20 pt-4">
+          {logoUrl ? (
+            <div className="flex h-10 shrink-0 items-center rounded-md bg-white px-2.5 py-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element -- tenant-hosted branding URLs */}
+              <img
+                src={logoUrl}
+                alt=""
+                className="h-6 w-auto max-w-[7.5rem] object-contain object-left"
+                decoding="async"
+              />
+            </div>
+          ) : null}
+          {logoUrl && name ? (
+            <span aria-hidden className="h-8 w-px shrink-0 bg-white/40" />
+          ) : null}
+          {name ? (
+            <p className="min-w-0 font-display text-[13px] font-light leading-snug tracking-[-0.01em] text-white/92">
+              {name}
+            </p>
+          ) : null}
+        </div>
+      );
+    default: {
+      const unreachable: never = presentation;
+      return unreachable;
+    }
+  }
 }

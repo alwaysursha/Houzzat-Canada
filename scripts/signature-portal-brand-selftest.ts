@@ -45,11 +45,17 @@ function testTemplateUsesWorkspaceLogo() {
   const footer = read("src/components/templates/signature-portal/SignaturePortalFooter.tsx");
   const auth = read("src/components/auth/AuthModalProvider.tsx");
   const lockup = read("src/components/templates/signature-portal/SignaturePortalBrandLockup.tsx");
+  const brokerage = read("src/components/templates/signature-portal/SignaturePortalBrokerageMark.tsx");
+  const about = read("src/components/templates/signature-portal/SignaturePortalAbout.tsx");
+  const aboutPage = read("src/app/(marketing)/about/page.tsx");
+  const listing = read("src/components/listings/ListingDetailView.tsx");
 
-  for (const source of [header, footer, auth, lockup]) {
+  for (const source of [header, footer, auth, lockup, brokerage, about, aboutPage]) {
     assert.equal(source.includes("Bruce Bell"), false);
     assert.equal(source.includes("Bruce_Bell"), false);
     assert.equal(source.includes("Navy_interlocking"), false);
+    assert.equal(source.includes("RE/MAX"), false);
+    assert.equal(source.includes("houzzatpro.com"), false);
   }
 
   assert.ok(header.includes("SignaturePortalBrandLockup"));
@@ -59,17 +65,53 @@ function testTemplateUsesWorkspaceLogo() {
   assert.equal(header.includes("py-4"), false);
   assert.ok(header.includes("Buy"));
   assert.ok(header.includes("md:hidden"));
+  assert.ok(header.includes("SignaturePortalBrokerageMark"));
+  assert.ok(header.includes('surface="header"'));
   assert.ok(footer.includes('variant="footer"'));
-  assert.ok(footer.includes("view.title"));
+  assert.ok(footer.includes("showName={false}"));
+  const footerOrder = [
+    "SignaturePortalBrandLockup",
+    "{name}",
+    "view.title",
+    "SignaturePortalBrokerageMark",
+    "addressLines.map",
+    "{phoneLabel}",
+    "{email}",
+  ];
+  let footerCursor = -1;
+  for (const token of footerOrder) {
+    const at = footer.indexOf(token, footerCursor + 1);
+    assert.ok(at > footerCursor, `footer order missing ${token}`);
+    footerCursor = at;
+  }
   assert.ok(footer.includes("view.brokerageName"));
   assert.ok(auth.includes("isSignaturePortalTemplateId"));
   assert.ok(auth.includes('variant="auth"'));
+  assert.ok(auth.includes('surface="auth"'));
+  assert.ok(auth.includes("professionalIdentity.brokerage.logoUrl"));
   assert.ok(auth.includes("TenantHeaderBrand"));
+  assert.ok(about.includes('surface="about"'));
+  assert.ok(about.includes("view.brokerage.logoUrl"));
+  assert.ok(about.includes("view.brokerageName"));
+  assert.ok(aboutPage.includes("isSignaturePortalTemplateId"));
+  assert.ok(aboutPage.includes("SignaturePortalAbout"));
+  assert.ok(aboutPage.includes("RoyalCollectionAboutPage"));
+  assert.ok(listing.includes('presentation={signaturePortal ? "signature-portal" : "default"}'));
+  assert.ok(brokerage.includes("if (!logo && !label) return null"));
+  assert.ok(brokerage.includes("object-contain"));
+  assert.equal(brokerage.includes("object-cover"), false);
+  assert.equal(brokerage.includes("h-9 w-9"), false);
+  assert.ok(lockup.includes('useState<LogoShape>("wide")'));
+  assert.ok(lockup.includes('shape === "monogram"'));
+  assert.ok(lockup.includes("max-h-[30px]"));
   assert.ok(lockup.includes("max-w-[160px]"));
+  assert.ok(lockup.includes("sm:max-h-[45px]"));
   assert.ok(lockup.includes("sm:max-w-[240px]"));
+  assert.ok(lockup.includes("logo-display") || header.includes("signaturePortalLogoDisplaySrc"));
   assert.ok(lockup.includes("object-contain"));
   assert.equal(lockup.includes("object-cover"), false);
-  assert.ok(lockup.includes("h-9 w-9"));
+  assert.match(lockup, /monogram\s*\?\s*"h-9 w-9/);
+  assert.ok(header.includes("shrink-0"));
 }
 
 function testOtherTemplatesUntouched() {
@@ -79,6 +121,13 @@ function testOtherTemplatesUntouched() {
   assert.equal(siteHeader.includes("SignaturePortalBrandLockup"), false);
   assert.equal(siteFooter.includes("SignaturePortalBrandLockup"), false);
   assert.equal(tenantBrand.includes("SignaturePortalBrandLockup"), false);
+  assert.equal(siteHeader.includes("SignaturePortalBrokerageMark"), false);
+  assert.equal(siteFooter.includes("SignaturePortalBrokerageMark"), false);
+  assert.equal(tenantBrand.includes("SignaturePortalBrokerageMark"), false);
+  const agentSignatureFooter = read("src/components/templates/agent-signature/AgentSignatureFooter.tsx");
+  const teamSignatureFooter = read("src/components/templates/team-signature/TeamSignatureFooter.tsx");
+  assert.equal(agentSignatureFooter.includes("SignaturePortalBrokerageMark"), false);
+  assert.equal(teamSignatureFooter.includes("SignaturePortalBrokerageMark"), false);
 }
 
 function testEmailLayoutUntouched() {

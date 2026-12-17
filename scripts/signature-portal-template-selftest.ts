@@ -82,7 +82,61 @@ const brand = {
 const view = resolveSignaturePortalView(brand);
 assert.equal(view.name, "Alex North");
 assert.equal(view.brokerageName, "North Brokerage");
+assert.equal(view.brokerage.logoUrl, null);
+assert.equal(view.photoUrl, null);
+assert.equal(view.bio, null);
 assert.deepEqual(view.markets, ["Kitchener"]);
 assert.equal(view.name.includes("Bruce"), false);
+
+const registered = resolveSignaturePortalView({
+  ...brand,
+  brokerageLogoUrl: "https://cdn.example.test/fallback.png",
+  agent: brand.agent
+    ? { ...brand.agent, bio: "Local notes" }
+    : null,
+  professionalIdentity: {
+    agent: {
+      name: "Alex North",
+      designation: "Broker",
+      cellPhone: null,
+      photoUrl: "https://cdn.example.test/portrait.jpg",
+    },
+    brokerage: {
+      name: "Registered Brokerage",
+      address: "1 Main St",
+      phone: null,
+      fax: null,
+      logoUrl: "https://cdn.example.test/registered.png",
+    },
+  },
+});
+assert.equal(registered.name, "Alex North");
+assert.equal(registered.title, "Broker");
+assert.equal(registered.brokerageName, "Registered Brokerage");
+assert.equal(registered.brokerage.logoUrl, "https://cdn.example.test/registered.png");
+assert.equal(registered.photoUrl, "https://cdn.example.test/portrait.jpg");
+assert.equal(registered.bio, "Local notes");
+
+const nameWithoutLogo = resolveSignaturePortalView({
+  ...brand,
+  brokerageLogoUrl: "https://cdn.example.test/fallback.png",
+  professionalIdentity: {
+    agent: {
+      name: null,
+      designation: null,
+      cellPhone: null,
+      photoUrl: null,
+    },
+    brokerage: {
+      name: "Registered Brokerage",
+      address: null,
+      phone: null,
+      fax: null,
+      logoUrl: null,
+    },
+  },
+});
+assert.equal(nameWithoutLogo.brokerageName, "Registered Brokerage");
+assert.equal(nameWithoutLogo.brokerage.logoUrl, "https://cdn.example.test/fallback.png");
 
 console.log("signature-portal-template-selftest: ok");
