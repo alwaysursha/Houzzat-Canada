@@ -15,8 +15,10 @@ import { useSavedListingToggle } from "@/components/account/useSavedListingToggl
 import { LazyAddressAutocomplete } from "@/components/listings/LazyAddressAutocomplete";
 import { mlsNumberFromListingHref } from "@/lib/listings/gallery-client";
 import { useTenantBrand, useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
+import { isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
 import { HIGH_OCTANE_LOGO_URL } from "@/lib/tenancy/templates/resolve-royal-collection-view";
+import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
 import { leaveListingSheetThenGo } from "@/lib/listings/navigate-listing";
 import {
   backListingSheet,
@@ -333,9 +335,18 @@ function useListingChromeSearchNav(onCloseSearch: () => void) {
   };
 }
 
+function sheetPagerClass(signaturePortal: boolean, hideOnMobile: boolean) {
+  return cn(
+    signaturePortal
+      ? "inline-flex h-9 items-center gap-1 rounded-full px-2 text-[11px] font-medium uppercase tracking-[0.18em] text-white/75 transition enabled:hover:bg-white/10 enabled:active:bg-white/15 disabled:cursor-not-allowed disabled:opacity-35"
+      : "inline-flex h-10 items-center gap-0.5 rounded-lg px-1.5 text-sm font-semibold text-white transition enabled:hover:bg-white/10 enabled:active:bg-white/15 disabled:cursor-not-allowed disabled:opacity-35 md:px-2",
+    hideOnMobile && "max-sm:hidden",
+  );
+}
+
 /**
  * Listing overlay chrome — two rows:
- * 1) Listing[+count] | centered Houzzat mark + wordmark | Back (if stack) + Close
+ * 1) Listing[+count] | centered business mark | Back (if stack) + Close
  * 2) Desktop: full Search bar · Mobile: Search · Share · Save (expands to AC sheet)
  */
 export function ListingSheetChrome({
@@ -357,8 +368,13 @@ export function ListingSheetChrome({
   nextHref?: string | null;
 }) {
   const tenantDisplayName = useTenantDisplayName();
+  const brand = useTenantBrand();
   const highOctaneLockup =
-    useTenantBrand()?.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG;
+    brand?.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG;
+  const signaturePortal = isSignaturePortalTemplateId(brand?.templateId);
+  const signatureLogoSrc = signaturePortal
+    ? signaturePortalLogoDisplaySrc(brand?.logoUrl ?? null, brand?.version ?? 0)
+    : null;
   const isDesktop = useIsDesktopChrome();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const mlsNumber = href ? mlsNumberFromListingHref(href) : null;
@@ -470,20 +486,26 @@ export function ListingSheetChrome({
         )}
         aria-hidden={mobileSearchOpen}
       >
-        <div className="pointer-events-auto flex items-center gap-1 sm:gap-3">
+        <div
+          className={cn(
+            "pointer-events-auto flex items-center",
+            signatureLogoSrc ? "gap-1.5 sm:gap-3" : "gap-1 sm:gap-3",
+          )}
+        >
           <button
             type="button"
             disabled={!previousHref}
             onClick={() => {
               if (previousHref) replaceListingSheet(previousHref);
             }}
-            className={cn(
-              "inline-flex h-10 items-center gap-0.5 rounded-lg px-1.5 text-sm font-semibold text-white transition enabled:hover:bg-white/10 enabled:active:bg-white/15 disabled:cursor-not-allowed disabled:opacity-35 md:px-2",
-              highOctaneLockup && "max-sm:hidden",
-            )}
+            className={sheetPagerClass(signaturePortal, highOctaneLockup)}
             aria-label="Previous listing"
           >
-            <ChevronLeft className="size-5" strokeWidth={2.2} aria-hidden />
+            <ChevronLeft
+              className={signaturePortal ? "size-4" : "size-5"}
+              strokeWidth={2.2}
+              aria-hidden
+            />
             <span className="hidden sm:inline">Previous</span>
           </button>
           {highOctaneLockup ? (
@@ -495,6 +517,15 @@ export function ListingSheetChrome({
               className="block max-w-full object-contain"
               style={{ width: 168, height: 26, flexShrink: 0 }}
             />
+          ) : signatureLogoSrc ? (
+            <span className="inline-flex items-center rounded-md bg-[#F7F5F2] px-2 py-1 shadow-[0_8px_18px_rgba(8,16,28,0.28)] ring-1 ring-white/80 sm:px-2.5 sm:py-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element -- workspace branding URL */}
+              <img
+                src={signatureLogoSrc}
+                alt={tenantDisplayName}
+                className="block h-6 w-auto max-w-[132px] object-contain sm:h-[30px] sm:max-w-[176px]"
+              />
+            </span>
           ) : (
             <span className="listing-wordmark font-display text-[1.7rem] font-semibold leading-none tracking-tight text-white sm:text-[1.85rem]">
               {tenantDisplayName}
@@ -506,14 +537,15 @@ export function ListingSheetChrome({
             onClick={() => {
               if (nextHref) replaceListingSheet(nextHref);
             }}
-            className={cn(
-              "inline-flex h-10 items-center gap-0.5 rounded-lg px-1.5 text-sm font-semibold text-white transition enabled:hover:bg-white/10 enabled:active:bg-white/15 disabled:cursor-not-allowed disabled:opacity-35 md:px-2",
-              highOctaneLockup && "max-sm:hidden",
-            )}
+            className={sheetPagerClass(signaturePortal, highOctaneLockup)}
             aria-label="Next listing"
           >
             <span className="hidden sm:inline">Next</span>
-            <ChevronRight className="size-5" strokeWidth={2.2} aria-hidden />
+            <ChevronRight
+              className={signaturePortal ? "size-4" : "size-5"}
+              strokeWidth={2.2}
+              aria-hidden
+            />
           </button>
         </div>
       </div>
@@ -524,7 +556,14 @@ export function ListingSheetChrome({
           mobileSearchOpen && "opacity-0",
         )}
       >
-        <span className="pointer-events-auto min-w-0 max-w-[38%] truncate pl-2 text-sm font-semibold tracking-wide text-white/90">
+        <span
+          className={cn(
+            "pointer-events-auto min-w-0 max-w-[38%] truncate pl-2",
+            signaturePortal
+              ? "text-[11px] font-medium uppercase tracking-[0.2em] text-white/70"
+              : "text-sm font-semibold tracking-wide text-white/90",
+          )}
+        >
           {listingLabel}
         </span>
 
@@ -543,7 +582,12 @@ export function ListingSheetChrome({
           <button
             type="button"
             onClick={() => closeListingSheet()}
-            className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-white transition active:bg-white/15 hover:bg-white/10"
+            className={cn(
+              "inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 transition active:bg-white/15 hover:bg-white/10",
+              signaturePortal
+                ? "text-[11px] font-medium uppercase tracking-[0.16em] text-white/80"
+                : "text-sm font-semibold text-white",
+            )}
             aria-label="Close listing"
           >
             <X className="size-5" strokeWidth={2.2} aria-hidden />
