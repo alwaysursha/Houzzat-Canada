@@ -527,9 +527,13 @@ async function main() {
     });
     assert.equal(result.emailHeadshotStored, true);
     assert.ok(result.image?.startsWith("https://cdn.example/"));
-    assert.equal(result.image, result.agentProfilePhotoUrl);
+    assert.notEqual(result.image, state.brandings.get(WS)?.agentProfilePhotoUrl);
+    assert.equal(
+      state.brandings.get(WS)?.agentProfilePhotoUrl,
+      "https://cdn.example/workspaces/ws_photo_a/branding/agent-profile/legacy.jpg",
+    );
     assert.equal(state.users.get(PRIMARY)?.image, result.image);
-    assert.equal(result.syncedBrandingPortrait, true);
+    assert.equal(result.syncedBrandingPortrait, false);
 
     const profilePuts = puts.filter(
       (p) => !p.key.includes(AGENT_EMAIL_HEADSHOT_FILENAME_SUFFIX),
@@ -763,10 +767,10 @@ async function main() {
       emailHeadshot: emailHeadshotFile(),
       prisma: mockPrisma(state),
     });
-    assert.equal(result.syncedBrandingPortrait, true);
+    assert.equal(result.syncedBrandingPortrait, false);
     assert.equal(
       state.brandings.get(WS)?.agentProfilePhotoUrl,
-      result.image,
+      "https://cdn.example/workspaces/ws_photo_a/branding/agent-profile/legacy.jpg",
     );
     // Non-primary: no branding write
     const state2 = createState(PRIMARY);
@@ -780,7 +784,7 @@ async function main() {
     });
     assert.equal(nonPrimary.syncedBrandingPortrait, false);
     assert.equal(nonPrimary.emailHeadshotStored, true);
-    console.log("[8] Primary branding dual-write + non-primary... PASS");
+    console.log("[8] Custom portrait kept + non-primary headshot... PASS");
   }
 
   // No signature preference / no derived URL in API contract sources

@@ -113,7 +113,9 @@ function testActivationNoDuplicateAgent() {
   const passwordlessBlock = acceptBody.slice(passwordless, newUser);
   assert.ok(!passwordlessBlock.includes("createAgentAccountFromInvite"));
   assert.ok(passwordlessBlock.includes("workspaceMember.upsert"));
-  assert.ok(invite.includes("applyInviteSnapshotIfPresent"));
+  assert.ok(!passwordlessBlock.includes("applyAdminManagedAgentProfile"));
+  assert.ok(invite.includes("inviteAcceptanceProfileAction"));
+  assert.ok(invite.includes("keep-prepared-profile"));
 
   const client = read("src/components/auth/TeamInviteClient.tsx");
   assert.ok(client.includes("profilePrefilled"));

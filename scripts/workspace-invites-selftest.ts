@@ -43,7 +43,8 @@ function testInviteModuleCoverage() {
   assert.ok(mod.includes("createWorkspaceInviteRawToken"));
   assert.ok(mod.includes("createAgentAccountFromInvite"));
   assert.ok(mod.includes("provisionPasswordlessAgentFromInvite"));
-  assert.ok(mod.includes("parseAdminManagedAgentProfile"));
+  assert.ok(mod.includes("parseProfessionalOnboarding"));
+  assert.ok(!mod.includes("applyAdminManagedAgentProfile"));
   assert.ok(mod.includes("existingStaffHasPassword"));
   assert.ok(!mod.includes("agentProfile: { create"));
   assert.ok(!mod.includes("consentEvents:"));

@@ -6,10 +6,13 @@
  */
 import assert from "node:assert/strict";
 import {
+  configuredWebsitePortraitUrl,
+  headshotChangeTouchesWebsitePortrait,
   resolveAgentPhoto,
   resolvePersonalAgentPhoto,
   resolvePublicPrimaryAgentPhoto,
   sanitizePublicHttpsImageUrl,
+  separateWebsitePortraitUrl,
   verifiedActiveMembership,
   type VerifiedActiveMembership,
 } from "@/lib/tenancy/agent-photo";
@@ -362,9 +365,9 @@ function assertAccepted(url: string, label: string) {
       primaryMembership: primaryMem,
       brandingAgentProfilePhotoUrl: CDN_BRANDING,
     }),
-    CDN_PRIMARY,
+    CDN_BRANDING,
   );
-  section("PUBLIC_PRIMARY: primary with User.image");
+  section("PUBLIC_PRIMARY: stored website portrait wins over the headshot");
 
   assert.equal(
     resolvePublicPrimaryAgentPhoto({
@@ -374,8 +377,8 @@ function assertAccepted(url: string, label: string) {
       primaryMembership: primaryMem,
       brandingAgentProfilePhotoUrl: CDN_BRANDING,
     }),
-    null,
-    "cleared User.image must not resurrect via branding",
+    CDN_BRANDING,
+    "cleared headshot leaves the stored website portrait",
   );
   assert.equal(
     resolvePublicPrimaryAgentPhoto({
@@ -385,10 +388,20 @@ function assertAccepted(url: string, label: string) {
       primaryMembership: primaryMem,
       brandingAgentProfilePhotoUrl: CDN_BRANDING,
     }),
-    null,
-    "unsafe User.image must not fall through to branding",
+    CDN_BRANDING,
+    "unsafe headshot does not replace the stored portrait",
   );
-  section("PUBLIC_PRIMARY: primary without User.image → null (no branding resurrect)");
+  assert.equal(
+    resolvePublicPrimaryAgentPhoto({
+      workspaceId: WS,
+      primaryAgentId: PRIMARY,
+      primaryUserImage: CDN_PRIMARY,
+      primaryMembership: primaryMem,
+      brandingAgentProfilePhotoUrl: null,
+    }),
+    CDN_PRIMARY,
+  );
+  section("PUBLIC_PRIMARY: portrait stays; missing portrait uses the headshot");
 
   assert.equal(
     resolvePublicPrimaryAgentPhoto({
@@ -451,7 +464,7 @@ function assertAccepted(url: string, label: string) {
       primaryMembership: nextMem,
       brandingAgentProfilePhotoUrl: CDN_BRANDING,
     }),
-    CDN_NEXT,
+    CDN_BRANDING,
   );
   assert.equal(
     resolvePublicPrimaryAgentPhoto({
@@ -461,8 +474,8 @@ function assertAccepted(url: string, label: string) {
       primaryMembership: nextMem,
       brandingAgentProfilePhotoUrl: CDN_BRANDING,
     }),
-    null,
-    "reassigned primary with no photo → null, not previous branding",
+    CDN_BRANDING,
+    "reassigned primary keeps the stored website portrait",
   );
   // Stale membership for previous primary must not expose previous User.image.
   assert.equal(
@@ -517,9 +530,97 @@ function assertAccepted(url: string, label: string) {
       primaryMembership: active(WS, PRIMARY),
       brandingAgentProfilePhotoUrl: CDN_BRANDING,
     }),
-    CDN_PRIMARY,
+    CDN_BRANDING,
   );
   section("resolveAgentPhoto discrimination");
+}
+
+{
+  const portrait =
+    "https://cdn.example.com/workspaces/ws_photo_a/branding/agent-profile/vanita.png";
+  const mirror =
+    "https://cdn.example.com/workspaces/ws_photo_a/agents/user_primary/profile/head.png";
+  const otherWorkspace =
+    "https://cdn.example.com/workspaces/ws_photo_b/branding/agent-profile/vanita.png";
+  const primaryMem = active(WS, PRIMARY);
+  assert.equal(separateWebsitePortraitUrl(WS, portrait), portrait);
+  assert.equal(separateWebsitePortraitUrl(WS_B, portrait), null);
+  assert.equal(separateWebsitePortraitUrl(WS, otherWorkspace), null);
+  assert.equal(separateWebsitePortraitUrl(WS, mirror), null);
+  assert.equal(
+    resolvePublicPrimaryAgentPhoto({
+      workspaceId: WS,
+      primaryAgentId: PRIMARY,
+      primaryUserImage: CDN_PRIMARY,
+      primaryMembership: primaryMem,
+      brandingAgentProfilePhotoUrl: portrait,
+    }),
+    portrait,
+  );
+  assert.equal(
+    resolvePublicPrimaryAgentPhoto({
+      workspaceId: WS,
+      primaryAgentId: PRIMARY,
+      primaryUserImage: null,
+      primaryMembership: primaryMem,
+      brandingAgentProfilePhotoUrl: portrait,
+    }),
+    portrait,
+  );
+  assert.equal(
+    resolvePublicPrimaryAgentPhoto({
+      workspaceId: WS,
+      primaryAgentId: PRIMARY,
+      primaryUserImage: null,
+      primaryMembership: primaryMem,
+      brandingAgentProfilePhotoUrl: mirror,
+    }),
+    mirror,
+    "a stored headshot-shaped portrait stays after the headshot is cleared",
+  );
+  assert.equal(
+    headshotChangeTouchesWebsitePortrait({
+      workspaceId: WS,
+      previousUserImage: CDN_PRIMARY,
+      previousBrandingPhoto: portrait,
+    }),
+    "preserve",
+  );
+  assert.equal(
+    headshotChangeTouchesWebsitePortrait({
+      workspaceId: WS,
+      previousUserImage: mirror,
+      previousBrandingPhoto: mirror,
+    }),
+    "preserve",
+  );
+  const vanitaPortrait =
+    "https://branding-assets.houzzatpro.com/workspaces/cmxdlx461000g08l2imwnqd8p/agents/cmxdlx474000h08l2uf43c5d6/profile/6988f96144f5186261f12dac.jpg";
+  assert.equal(
+    configuredWebsitePortraitUrl("cmxdlx461000g08l2imwnqd8p", vanitaPortrait),
+    vanitaPortrait,
+  );
+  assert.equal(
+    configuredWebsitePortraitUrl(WS, vanitaPortrait),
+    null,
+  );
+  assert.equal(
+    headshotChangeTouchesWebsitePortrait({
+      workspaceId: "cmxdlx461000g08l2imwnqd8p",
+      previousUserImage: vanitaPortrait,
+      previousBrandingPhoto: vanitaPortrait,
+    }),
+    "preserve",
+  );
+  assert.equal(
+    headshotChangeTouchesWebsitePortrait({
+      workspaceId: WS_B,
+      previousUserImage: null,
+      previousBrandingPhoto: portrait,
+    }),
+    "preserve",
+  );
+  section("Separate website portrait stays independent of the headshot");
 }
 
 console.log("\nagent-photo selftest: OK");

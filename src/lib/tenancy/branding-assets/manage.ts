@@ -501,4 +501,136 @@ export async function removeWorkspaceAgentProfilePhoto(input: {
   return { agentProfilePhotoUrl: null };
 }
 
+function assertWorkspaceId(workspaceId: string): string {
+  const id = workspaceId.trim();
+  if (!id) {
+    throw new OwnerActivationError("Workspace required", "FORBIDDEN", 403);
+  }
+  return id;
+}
+
+/**
+ * Persist a branding asset for an already-authorized workspace id.
+ * Callers must enforce Master Admin or host-bound owner authority first.
+ * Does not read a client-supplied workspace as the authority by itself.
+ */
+export async function saveWorkspaceBrandingAssetById(input: {
+  workspaceId: string;
+  kind: unknown;
+  file: File;
+  prisma?: PrismaClient;
+}): Promise<BrandingAssetsView> {
+  if (!isBrandingAssetKind(input.kind)) {
+    throw new OwnerActivationError("Invalid branding asset kind", "INVALID_ASSET_KIND", 400);
+  }
+  const kind: BrandingAssetKind = input.kind;
+  const workspaceId = assertWorkspaceId(input.workspaceId);
+  const db = input.prisma ?? defaultPrisma;
+  const buffer = await input.file.arrayBuffer();
+  const validated = validateBrandingImageBytes(buffer, kind);
+  if ("code" in validated) {
+    throw new OwnerActivationError(validated.message, validated.code, 400);
+  }
+  const branding = await db.workspaceBranding.findUnique({
+    where: { workspaceId },
+    select: {
+      agentProfilePhotoUrl: true,
+      logoUrl: true,
+      brokerageLogoUrl: true,
+      faviconUrl: true,
+    },
+  });
+  if (!branding) {
+    throw new OwnerActivationError("Workspace branding not found", "NOT_FOUND", 404);
+  }
+  const column = brandingAssetColumn(kind);
+  const previousUrl = branding[column];
+  const objectKey = buildBrandingObjectKey({
+    workspaceId,
+    kind,
+    uniqueId: randomBytes(12).toString("hex"),
+    ext: validated.ext,
+  });
+  const put = await putBrandingAssetObject({
+    objectKey,
+    bytes: validated.bytes,
+    contentType: validated.mime,
+  }).catch((error: unknown) => {
+    if (error instanceof BrandingStorageNotConfiguredError) {
+      throw new OwnerActivationError(error.message, error.code, error.status);
+    }
+    throw error;
+  });
+  await db.workspaceBranding.update({
+    where: { workspaceId },
+    data: { [column]: put.publicUrl, version: { increment: 1 } },
+  });
+  await deletePreviousBrandingAssetSafely({
+    kind,
+    url: previousUrl,
+    workspaceId,
+    prisma: db,
+  });
+  const next = {
+    agentProfilePhotoUrl: column === "agentProfilePhotoUrl" ? put.publicUrl : branding.agentProfilePhotoUrl,
+    logoUrl: column === "logoUrl" ? put.publicUrl : branding.logoUrl,
+    brokerageLogoUrl: column === "brokerageLogoUrl" ? put.publicUrl : branding.brokerageLogoUrl,
+    faviconUrl: column === "faviconUrl" ? put.publicUrl : branding.faviconUrl,
+  };
+  await syncBrandingStatus(db, workspaceId, next);
+  if (column === "brokerageLogoUrl") {
+    await syncProfessionalIdentityStatus(db, workspaceId);
+  }
+  return loadAssetsView(db, workspaceId);
+}
+
+/** Clear one branding asset. Does not clear User.image. */
+export async function clearWorkspaceBrandingAssetById(input: {
+  workspaceId: string;
+  kind: unknown;
+  prisma?: PrismaClient;
+}): Promise<BrandingAssetsView> {
+  if (!isBrandingAssetKind(input.kind)) {
+    throw new OwnerActivationError("Invalid branding asset kind", "INVALID_ASSET_KIND", 400);
+  }
+  const kind: BrandingAssetKind = input.kind;
+  const workspaceId = assertWorkspaceId(input.workspaceId);
+  const db = input.prisma ?? defaultPrisma;
+  const branding = await db.workspaceBranding.findUnique({
+    where: { workspaceId },
+    select: {
+      agentProfilePhotoUrl: true,
+      logoUrl: true,
+      brokerageLogoUrl: true,
+      faviconUrl: true,
+    },
+  });
+  if (!branding) {
+    throw new OwnerActivationError("Workspace branding not found", "NOT_FOUND", 404);
+  }
+  const column = brandingAssetColumn(kind);
+  const previousUrl = branding[column];
+  await db.workspaceBranding.update({
+    where: { workspaceId },
+    data: { [column]: null, version: { increment: 1 } },
+  });
+  await deletePreviousBrandingAssetSafely({
+    kind,
+    url: previousUrl,
+    workspaceId,
+    prisma: db,
+  });
+  const next = {
+    agentProfilePhotoUrl: column === "agentProfilePhotoUrl" ? null : branding.agentProfilePhotoUrl,
+    logoUrl: column === "logoUrl" ? null : branding.logoUrl,
+    brokerageLogoUrl: column === "brokerageLogoUrl" ? null : branding.brokerageLogoUrl,
+    faviconUrl: column === "faviconUrl" ? null : branding.faviconUrl,
+  };
+  await syncBrandingStatus(db, workspaceId, next);
+  if (column === "brokerageLogoUrl") {
+    await syncProfessionalIdentityStatus(db, workspaceId);
+  }
+  return loadAssetsView(db, workspaceId);
+}
+
 export type { HostBoundOwnerOnboardingContext };

@@ -7,7 +7,11 @@
  *
  * Callers must supply already-authorized membership / primary identity.
  * This module does not query the database and never invents a primary.
+ * A separate website portrait is a branding agent-profile asset. It is
+ * independent of User.image. Headshot mirrors are not website portraits.
  */
+
+import { extractBrandingObjectKeyFromUrl } from "@/lib/tenancy/branding-assets/keys";
 
 export type AgentPhotoPolicy = "PERSONAL" | "PUBLIC_PRIMARY";
 
@@ -330,13 +334,71 @@ export type ResolvePublicPrimaryAgentPhotoInput = {
 };
 
 /**
+ * A website portrait uploaded as a workspace branding asset.
+ * Headshot object keys and copied User.image URLs are not separate portraits.
+ */
+export function isSeparateWebsitePortrait(
+  workspaceId: string,
+  brandingUrl: string | null | undefined,
+): boolean {
+  const key = extractBrandingObjectKeyFromUrl(brandingUrl, workspaceId.trim());
+  return Boolean(key?.includes("/branding/agent-profile/"));
+}
+
+function assetWorkspaceIdFromUrl(url: string): string | null {
+  const match = /\/workspaces\/([a-zA-Z0-9_-]+)\//.exec(url);
+  return match?.[1] ?? null;
+}
+
+/**
+ * The website portrait stored for this workspace.
+ * Includes a branding asset and a headshot URL that was saved as the portrait.
+ * Another workspace's object key is rejected.
+ */
+export function configuredWebsitePortraitUrl(
+  workspaceId: string,
+  brandingUrl: string | null | undefined,
+): string | null {
+  const safe = sanitizePublicHttpsImageUrl(brandingUrl);
+  if (!safe) return null;
+  const owner = assetWorkspaceIdFromUrl(safe);
+  if (owner && owner !== workspaceId.trim()) return null;
+  return safe;
+}
+
+/**
+ * Public URL for a separate website portrait, or null when the stored value
+ * is absent, unsafe, or only a headshot mirror.
+ */
+export function separateWebsitePortraitUrl(
+  workspaceId: string,
+  brandingUrl: string | null | undefined,
+): string | null {
+  if (!isSeparateWebsitePortrait(workspaceId, brandingUrl)) return null;
+  return sanitizePublicHttpsImageUrl(brandingUrl);
+}
+
+/**
+ * Headshot replace/clear never rewrites the stored website portrait.
+ * A portrait that currently matches the headshot stays in place.
+ */
+export function headshotChangeTouchesWebsitePortrait(input: {
+  workspaceId: string;
+  previousUserImage: string | null | undefined;
+  previousBrandingPhoto: string | null | undefined;
+}): "preserve" | "clear-mirror" {
+  void input;
+  return "preserve";
+}
+
+/**
  * PUBLIC_PRIMARY policy — workspace public portrait.
  *
- * When a designated primary has ACTIVE membership, User.image is authoritative:
- * a present personal photo wins; a cleared/missing personal photo yields null
- * (neutral avatar) — never resurrect via WorkspaceBranding.
- * Branding is used only when there is no trusted personal channel (no primary,
- * or primary membership not ACTIVE). Never treats OWNER as an implicit primary.
+ * A stored website portrait wins, including when it is the same object as
+ * the current headshot and after that headshot later changes.
+ * With no stored portrait, an ACTIVE primary uses User.image.
+ * Another workspace's object key is never used.
+ * Never treats OWNER as an implicit primary.
  */
 export function resolvePublicPrimaryAgentPhoto(
   input: ResolvePublicPrimaryAgentPhotoInput,
@@ -345,6 +407,12 @@ export function resolvePublicPrimaryAgentPhoto(
   if (!workspaceId) return null;
 
   const primaryAgentId = input.primaryAgentId?.trim() || null;
+  const websitePortrait = configuredWebsitePortraitUrl(
+    workspaceId,
+    input.brandingAgentProfilePhotoUrl,
+  );
+  if (websitePortrait) return websitePortrait;
+
   const brandingPhoto = sanitizePublicHttpsImageUrl(
     input.brandingAgentProfilePhotoUrl,
   );

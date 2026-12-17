@@ -449,7 +449,8 @@ async function main() {
     });
     assert.equal(result.emailHeadshotStored, true);
     assert.equal(result.emailHeadshotAssociated, true);
-    assert.equal(result.syncedBrandingPortrait, true);
+    assert.equal(result.syncedBrandingPortrait, false);
+    assert.equal(state.brandings.get(WS)?.agentProfilePhotoUrl, null);
     const uniqueId = uniqueIdFromUrl(result.image!, PRIMARY);
     const assoc = state.associations.get(assocKey(WS, PRIMARY));
     assert.ok(assoc);
@@ -892,7 +893,8 @@ async function main() {
       emailHeadshot: emailHeadshotFile(),
       prisma: mockPrisma(state),
     });
-    assert.equal(primary.syncedBrandingPortrait, true);
+    assert.equal(primary.syncedBrandingPortrait, false);
+    assert.equal(state.brandings.get(WS)?.agentProfilePhotoUrl, null);
     assert.equal(primary.emailHeadshotAssociated, true);
 
     const state2 = createState(PRIMARY);

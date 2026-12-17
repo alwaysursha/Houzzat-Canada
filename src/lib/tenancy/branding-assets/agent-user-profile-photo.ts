@@ -1,17 +1,17 @@
 /**
  * Canonical per-agent profile photo on User.image.
  *
- * Dual-writes WorkspaceBranding.agentProfilePhotoUrl only when the target
- * user is exactly Workspace.primaryAgentId at commit time (SQL conditional).
+ * A separate website portrait (branding agent-profile asset) is never
+ * overwritten or removed when the headshot changes. Where no separate
+ * portrait is stored, public pages use User.image.
+ * A stored website portrait is never rewritten by a headshot change.
+ * primary agent so a deleted headshot cannot come back through branding.
  * Never infers OWNER as primary.
- * Never copies the workspace portrait onto unrelated agents.
- *
- * When the primary agent clears their personal photo, branding.agentProfilePhotoUrl
- * is cleared in the same transaction so public surfaces cannot resurrect a stale
- * portrait. Non-primary personal removes never touch workspace branding.
+ * Never copies one agent's photo onto another agent or another workspace.
  */
 
 import { OwnerActivationError } from "@/lib/platform/activation/errors";
+import { headshotChangeTouchesWebsitePortrait } from "@/lib/tenancy/agent-photo";
 import { ensureWorkspaceOnboardingState } from "@/lib/platform/activation/onboarding-state";
 import { prisma as defaultPrisma } from "@/lib/prisma";
 import {
@@ -130,31 +130,7 @@ async function assertActiveWorkspaceMember(
   }
 }
 
-/**
- * Atomically update branding portrait only while workspace.primaryAgentId
- * still equals userId — prevents stale dual-write after reassignment.
- */
-async function syncBrandingPortraitIfStillPrimary(
-  tx: { $executeRaw: PrismaClient["$executeRaw"] },
-  workspaceId: string,
-  userId: string,
-  nextUrl: string,
-): Promise<boolean> {
-  const updated = await tx.$executeRaw`
-    UPDATE "WorkspaceBranding" AS b
-    SET
-      "agentProfilePhotoUrl" = ${nextUrl},
-      "version" = b."version" + 1,
-      "updatedAt" = CURRENT_TIMESTAMP
-    FROM "Workspace" AS w
-    WHERE b."workspaceId" = w.id
-      AND w.id = ${workspaceId}
-      AND w."primaryAgentId" = ${userId}
-  `;
-  return Number(updated) > 0;
-}
-
-/** Clear branding portrait only while this user remains primaryAgentId. */
+/** Clear a mirrored headshot URL only while this user remains primaryAgentId. */
 async function clearBrandingPortraitIfStillPrimary(
   tx: { $executeRaw: PrismaClient["$executeRaw"] },
   workspaceId: string,
@@ -278,8 +254,9 @@ async function loadPrimaryAndBranding(
 }
 
 /**
- * Upload / replace an agent's User.image. Dual-writes branding only when
- * the user is still Workspace.primaryAgentId at commit time.
+ * Upload / replace an agent's User.image.
+ * Does not replace a separate website portrait.
+ * Clears a mirrored headshot URL only while this user is still primary.
  *
  * Optional `emailHeadshot` (Phase 3D.3): validated 240×240 PNG stored as a
  * derived sibling after the canonical photo DB commit. Thumb failures never
@@ -361,6 +338,14 @@ export async function uploadAgentUserProfilePhoto(input: {
   });
 
   const nextUrl = put.publicUrl;
+  const portraitPlan =
+    primaryAgentId === userId
+      ? headshotChangeTouchesWebsitePortrait({
+          workspaceId,
+          previousUserImage,
+          previousBrandingPhoto,
+        })
+      : "preserve";
   let syncedBrandingPortrait = false;
 
   try {
@@ -371,13 +356,8 @@ export async function uploadAgentUserProfilePhoto(input: {
       });
       // Replace invalidates any prior email-headshot association for this agent.
       await clearAgentEmailHeadshotAssociation(tx, { workspaceId, userId });
-      // Conditional: only sync branding while this user is still primary.
-      return syncBrandingPortraitIfStillPrimary(
-        tx,
-        workspaceId,
-        userId,
-        nextUrl,
-      );
+      if (portraitPlan !== "clear-mirror") return false;
+      return clearBrandingPortraitIfStillPrimary(tx, workspaceId, userId);
     });
   } catch (error) {
     // Compensating: drop the orphaned object we just wrote (never in DB).
@@ -428,9 +408,11 @@ export async function uploadAgentUserProfilePhoto(input: {
     emailHeadshotAssociated = thumb.associated;
   }
 
+  const websitePortrait = syncedBrandingPortrait ? null : previousBrandingPhoto;
+
   return {
     image: nextUrl,
-    agentProfilePhotoUrl: nextUrl,
+    agentProfilePhotoUrl: websitePortrait,
     syncedBrandingPortrait,
     primaryAgentUnset,
     emailHeadshotStored,
@@ -441,9 +423,8 @@ export async function uploadAgentUserProfilePhoto(input: {
 /**
  * Clear an agent's User.image (and email-headshot association).
  *
- * When the remover is still Workspace.primaryAgentId, also clears
- * WorkspaceBranding.agentProfilePhotoUrl so listing/public cards cannot keep
- * showing a stale personal portrait after intentional deletion.
+ * A stored website portrait stays, including when it matches the removed headshot.
+ * only while this user is still Workspace.primaryAgentId.
  */
 export async function removeAgentUserProfilePhoto(input: {
   workspaceId: string;
@@ -483,6 +464,14 @@ export async function removeAgentUserProfilePhoto(input: {
 
   const previousUserImage = trimUrl(target.image);
   const previousBrandingPhoto = trimUrl(branding.agentProfilePhotoUrl);
+  const portraitPlan =
+    primaryAgentId === userId
+      ? headshotChangeTouchesWebsitePortrait({
+          workspaceId,
+          previousUserImage,
+          previousBrandingPhoto,
+        })
+      : "preserve";
 
   const clearedBrandingPortrait = await db.$transaction(async (tx) => {
     await tx.user.update({
@@ -490,6 +479,7 @@ export async function removeAgentUserProfilePhoto(input: {
       data: { image: null },
     });
     await clearAgentEmailHeadshotAssociation(tx, { workspaceId, userId });
+    if (portraitPlan !== "clear-mirror") return false;
     return clearBrandingPortraitIfStillPrimary(tx, workspaceId, userId);
   });
 
@@ -520,7 +510,7 @@ export async function removeAgentUserProfilePhoto(input: {
 
   return {
     image: null,
-    agentProfilePhotoUrl: null,
+    agentProfilePhotoUrl: clearedBrandingPortrait ? null : previousBrandingPhoto,
     syncedBrandingPortrait: clearedBrandingPortrait,
     primaryAgentUnset,
     emailHeadshotStored: false,

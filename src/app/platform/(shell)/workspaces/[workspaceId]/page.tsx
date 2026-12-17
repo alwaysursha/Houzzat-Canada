@@ -7,6 +7,7 @@ import { PlatformMlsConnection } from "@/components/platform/PlatformMlsConnecti
 import { PlatformCustomDomain } from "@/components/platform/PlatformCustomDomain";
 import { PlatformCustomSending } from "@/components/platform/PlatformCustomSending";
 import { PlatformOwnerSignatureProfile } from "@/components/platform/PlatformOwnerSignatureProfile";
+import { PlatformWorkspaceBranding } from "@/components/platform/PlatformWorkspaceBranding";
 import { PlatformManualOnboarding } from "@/components/platform/PlatformManualOnboarding";
 import { PlatformOwnerActivationActions } from "@/components/platform/PlatformOwnerActivationActions";
 import { PlatformWorkspaceActions } from "@/components/platform/PlatformWorkspaceActions";
@@ -112,6 +113,8 @@ export default async function PlatformWorkspaceDetailPage({ params }: PageProps)
         <PlatformCustomSending workspaceId={str(workspace.id)} />
 
         <PlatformOwnerSignatureProfile workspaceId={str(workspace.id)} />
+
+        <PlatformWorkspaceBranding workspaceId={str(workspace.id)} />
 
         <PlatformOwnerActivationActions
           workspaceId={str(workspace.id)}
