@@ -32,6 +32,7 @@ import {
   getTemplate,
   isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
+  isSignaturePortalTemplateId,
   isTeamSignatureTemplateId,
   parseThemeId,
   resolvePersistedPublicTemplateId,
@@ -257,6 +258,7 @@ export const resolveMarketingPresentationBrand = cache(
       const isPremiumPreview =
         previewTemplateId === "agent-signature" ||
         previewTemplateId === "team-signature" ||
+        isSignaturePortalTemplateId(previewTemplateId) ||
         isRoyalCollectionOneTemplateId(previewTemplateId) ||
         isPrestigeCollectionOneTemplateId(previewTemplateId);
       presentationTenancy = {
@@ -274,6 +276,26 @@ export const resolveMarketingPresentationBrand = cache(
                   ink: palette.primary,
                 }
               : {}),
+          },
+        },
+      };
+    }
+  }
+
+  if (isSignaturePortalTemplateId(templateId)) {
+    const palette = resolveThemePalette("signature-portal:semi-branded");
+    if (palette) {
+      presentationTenancy = {
+        ...presentationTenancy,
+        brand: {
+          ...presentationTenancy.brand,
+          colors: {
+            ...presentationTenancy.brand.colors,
+            primary: palette.primary,
+            secondary: palette.secondary,
+            accent: palette.accent,
+            surface: palette.surfaceTint,
+            ink: "#101B2D",
           },
         },
       };

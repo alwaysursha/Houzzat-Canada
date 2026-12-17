@@ -25,6 +25,8 @@ export function HomepageSortedRails({
   personalization,
   sections,
   cities = [],
+  includePersonalize = true,
+  includeNearMe = true,
 }: {
   /** When true, rails with 0 results sort after rails with results (stable). */
   reorderEmptyLast: boolean;
@@ -32,6 +34,8 @@ export function HomepageSortedRails({
   /** Default-order listing rails; Recommended sits above `recently-viewed`, Near me after. */
   sections: HomepageRailSection[];
   cities?: string[];
+  includePersonalize?: boolean;
+  includeNearMe?: boolean;
 }) {
   const [nearMe, setNearMe] = useState<NearMeState>({
     // Pending: keep original slot until we know (treat as non-empty for order).
@@ -74,18 +78,24 @@ export function HomepageSortedRails({
   const rails: HomepageRailSection[] = [];
   let nearMeInserted = false;
   for (const section of sections) {
+    if (section.id === "near-me") continue;
     if (section.id === "recently-viewed") {
       // Recommended for you → Recently viewed → Near me → remaining
-      rails.push(personalizeRail);
+      if (includePersonalize) rails.push(personalizeRail);
       rails.push(section);
-      rails.push(nearMeRail);
-      nearMeInserted = true;
+      if (includeNearMe) {
+        rails.push(nearMeRail);
+        nearMeInserted = true;
+      }
       continue;
     }
     rails.push(section);
   }
   if (!nearMeInserted) {
-    rails.unshift(personalizeRail, nearMeRail);
+    rails.unshift(
+      ...(includePersonalize ? [personalizeRail] : []),
+      ...(includeNearMe ? [nearMeRail] : []),
+    );
   }
 
   return (

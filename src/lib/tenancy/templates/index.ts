@@ -5,6 +5,7 @@ import { AGENT_SIGNATURE_THEMES } from "./agent-signature-themes";
 import { DEFAULT_SIGNATURE_THEMES } from "./default-signature-themes";
 import { PRESTIGE_COLLECTION_ONE_THEMES } from "./prestige-collection-one-themes";
 import { ROYAL_COLLECTION_ONE_THEMES } from "./royal-collection-one-themes";
+import { SIGNATURE_PORTAL_THEMES } from "./signature-portal-themes";
 import { TEAM_SIGNATURE_THEMES } from "./team-signature-themes";
 import {
   AGENT_SIGNATURE_TEMPLATE_ID,
@@ -12,6 +13,7 @@ import {
   IMPLEMENTED_TEMPLATE_IDS,
   PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
   RESERVED_TEMPLATE_IDS,
+  SIGNATURE_PORTAL_TEMPLATE_ID,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
   TEAM_SIGNATURE_TEMPLATE_ID,
   TEMPLATE_CATEGORIES,
@@ -30,6 +32,7 @@ export {
   TEAM_SIGNATURE_TEMPLATE_ID,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
   PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
+  SIGNATURE_PORTAL_TEMPLATE_ID,
   IMPLEMENTED_TEMPLATE_IDS,
   RESERVED_TEMPLATE_IDS,
   TEMPLATE_CATEGORIES,
@@ -123,12 +126,25 @@ const TEAM_SIGNATURE_TEMPLATE: TemplateDefinition = {
   themes: TEAM_SIGNATURE_THEMES,
 };
 
+const SIGNATURE_PORTAL_TEMPLATE: TemplateDefinition = {
+  id: SIGNATURE_PORTAL_TEMPLATE_ID,
+  category: "AGENT",
+  categoryLabel: "Agent Branded",
+  label: "Signature Portal — Semi-Branded",
+  description:
+    "Property-first discovery website with understated agent branding. Client name, logo, brokerage, and service areas come from the workspace.",
+  selectable: true,
+  presentationReady: true,
+  themes: SIGNATURE_PORTAL_THEMES,
+};
+
 const TEMPLATES_BY_ID: Record<ImplementedTemplateId, TemplateDefinition> = {
   [DEFAULT_TEMPLATE_ID]: DEFAULT_TEMPLATE,
   [AGENT_SIGNATURE_TEMPLATE_ID]: AGENT_SIGNATURE_TEMPLATE,
   [TEAM_SIGNATURE_TEMPLATE_ID]: TEAM_SIGNATURE_TEMPLATE,
   [ROYAL_COLLECTION_ONE_TEMPLATE_ID]: ROYAL_COLLECTION_ONE_TEMPLATE,
   [PRESTIGE_COLLECTION_ONE_TEMPLATE_ID]: PRESTIGE_COLLECTION_ONE_TEMPLATE,
+  [SIGNATURE_PORTAL_TEMPLATE_ID]: SIGNATURE_PORTAL_TEMPLATE,
 };
 
 const THEMES_BY_ID = new Map<string, TemplateThemeDefinition>([
@@ -137,6 +153,7 @@ const THEMES_BY_ID = new Map<string, TemplateThemeDefinition>([
   ...TEAM_SIGNATURE_THEMES.map((theme) => [theme.id, theme] as const),
   ...ROYAL_COLLECTION_ONE_THEMES.map((theme) => [theme.id, theme] as const),
   ...PRESTIGE_COLLECTION_ONE_THEMES.map((theme) => [theme.id, theme] as const),
+  ...SIGNATURE_PORTAL_THEMES.map((theme) => [theme.id, theme] as const),
 ]);
 
 /** OWNER-selectable templates for onboarding Website Design. */
@@ -491,6 +508,12 @@ export function isPrestigeCollectionOneTemplateId(
   templateId: string | null | undefined,
 ): boolean {
   return templateId === PRESTIGE_COLLECTION_ONE_TEMPLATE_ID;
+}
+
+export function isSignaturePortalTemplateId(
+  templateId: string | null | undefined,
+): boolean {
+  return templateId === SIGNATURE_PORTAL_TEMPLATE_ID;
 }
 
 export { AGENT_SIGNATURE_DEMO } from "./agent-signature-demo";

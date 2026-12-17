@@ -64,11 +64,14 @@ export function HomeDeferredBody({
   vowOnlyGuest = false,
   cities,
   children,
+  layout = "default",
 }: {
   /** Config-only VOW-only guest shell (no session). */
   vowOnlyGuest?: boolean;
   cities: string[];
   children?: ReactNode;
+  /** Signature Portal keeps Near Me, New, Open Houses, Sold, and Lease only. */
+  layout?: "default" | "signature-portal";
 }) {
   const { status, data: session } = useSession();
   const [mounted, setMounted] = useState(false);
@@ -174,8 +177,10 @@ export function HomeDeferredBody({
     };
   }, [isAuthenticated]);
 
-  const contentPad =
-    "w-full space-y-10 px-4 py-6 sm:space-y-16 sm:px-6 sm:py-10 lg:px-10";
+  const portal = layout === "signature-portal";
+  const contentPad = portal
+    ? "mx-auto w-full max-w-[1600px] space-y-9 px-4 py-8 sm:px-6 lg:px-8"
+    : "w-full space-y-10 px-4 py-6 sm:space-y-16 sm:px-6 sm:py-10 lg:px-10";
 
   const awaitingAccountShell =
     mounted &&
@@ -190,8 +195,8 @@ export function HomeDeferredBody({
 
   return (
     <>
-      <AccountVerifiedSuccessBanner />
-      {showToolsSkeleton ? (
+      {portal ? null : <AccountVerifiedSuccessBanner />}
+      {portal ? null : showToolsSkeleton ? (
         <ToolsStripSkeleton />
       ) : resolved.isCustomer && resolved.tools ? (
         <HomeCustomerToolsStrip
@@ -212,7 +217,26 @@ export function HomeDeferredBody({
           reorderEmptyLast={resolved.personalized}
           personalization={resolved.personalization}
           cities={cities}
-          sections={[
+          includePersonalize={!portal}
+          includeNearMe
+          sections={
+            portal
+              ? [
+                  {
+                    id: "market-rails",
+                    resultCount: 1,
+                    node: (
+                      <HomepageMarketRails
+                        isClient={resolved.isClient}
+                        needsEmailVerification={resolved.needsEmailVerification}
+                        vowOnlyGuest={resolved.vowOnlyGuest}
+                        personalization={resolved.personalization}
+                        showCommercial={false}
+                      />
+                    ),
+                  },
+                ]
+              : [
             // While home-shell loads after sign-in, keep the guest local-fallback
             // rail (null when empty) — do not mount a tall loading skeleton that
             // inflates document height during fly-to-account.
@@ -275,7 +299,8 @@ export function HomeDeferredBody({
                   },
                 ]
               : []),
-          ]}
+          ]
+          }
         />
         {children}
       </div>

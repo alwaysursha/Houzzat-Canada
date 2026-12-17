@@ -10,6 +10,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { SIGNATURE_PORTAL_CARD_WIDTH_CLASS } from "@/components/home/signature-portal-card-width";
+import { useTemplatePresentation } from "@/components/templates/TemplatePresentationProvider";
+import { isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
 import { cn } from "@/lib/utils";
 
 const GAP_PX = 20;
@@ -27,6 +30,7 @@ export function FreeSwipeRail({
   label: string;
   className?: string;
 }) {
+  const portal = isSignaturePortalTemplateId(useTemplatePresentation().templateId);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [armed, setArmed] = useState(false);
   const labelId = useId();
@@ -115,7 +119,11 @@ export function FreeSwipeRail({
                 : index
             }
             data-free-swipe-item
-            className="w-[min(22.5rem,calc(100vw-3.75rem))] shrink-0 grow-0 sm:w-[22rem] lg:w-[24rem] xl:w-[26rem]"
+            className={
+              portal
+                ? SIGNATURE_PORTAL_CARD_WIDTH_CLASS
+                : "w-[min(22.5rem,calc(100vw-3.75rem))] shrink-0 grow-0 sm:w-[22rem] lg:w-[24rem] xl:w-[26rem]"
+            }
           >
             {child}
           </div>

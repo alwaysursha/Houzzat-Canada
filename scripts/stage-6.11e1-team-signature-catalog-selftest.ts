@@ -116,8 +116,9 @@ async function main() {
   // 2. Selection + public activation
   {
     const selectable = listSelectableTemplates();
-    assert.equal(selectable.length, 3);
+    assert.equal(selectable.length, 4);
     assert.ok(selectable.some((t) => t.id === TEAM_SIGNATURE_TEMPLATE_ID));
+    assert.ok(selectable.some((t) => t.id === "signature-portal"));
     const options = listOnboardingTemplateOptions();
     assert.ok(options.some((o) => o.id === TEAM_SIGNATURE_TEMPLATE_ID));
     assert.ok(options.some((o) => o.category === "TEAM"));

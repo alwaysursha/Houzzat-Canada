@@ -62,12 +62,14 @@ export function HomepageMarketRails({
   needsEmailVerification = false,
   vowOnlyGuest,
   personalization,
+  showCommercial = true,
 }: {
   isClient: boolean;
   needsEmailVerification?: boolean;
   vowOnlyGuest: boolean;
   /** Server Primary (SSR hint). Client Primary ≻ Active wins via hook. */
   personalization: HomepagePersonalizationQuery | null;
+  showCommercial?: boolean;
 }) {
   const { source, ready: sourceReady } = useHomepageSearchSource();
 
@@ -307,18 +309,20 @@ export function HomepageMarketRails({
         emptyLabel="No lease listings in this area right now."
       />
 
-      <HomeListingRail
-        id="rail-commercial"
-        title="Commercial"
-        href={seeAll({
-          segment: "COMMERCIAL",
-          transactionType: "SALE",
-          sort: "newest",
-        })}
-        items={commercial}
-        loading={!hasLoaded}
-        emptyLabel="No commercial listings in this area right now."
-      />
+      {showCommercial ? (
+        <HomeListingRail
+          id="rail-commercial"
+          title="Commercial"
+          href={seeAll({
+            segment: "COMMERCIAL",
+            transactionType: "SALE",
+            sort: "newest",
+          })}
+          items={commercial}
+          loading={!hasLoaded}
+          emptyLabel="No commercial listings in this area right now."
+        />
+      ) : null}
     </div>
   );
 }

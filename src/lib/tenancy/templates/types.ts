@@ -24,6 +24,12 @@ export const TEAM_SIGNATURE_TEMPLATE_ID = "team-signature" as const;
 export const ROYAL_COLLECTION_ONE_TEMPLATE_ID = "royal-collection-one" as const;
 /** Assigned by a trusted operator. Hidden from the owner catalog until approved. */
 export const PRESTIGE_COLLECTION_ONE_TEMPLATE_ID = "prestige-collection-one" as const;
+/**
+ * Property-first semi-branded portal. Renders only when a workspace selects
+ * this theme. It does not replace Default, Agent Signature, Team Signature,
+ * Royal Collection, or Prestige Collection.
+ */
+export const SIGNATURE_PORTAL_TEMPLATE_ID = "signature-portal" as const;
 
 /**
  * Catalog-implemented templates (have definitions + themes).
@@ -35,6 +41,7 @@ export const IMPLEMENTED_TEMPLATE_IDS = [
   TEAM_SIGNATURE_TEMPLATE_ID,
   ROYAL_COLLECTION_ONE_TEMPLATE_ID,
   PRESTIGE_COLLECTION_ONE_TEMPLATE_ID,
+  SIGNATURE_PORTAL_TEMPLATE_ID,
 ] as const;
 
 export type ImplementedTemplateId = (typeof IMPLEMENTED_TEMPLATE_IDS)[number];
@@ -74,6 +81,10 @@ export type RoyalCollectionOneThemeKey =
 export const PRESTIGE_COLLECTION_ONE_THEME_KEYS = ["signature"] as const;
 export type PrestigeCollectionOneThemeKey =
   (typeof PRESTIGE_COLLECTION_ONE_THEME_KEYS)[number];
+
+export const SIGNATURE_PORTAL_THEME_KEYS = ["semi-branded"] as const;
+export type SignaturePortalThemeKey =
+  (typeof SIGNATURE_PORTAL_THEME_KEYS)[number];
 
 /** Brand color triple written to WorkspaceBranding + consumed by TenantThemeStyle. */
 export type TemplateThemePalette = {

@@ -80,7 +80,7 @@ async function main() {
     assert.ok(team);
     assert.equal(team.selectable, true);
     assert.equal(team.presentationReady, true);
-    assert.equal(listSelectableTemplates().length, 3);
+    assert.equal(listSelectableTemplates().length, 4);
     assert.ok(
       listOnboardingTemplateOptions().some(
         (o) => o.id === TEAM_SIGNATURE_TEMPLATE_ID,

@@ -12,17 +12,20 @@ import { AgentSignatureFooter } from "@/components/templates/agent-signature/Age
 import { PrestigeCollectionFooter } from "@/components/templates/prestige-collection/PrestigeCollectionFooter";
 import { PrestigePageBanner } from "@/components/templates/prestige-collection/PrestigePageBanner";
 import { RoyalCollectionFooter } from "@/components/templates/royal-collection-one/RoyalCollectionFooter";
+import { SignaturePortalFooter } from "@/components/templates/signature-portal/SignaturePortalFooter";
 import { TeamSignatureFooter } from "@/components/templates/team-signature/TeamSignatureFooter";
 import type { MarketingChromeBrand } from "@/lib/tenancy/resolve-marketing-tenancy";
 import {
   isAgentSignatureTemplateId,
   isPrestigeCollectionOneTemplateId,
   isRoyalCollectionOneTemplateId,
+  isSignaturePortalTemplateId,
   isTeamSignatureTemplateId,
 } from "@/lib/tenancy/templates";
 import { resolveAgentSignatureView } from "@/lib/tenancy/templates/resolve-agent-signature-view";
 import { resolvePrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import { resolveRoyalCollectionView } from "@/lib/tenancy/templates/resolve-royal-collection-view";
+import { resolveSignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import { resolveTeamSignatureView } from "@/lib/tenancy/templates/resolve-team-signature-view";
 
 /** Hides marketing chrome on immersive routes like /search and listing sheet. */
@@ -59,6 +62,7 @@ export function MarketingBelowHeader({
     !listingSheet &&
     !framed &&
     (royalCollection || prestigeCollection ? !isPro : !immersive);
+  const signaturePortal = isSignaturePortalTemplateId(chromeBrand.templateId);
   const prestigeSearchPage = prestigeCollection && immersive;
   const prestigeListingPage =
     prestigeCollection && pathname.startsWith("/listing");
@@ -89,8 +93,8 @@ export function MarketingBelowHeader({
             : "flex min-h-0 flex-1 flex-col"
         }
       >
-        {!hideChrome && !(prestigeCollection && pathname === "/") && !prestigeListingPage ? <HomepagePersonalizationBanner cities={cities} /> : null}
-        {!hideChrome && !(prestigeCollection && pathname === "/") && !prestigeListingPage ? <SavedSearchChipBar cities={cities} /> : null}
+        {!hideChrome && !(prestigeCollection && pathname === "/") && !prestigeListingPage && !(signaturePortal && (pathname === "/" || pathname.startsWith("/listing"))) ? <HomepagePersonalizationBanner cities={cities} /> : null}
+        {!hideChrome && !(prestigeCollection && pathname === "/") && !prestigeListingPage && !(signaturePortal && (pathname === "/" || pathname.startsWith("/listing"))) ? <SavedSearchChipBar cities={cities} /> : null}
         <main
           className={prestigeSearchPage ? "flex-none" : "min-h-0 flex-1"}
           style={
@@ -111,7 +115,8 @@ export function MarketingBelowHeader({
             {!isAgentSignatureTemplateId(chromeBrand.templateId) &&
             !isTeamSignatureTemplateId(chromeBrand.templateId) &&
             !isRoyalCollectionOneTemplateId(chromeBrand.templateId) &&
-            !isPrestigeCollectionOneTemplateId(chromeBrand.templateId) ? (
+            !isPrestigeCollectionOneTemplateId(chromeBrand.templateId) &&
+            !isSignaturePortalTemplateId(chromeBrand.templateId) ? (
               <SeoFooterLinks fallbackCities={cities} />
             ) : null}
             {isAgentSignatureTemplateId(chromeBrand.templateId) ? (
@@ -128,6 +133,8 @@ export function MarketingBelowHeader({
                 view={resolveTeamSignatureView(chromeBrand)}
                 fallbackCities={cities}
               />
+            ) : isSignaturePortalTemplateId(chromeBrand.templateId) ? (
+              <SignaturePortalFooter view={resolveSignaturePortalView(chromeBrand)} />
             ) : (
               <SiteFooter chromeBrand={chromeBrand} />
             )}

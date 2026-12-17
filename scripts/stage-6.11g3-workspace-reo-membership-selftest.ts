@@ -226,7 +226,7 @@ async function main() {
   {
     const team = getTemplate(TEAM_SIGNATURE_TEMPLATE_ID);
     assert.equal(team?.selectable, true);
-    assert.equal(listSelectableTemplates().length, 3);
+    assert.equal(listSelectableTemplates().length, 4);
     assert.ok(
       !read(
         "src/components/templates/team-signature/TeamSignatureHome.tsx",

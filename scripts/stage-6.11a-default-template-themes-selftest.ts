@@ -305,6 +305,11 @@ function createFakePrisma(state: FakeState): PrismaClient {
         };
       },
     },
+    subscription: {
+      async findFirst() {
+        return null;
+      },
+    },
     workspaceBranding: {
       async findUnique({ where }: { where: { workspaceId: string } }) {
         const row = state.brandings.get(where.workspaceId);
@@ -454,7 +459,7 @@ async function main() {
         "BROKERAGE",
       ]);
       const selectable = listSelectableTemplates();
-      assert.equal(selectable.length, 3);
+      assert.equal(selectable.length, 4);
       assert.equal(selectable[0]!.id, DEFAULT_TEMPLATE_ID);
       assert.equal(selectable[0]!.category, "DEFAULT");
       assert.equal(selectable[0]!.themes.length, 6);
@@ -462,6 +467,9 @@ async function main() {
       assert.equal(selectable[1]!.category, "AGENT");
       assert.equal(selectable[2]!.id, "team-signature");
       assert.equal(selectable[2]!.category, "TEAM");
+      assert.equal(selectable[3]!.id, "signature-portal");
+      assert.equal(selectable[3]!.category, "AGENT");
+      assert.equal(selectable[3]!.label, "Signature Portal — Semi-Branded");
       assert.deepEqual([...RESERVED_TEMPLATE_IDS], ["brokerage-signature"]);
       assert.ok(selectable.some((t) => t.id === "team-signature"));
       assert.ok(!read("src/lib/tenancy/templates/index.ts").includes("agent-signature-02"));

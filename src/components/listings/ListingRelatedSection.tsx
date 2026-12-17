@@ -3,11 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CompactPropertyCardRail } from "@/components/listings/CompactPropertyCardRail";
+import { FreeSwipeRail } from "@/components/home/FreeSwipeRail";
+import { ListingCard } from "@/components/listings/ListingCard";
 import { useListingAccountChrome } from "@/components/listings/ListingAccountChromeProvider";
 import { ListingSection } from "@/components/listings/ListingSection";
 import { propertyTypeLabel } from "@/lib/listings/constants";
 import type { ListingCard as ListingCardData } from "@/lib/listings/types";
 import type { PropertyType } from "@prisma/client";
+import { useTemplatePresentation } from "@/components/templates/TemplatePresentationProvider";
+import { isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
 import { cn } from "@/lib/utils";
 
 type RelatedMode = "same-area" | "same-features";
@@ -44,6 +48,7 @@ export function ListingRelatedSection({
   signedIn: boolean;
 }) {
   const chrome = useListingAccountChrome();
+  const portal = isSignaturePortalTemplateId(useTemplatePresentation().templateId);
   const [tab, setTab] = useState<RelatedTab>("for-sale");
   const [mode, setMode] = useState<RelatedMode>(preferenceToMode(initialMode));
   const [items, setItems] = useState<ListingCardData[]>([]);
@@ -242,13 +247,9 @@ export function ListingRelatedSection({
       ) : null}
 
       <div className="mt-4">
-        {loading || items.length > 0 ? (
-          <CompactPropertyCardRail
-            items={items}
-            loading={loading}
-            label={`${forSaleLabel} and ${recentClosedLabel}`}
-          />
-        ) : (
+        {loading && items.length === 0 ? (
+          <p className="text-sm text-ink/50">Loading related homes…</p>
+        ) : items.length === 0 ? (
           <p className="rounded-xl border border-dashed border-line/70 bg-mist/40 px-4 py-8 text-center text-sm text-ink/50">
             {tab === "sold"
               ? mode === "same-features"
@@ -258,6 +259,18 @@ export function ListingRelatedSection({
                 ? "No active listings with these features in this area."
                 : "No other active listings in this area right now."}
           </p>
+        ) : portal ? (
+          <FreeSwipeRail label="Related homes">
+            {items.map((listing) => (
+              <ListingCard key={listing.mlsNumber} listing={listing} />
+            ))}
+          </FreeSwipeRail>
+        ) : (
+          <CompactPropertyCardRail
+            items={items}
+            loading={loading}
+            label={`${forSaleLabel} and ${recentClosedLabel}`}
+          />
         )}
       </div>
     </ListingSection>
