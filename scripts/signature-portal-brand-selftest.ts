@@ -72,6 +72,16 @@ function testTemplateUsesWorkspaceLogo() {
   assert.equal(header.includes("py-4"), false);
   assert.ok(header.includes("Buy"));
   assert.ok(header.includes("md:hidden"));
+  assert.ok(header.includes("AuthOpenButton"));
+  assert.equal(header.includes("/auth/sign-in"), false);
+  assert.equal(header.includes("/auth/sign-up"), false);
+  const tools = read("src/components/templates/signature-portal/SignaturePortalTools.tsx");
+  assert.ok(tools.includes("AuthOpenButton"));
+  assert.ok(tools.includes('callbackUrl={tool.href}'));
+  assert.equal(tools.includes("/auth/sign-in"), false);
+  assert.ok(tools.includes('href: "/account/saved"'));
+  assert.ok(tools.includes('href: "/account/searches"'));
+  assert.ok(tools.includes('href: "/account/notifications"'));
   assert.equal(header.includes("SignaturePortalBrokerageMark"), false);
   assert.equal(header.includes("view.brokerage"), false);
   const sheet = read("src/components/mobile/ListingSheetChrome.tsx");
