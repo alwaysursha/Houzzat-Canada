@@ -67,6 +67,17 @@ function testTemplateUsesWorkspaceLogo() {
   assert.ok(header.includes("md:hidden"));
   assert.equal(header.includes("SignaturePortalBrokerageMark"), false);
   assert.equal(header.includes("view.brokerage"), false);
+  const sheet = read("src/components/mobile/ListingSheetChrome.tsx");
+  assert.ok(sheet.includes("isSignaturePortalTemplateId"));
+  assert.ok(sheet.includes("signaturePortalLogoDisplaySrc"));
+  assert.ok(sheet.includes("bg-[#F7F5F2]"));
+  assert.ok(sheet.includes("sm:h-[30px]"));
+  assert.ok(sheet.includes("sm:max-w-[176px]"));
+  assert.ok(
+    sheet.includes(
+      "font-display text-[1.7rem] font-semibold leading-none tracking-tight text-white sm:text-[1.85rem]",
+    ),
+  );
   assert.ok(footer.includes('variant="footer"'));
   assert.ok(footer.includes("showName={false}"));
   const footerOrder = [
