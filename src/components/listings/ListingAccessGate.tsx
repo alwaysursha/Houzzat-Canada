@@ -9,11 +9,13 @@ import { reportFunnelEvent } from "@/lib/funnel/browser";
 import { shouldReportRegistrationGateShown } from "@/lib/funnel/client-signals";
 import { acquireScrollLock } from "@/lib/scroll-lock";
 import { normalizeListingAccessMls } from "@/lib/listings/anonymous-listing-access";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 
 /**
  * Client overlay for the anonymous first-listing-detail gate.
  * The server-rendered listing stays in the tree underneath (SSR/SEO preserved).
  * Search/map result cards are not gated.
+ * Synthetic DEMO- listings already require an authorized preview, so they stay readable.
  */
 export function ListingAccessGate({
   mlsNumber,
@@ -35,7 +37,8 @@ export function ListingAccessGate({
   const normalizedMls = normalizeListingAccessMls(mlsNumber);
   const authenticated = signedIn || status === "authenticated";
   const ready = signedIn || status !== "loading";
-  const blocked = ready && !authenticated;
+  const syntheticDemo = isSyntheticDemoListing({ mlsNumber });
+  const blocked = ready && !authenticated && !syntheticDemo;
 
   blockedRef.current = blocked;
 

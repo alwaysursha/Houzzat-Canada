@@ -10,6 +10,7 @@ import { verifyDemoPreviewHandoff, signDemoPreviewHandoff } from "@/lib/listings
 import {
   demoInventoryAllowed,
   isMissingInventorySchemaSignal,
+  isSyntheticDemoListing,
   usesExistingMlsEntitlement,
 } from "@/lib/listings/demo/policy";
 import { demoHomeRails, searchDemoListings } from "@/lib/listings/demo/query";
@@ -275,6 +276,17 @@ const master = assertActiveMasterAdminOperator(
   "operator@example.com",
 );
 assert.equal(master.role, "MASTER_ADMIN");
+
+assert.equal(isSyntheticDemoListing({ mlsNumber: "DEMO-001", dataSource: "demo" }), true);
+assert.equal(isSyntheticDemoListing({ mlsNumber: "demo-014" }), true);
+assert.equal(isSyntheticDemoListing({ mlsNumber: "C12417469", dataSource: "mls" }), false);
+assert.equal(isSyntheticDemoListing({ mlsNumber: "FSBO-TOR01", dataSource: "fsbo" }), false);
+const soldRail = readFileSync(new URL("../src/components/home/HomeSoldRail.tsx", import.meta.url), "utf8");
+const accessGate = readFileSync(new URL("../src/components/listings/ListingAccessGate.tsx", import.meta.url), "utf8");
+assert.match(soldRail, /isSyntheticDemoListing\(listing\)/);
+assert.match(soldRail, /LockedSoldCard/);
+assert.match(accessGate, /isSyntheticDemoListing\(\{ mlsNumber \}\)/);
+assert.match(accessGate, /!syntheticDemo/);
 
 console.log("demo inventory and MLS connection selftest passed");
 }

@@ -10,6 +10,7 @@ import { HomeRailCardsSkeleton } from "@/components/home/HomeRailCardsSkeleton";
 import { ListingCard } from "@/components/listings/ListingCard";
 import type { ListingCard as ListingCardData } from "@/lib/listings/types";
 import { useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { VOW_PUBLIC_NOTE } from "@/lib/vow";
 
 function WhyHiddenPopup({
@@ -171,6 +172,10 @@ export function HomeSoldRail({
 }) {
   if (items.length === 0 && !emptyLabel && !loading) return null;
 
+  const demoSoldPreview =
+    items.length > 0 && items.every((listing) => isSyntheticDemoListing(listing));
+  const soldUnlocked = isClient || demoSoldPreview;
+
   return (
     <section
       id="recently-sold"
@@ -183,7 +188,7 @@ export function HomeSoldRail({
             <p className="mt-1 text-sm text-ink/60">{regionLabel}</p>
           ) : null}
         </div>
-        {isClient ? (
+        {soldUnlocked ? (
           <Link
             href={seeAllHref}
             className="text-sm font-semibold text-canopy"
@@ -212,7 +217,7 @@ export function HomeSoldRail({
       ) : (
         <FreeSwipeRail label="Recently sold">
           {items.map((listing) =>
-            isClient ? (
+            isClient || isSyntheticDemoListing(listing) ? (
               <ListingCard key={listing.mlsNumber} listing={listing} />
             ) : (
               <LockedSoldCard
