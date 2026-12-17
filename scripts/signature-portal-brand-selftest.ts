@@ -88,21 +88,21 @@ function testTemplateUsesWorkspaceLogo() {
   assert.ok(footer.includes("signaturePortalLogoDisplaySrc"));
   assert.ok(footer.includes("framed"));
   assert.ok(footer.includes("!darkWordmark"));
-  assert.ok(footer.includes("SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN"));
+  assert.equal(footer.includes("{email}"), false);
+  assert.equal(footer.includes("mailto:"), false);
   assert.ok(footer.includes("bg-transparent"));
   assert.ok(footer.includes("text-[#F7F5F2]/80"));
   assert.equal(footer.includes("bg-surface"), false);
   assert.equal(footer.includes("SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC"), false);
-  const wordmark = read(
-    "src/components/templates/signature-portal/SignaturePortalDarkWordmark.tsx",
-  );
-  assert.ok(wordmark.includes('SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN = "27.93%"'));
   assert.ok(footer.includes("showName={false}"));
   assert.ok(lockup.includes("bg-[#F7F5F2]"));
   assert.ok(header.includes("signaturePortalLogoDisplaySrc"));
   assert.equal(header.includes("framed"), false);
   assert.equal(header.includes("signaturePortalWordmarkOnDarkSrc"), false);
-  assert.ok(brokerage.includes("bg-[#F7F5F2]"));
+  assert.ok(brokerage.includes("border-white/40"));
+  assert.ok(brokerage.includes("bg-transparent"));
+  assert.equal(brokerage.includes("bg-[#F7F5F2]"), false);
+  assert.ok(brokerage.includes('case "footer":\n      return "items-center gap-2.5"'));
   const footerOrder = [
     "SignaturePortalBrandLockup",
     "{name}",
@@ -110,7 +110,6 @@ function testTemplateUsesWorkspaceLogo() {
     "SignaturePortalBrokerageMark",
     "addressLines.map",
     "{phoneLabel}",
-    "{email}",
   ];
   let footerCursor = -1;
   for (const token of footerOrder) {

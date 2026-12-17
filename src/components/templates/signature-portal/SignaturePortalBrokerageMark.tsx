@@ -57,13 +57,13 @@ function layoutClass(surface: SignaturePortalBrokerageSurface): string {
     case "header":
       return "items-center gap-2";
     case "footer":
-      return "flex-col items-start gap-1.5";
+      return "items-center gap-2.5";
     case "auth":
       return "items-center gap-2";
     case "about":
       return "flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3";
     case "agent":
-      return "flex-col items-start gap-2";
+      return "items-center gap-2.5";
     default: {
       const unreachable: never = surface;
       return unreachable;
@@ -79,7 +79,7 @@ function plateClass(surface: SignaturePortalBrokerageSurface): string | undefine
       return "inline-flex shrink-0";
     case "footer":
     case "agent":
-      return "inline-flex shrink-0 rounded-md bg-[#F7F5F2] px-2.5 py-1.5";
+      return "inline-flex shrink-0 rounded-md border border-white/40 bg-transparent p-1";
     default: {
       const unreachable: never = surface;
       return unreachable;
@@ -111,7 +111,7 @@ function nameClass(surface: SignaturePortalBrokerageSurface): string {
     case "header":
       return "text-[11px] font-medium leading-tight text-[#5D6873] sm:text-xs";
     case "footer":
-      return "text-sm text-white/80";
+      return "text-sm leading-snug text-white/80";
     case "auth":
       return "truncate text-xs font-medium leading-tight text-[#5D6873]";
     case "about":
