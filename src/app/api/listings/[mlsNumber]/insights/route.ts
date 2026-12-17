@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { resolveListingDetailAccess } from "@/lib/listings/build-listing-panel";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { getListingProvider } from "@/lib/listings/provider";
 import { buildListingInsights } from "@/lib/market/listing-insights";
 import { getMarketPulse } from "@/lib/market/pulse";
@@ -31,6 +32,12 @@ export async function GET(request: Request, { params }: Params) {
   const mlsNumber = decodeURIComponent(raw).trim().toUpperCase();
   if (!mlsNumber) {
     return NextResponse.json({ error: "Missing MLS number" }, { status: 400 });
+  }
+  if (isSyntheticDemoListing({ mlsNumber })) {
+    return NextResponse.json(
+      { error: "Listing not found" },
+      { status: 404, headers: { "Cache-Control": "private, no-store" } },
+    );
   }
 
   const context = await resolveListingEntitlementContextForRequest(request);

@@ -1,15 +1,10 @@
 /**
- * Demo inventory is visible only inside an authorized owner preview
- * for a workspace whose inventory mode is DEMO.
- * Public requests, other workspaces, and live MLS searches never receive it.
+ * Demo inventory follows the saved mode for this workspace.
+ * Public pages on that workspace's own domain receive it immediately.
+ * Other workspaces, NONE, and LIVE_MLS do not.
  */
-import { cookies } from "next/headers";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import {
-  OWNER_TEMPLATE_PREVIEW_COOKIE,
-  verifyOwnerTemplatePreviewCookie,
-} from "@/lib/tenancy/owner-template-preview";
 import { demoHomeRails, demoListingsNear, searchDemoListings } from "@/lib/listings/demo/query";
 import { demoListingByNumber } from "@/lib/listings/demo/catalog";
 import {
@@ -22,10 +17,6 @@ import type { ListingSearchParams } from "@/lib/listings/types";
 
 export { demoInventoryAllowed, parseListingInventoryMode };
 export type { ListingInventoryMode };
-
-export function previewWorkspaceIdFromCookie(raw: string | null | undefined): string | null {
-  return verifyOwnerTemplatePreviewCookie(raw)?.workspaceId ?? null;
-}
 
 export function isMissingInventorySchemaError(error: unknown): boolean {
   const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : null;
@@ -46,19 +37,9 @@ export async function readWorkspaceListingInventoryMode(workspaceId: string): Pr
   }
 }
 
-function cookieFromHeader(header: string | null): string | null {
-  if (!header) return null;
-  for (const part of header.split(";")) {
-    const [name, ...rest] = part.trim().split("=");
-    if (name === OWNER_TEMPLATE_PREVIEW_COOKIE) return decodeURIComponent(rest.join("="));
-  }
-  return null;
-}
-
 export async function demoHomeRailsForRequest(request: Request, workspaceId: string) {
   const mode = await readWorkspaceListingInventoryMode(workspaceId);
-  const previewWorkspaceId = previewWorkspaceIdFromCookie(cookieFromHeader(request.headers.get("cookie")));
-  if (!demoInventoryAllowed({ mode, workspaceId, previewWorkspaceId })) return null;
+  if (!demoInventoryAllowed({ mode, workspaceId })) return null;
   const url = new URL(request.url);
   const cities = url.searchParams.get("cities")?.split("|").map((city) => city.trim()).filter(Boolean);
   const limit = Number(url.searchParams.get("limit") ?? "12");
@@ -67,14 +48,12 @@ export async function demoHomeRailsForRequest(request: Request, workspaceId: str
 
 export async function demoSearchForRequest(request: Request, workspaceId: string, params: ListingSearchParams) {
   const mode = await readWorkspaceListingInventoryMode(workspaceId);
-  const previewWorkspaceId = previewWorkspaceIdFromCookie(cookieFromHeader(request.headers.get("cookie")));
-  if (!demoInventoryAllowed({ mode, workspaceId, previewWorkspaceId })) return null;
+  if (!demoInventoryAllowed({ mode, workspaceId })) return null;
   return searchDemoListings(params);
 }
 
 export async function demoNearForPreview(input: {
   workspaceId: string;
-  previewWorkspaceId: string | null;
   mode: ListingInventoryMode;
   lat: number;
   lng: number;
@@ -85,8 +64,6 @@ export async function demoNearForPreview(input: {
 
 export async function demoListingForServerPreview(workspaceId: string, mlsNumber: string) {
   const mode = await readWorkspaceListingInventoryMode(workspaceId);
-  const jar = await cookies();
-  const previewWorkspaceId = previewWorkspaceIdFromCookie(jar.get(OWNER_TEMPLATE_PREVIEW_COOKIE)?.value);
-  if (!demoInventoryAllowed({ mode, workspaceId, previewWorkspaceId })) return null;
+  if (!demoInventoryAllowed({ mode, workspaceId })) return null;
   return demoListingByNumber(mlsNumber);
 }

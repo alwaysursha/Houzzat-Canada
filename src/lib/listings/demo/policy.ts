@@ -12,21 +12,22 @@ export function parseListingInventoryMode(value: unknown): ListingInventoryMode 
   return null;
 }
 
+/** Shown on a workspace website while its saved inventory mode is DEMO. */
+export const DEMO_WEBSITE_NOTICE = "Demo Website — Sample Listings";
+
 /**
- * Demo inventory is visible only for the workspace that enabled it,
- * and only inside that workspace's authorized owner preview.
+ * Demo inventory is visible on the workspace that saved DEMO.
+ * A preview cookie, extra host, or other workspace cannot grant it.
  */
 export function demoInventoryAllowed(input: {
   mode: ListingInventoryMode;
   workspaceId: string;
-  previewWorkspaceId: string | null;
 }): boolean {
-  return input.mode === "DEMO" && input.previewWorkspaceId === input.workspaceId && input.workspaceId.length > 0;
+  return input.mode === "DEMO" && input.workspaceId.length > 0;
 }
 
 /**
  * Synthetic catalog rows only. Real MLS numbers and FSBO identifiers stay outside this check.
- * The server already withholds these rows from public visitors.
  */
 export function isSyntheticDemoListing(input: {
   mlsNumber?: string | null;
@@ -37,13 +38,12 @@ export function isSyntheticDemoListing(input: {
 }
 
 /**
- * Missing settings, NONE, and LIVE_MLS all keep the existing entitlement path.
- * DEMO replaces that response only for the matching owner preview.
+ * Missing settings, NONE, and LIVE_MLS keep the existing entitlement path.
+ * A saved DEMO mode replaces that response for the same workspace.
  */
 export function usesExistingMlsEntitlement(input: {
   mode: ListingInventoryMode;
   workspaceId: string;
-  previewWorkspaceId: string | null;
 }): boolean {
   switch (input.mode) {
     case "NONE":

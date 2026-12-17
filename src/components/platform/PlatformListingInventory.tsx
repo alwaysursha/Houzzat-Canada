@@ -12,11 +12,11 @@ type Envelope<T> = { ok: true; data: T } | { ok: false; message: string };
 const MODE_COPY: Record<ListingInventoryMode, { label: string; detail: string }> = {
   NONE: {
     label: "No MLS Inventory",
-    detail: "Public pages and owner preview stay on the existing entitlement rules. No demonstration inventory is added.",
+    detail: "Public pages stay on the existing entitlement rules. No demonstration inventory is added.",
   },
   DEMO: {
     label: "Demo Inventory",
-    detail: "Authorized owner preview for this workspace sees the shared demonstration catalog. Public websites, lead notifications, market reports, and the live MLS index do not.",
+    detail: "This workspace website shows the shared demonstration catalog on its own domain. Sample listings stay out of search indexes, customer leads, and the live MLS.",
   },
   LIVE_MLS: {
     label: "Live MLS Inventory",
@@ -46,24 +46,6 @@ export function PlatformListingInventory({ workspaceId }: { workspaceId: string 
     };
   }, [workspaceId]);
 
-  async function openDemo() {
-    setPending(true);
-    setMessage(null);
-    setError(null);
-    const response = await fetch(
-      `/api/platform/v1/workspaces/${encodeURIComponent(workspaceId)}/demo-preview`,
-      { method: "POST" },
-    );
-    const body = (await response.json()) as Envelope<{ url: string }>;
-    setPending(false);
-    if (!body.ok) {
-      setError(body.message);
-      return;
-    }
-    window.open(body.data.url, "_blank", "noopener");
-    setMessage("Opened the protected preview. It stays authorized while you browse that website. Demo listings appear when Demo Inventory is the saved mode.");
-  }
-
   async function save() {
     setPending(true);
     setMessage(null);
@@ -83,7 +65,11 @@ export function PlatformListingInventory({ workspaceId }: { workspaceId: string 
       return;
     }
     setMode(body.data.mode);
-    setMessage(`Inventory mode is ${MODE_COPY[body.data.mode].label}. The next preview request uses it.`);
+    setMessage(
+      body.data.mode === "DEMO"
+        ? "Inventory mode is Demo Inventory. This workspace website shows the sample listings on the next request."
+        : `Inventory mode is ${MODE_COPY[body.data.mode].label}. This workspace website uses it on the next request.`,
+    );
   }
 
   return (
@@ -115,14 +101,6 @@ export function PlatformListingInventory({ workspaceId }: { workspaceId: string 
           className="rounded-md bg-white px-3 py-1.5 text-sm font-medium text-slate-950 disabled:opacity-60"
         >
           {pending ? "Saving…" : "Save inventory mode"}
-        </button>
-        <button
-          type="button"
-          onClick={() => void openDemo()}
-          disabled={pending}
-          className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-100 disabled:opacity-60"
-        >
-          Open Demo Website
         </button>
       </div>
       {message ? <p className="mt-3 text-sm text-emerald-300">{message}</p> : null}

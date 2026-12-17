@@ -69,6 +69,18 @@ export async function GET(request: Request) {
     ? Number(searchParams.get("limit"))
     : 12;
 
+  if (context.resolution.ok) {
+    const demoRails = await demoHomeRailsForRequest(
+      request,
+      context.resolution.host.workspaceId,
+    );
+    if (demoRails) {
+      return NextResponse.json(demoRails, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+  }
+
   const workspaceSlug = context.resolution.ok
     ? context.resolution.host.workspaceSlug
     : null;
@@ -110,18 +122,6 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     );
-  }
-
-  if (context.resolution.ok) {
-    const demoRails = await demoHomeRailsForRequest(
-      request,
-      context.resolution.host.workspaceId,
-    );
-    if (demoRails) {
-      return NextResponse.json(demoRails, {
-        headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
-      });
-    }
   }
 
   const sessionPromise = auth().then(async (session) => {

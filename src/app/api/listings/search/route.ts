@@ -183,6 +183,20 @@ export async function GET(request: Request) {
     stagingSnapshotVisible,
   };
 
+  if (context.resolution.ok) {
+    const demoSearch = await demoSearchForRequest(
+      request,
+      context.resolution.host.workspaceId,
+      searchParamsBody,
+    );
+    if (demoSearch) {
+      return NextResponse.json(
+        { ...demoSearch, requiresAuth: false },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+  }
+
   const workspaceSlug = context.resolution.ok
     ? context.resolution.host.workspaceSlug
     : null;
@@ -209,20 +223,6 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
     );
-  }
-
-  if (context.resolution.ok) {
-    const demoSearch = await demoSearchForRequest(
-      request,
-      context.resolution.host.workspaceId,
-      searchParamsBody,
-    );
-    if (demoSearch) {
-      return NextResponse.json(
-        { ...demoSearch, requiresAuth: false },
-        { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } },
-      );
-    }
   }
 
   // IDX: start search immediately. Guests skip auth; signed-in access runs in parallel.
