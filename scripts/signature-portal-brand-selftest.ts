@@ -53,8 +53,11 @@ function testTemplateUsesWorkspaceLogo() {
   const about = read("src/components/templates/signature-portal/SignaturePortalAbout.tsx");
   const aboutPage = read("src/app/(marketing)/about/page.tsx");
   const listing = read("src/components/listings/ListingDetailView.tsx");
+  const identity = read(
+    "src/components/templates/signature-portal/SignaturePortalFooterIdentity.tsx",
+  );
 
-  for (const source of [header, footer, auth, lockup, brokerage, about, aboutPage]) {
+  for (const source of [header, footer, auth, lockup, brokerage, about, aboutPage, identity]) {
     assert.equal(source.includes("Bruce Bell"), false);
     assert.equal(source.includes("Bruce_Bell"), false);
     assert.equal(source.includes("Navy_interlocking"), false);
@@ -84,7 +87,16 @@ function testTemplateUsesWorkspaceLogo() {
   );
   assert.ok(footer.includes('variant="footer"'));
   assert.ok(footer.includes("signaturePortalWordmarkOnDarkSrc"));
-  assert.ok(footer.includes("SignaturePortalDarkWordmark"));
+  assert.ok(footer.includes("SignaturePortalFooterIdentity"));
+  assert.ok(footer.includes("darkWordmark ?"));
+  assert.ok(identity.includes("SignaturePortalDarkWordmark"));
+  assert.ok(identity.includes("phoneHref"));
+  assert.ok(identity.includes("bg-transparent"));
+  assert.equal(identity.includes("mailto:"), false);
+  assert.equal(identity.includes("{email}"), false);
+  assert.equal(identity.toLowerCase().includes("trreb"), false);
+  assert.equal(identity.toLowerCase().includes("realtor"), false);
+  assert.equal(sheet.includes("SignaturePortalFooterIdentity"), false);
   assert.ok(footer.includes("signaturePortalLogoDisplaySrc"));
   assert.ok(footer.includes("framed"));
   assert.ok(footer.includes("!darkWordmark"));
