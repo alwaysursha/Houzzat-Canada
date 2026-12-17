@@ -14,6 +14,7 @@ import {
 import { whatsappTemplateKind } from "../src/lib/tenancy/resolve-tenant-whatsapp";
 import { SIGNATURE_PORTAL_CARD_WIDTH_CLASS } from "../src/components/home/signature-portal-card-width";
 import { resolveSignaturePortalView } from "../src/lib/tenancy/templates/resolve-signature-portal-view";
+import { signaturePortalWordmarkOnDarkSrc } from "../src/lib/tenancy/templates/signature-portal-logo";
 import { EMPTY_PUBLIC_PROFESSIONAL_IDENTITY } from "../src/lib/tenancy/professional-identity/types";
 import type { MarketingPresentationBrand } from "../src/lib/tenancy/marketing-presentation-brand";
 
@@ -87,6 +88,8 @@ assert.equal(view.photoUrl, null);
 assert.equal(view.bio, null);
 assert.deepEqual(view.markets, ["Kitchener"]);
 assert.equal(view.name.includes("Bruce"), false);
+assert.equal(view.workspaceSlug, "north-shore");
+assert.equal(signaturePortalWordmarkOnDarkSrc(view.workspaceSlug), null);
 
 const registered = resolveSignaturePortalView({
   ...brand,

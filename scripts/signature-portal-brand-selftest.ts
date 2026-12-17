@@ -14,7 +14,11 @@ import {
   renderWorkspaceFaviconPng,
 } from "../src/lib/tenancy/favicon-raster";
 import { renderLogoDisplayPng } from "../src/lib/tenancy/logo-display";
-import { isSignaturePortalWordmark } from "../src/lib/tenancy/templates/signature-portal-logo";
+import {
+  isSignaturePortalWordmark,
+  signaturePortalWordmarkOnDarkSrc,
+  SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC,
+} from "../src/lib/tenancy/templates/signature-portal-logo";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const assets = "/Users/ali/.cursor/projects/Volumes-T7-Web-Projects-teamalisyedrealestate/assets";
@@ -69,17 +73,27 @@ function testTemplateUsesWorkspaceLogo() {
   assert.equal(header.includes("view.brokerage"), false);
   const sheet = read("src/components/mobile/ListingSheetChrome.tsx");
   assert.ok(sheet.includes("isSignaturePortalTemplateId"));
+  assert.ok(sheet.includes("signaturePortalWordmarkOnDarkSrc"));
+  assert.ok(sheet.includes("SignaturePortalDarkWordmark"));
   assert.ok(sheet.includes("signaturePortalLogoDisplaySrc"));
   assert.ok(sheet.includes("bg-[#F7F5F2]"));
-  assert.ok(sheet.includes("sm:h-[30px]"));
-  assert.ok(sheet.includes("sm:max-w-[176px]"));
   assert.ok(
     sheet.includes(
       "font-display text-[1.7rem] font-semibold leading-none tracking-tight text-white sm:text-[1.85rem]",
     ),
   );
   assert.ok(footer.includes('variant="footer"'));
+  assert.ok(footer.includes("signaturePortalWordmarkOnDarkSrc"));
+  assert.ok(footer.includes("SignaturePortalDarkWordmark"));
+  assert.ok(footer.includes("signaturePortalLogoDisplaySrc"));
+  assert.ok(footer.includes("framed"));
+  assert.equal(footer.includes("SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC"), false);
   assert.ok(footer.includes("showName={false}"));
+  assert.ok(lockup.includes("bg-[#F7F5F2]"));
+  assert.ok(header.includes("signaturePortalLogoDisplaySrc"));
+  assert.equal(header.includes("framed"), false);
+  assert.equal(header.includes("signaturePortalWordmarkOnDarkSrc"), false);
+  assert.ok(brokerage.includes("bg-[#F7F5F2]"));
   const footerOrder = [
     "SignaturePortalBrandLockup",
     "{name}",
@@ -318,9 +332,41 @@ async function testApprovedWordmarkRatio() {
   assert.equal(parseFaviconRasterSize("64"), 32);
 }
 
+async function testLightWordmarkFile() {
+  assert.equal(signaturePortalWordmarkOnDarkSrc("bruce-bell"), SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC);
+  assert.equal(signaturePortalWordmarkOnDarkSrc("north-shore"), null);
+  assert.equal(signaturePortalWordmarkOnDarkSrc(null), null);
+  const file = readFileSync(join(root, "public/templates/signature-portal/wordmark-on-dark.png"));
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(info.width, 1024);
+  assert.equal(info.height, 436);
+  let edgeInk = 0;
+  let darkFringe = 0;
+  let gold = 0;
+  const w = info.width;
+  const h = info.height;
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const i = (y * w + x) * 4;
+      const r = data[i] ?? 0;
+      const g = data[i + 1] ?? 0;
+      const b = data[i + 2] ?? 0;
+      const a = data[i + 3] ?? 0;
+      const edge = x < 2 || y < 2 || x >= w - 2 || y >= h - 2;
+      if (edge && a > 0) edgeInk += 1;
+      if (a > 80 && r < 40 && g < 40 && b < 40) darkFringe += 1;
+      if (a > 80 && r > 150 && g > 90 && g < 210 && b < 90 && r > g && g > b) gold += 1;
+    }
+  }
+  assert.equal(edgeInk, 0);
+  assert.equal(darkFringe, 0);
+  assert.ok(gold > 500, `gold pixels ${gold}`);
+}
+
 async function main() {
   testWordmarkRatio();
   testTemplateUsesWorkspaceLogo();
+  await testLightWordmarkFile();
   testOtherTemplatesUntouched();
   testEmailLayoutUntouched();
   testTrustedBrandingSources();

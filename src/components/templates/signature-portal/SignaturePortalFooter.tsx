@@ -2,9 +2,13 @@ import Link from "next/link";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
 import { SignaturePortalBrokerageMark } from "@/components/templates/signature-portal/SignaturePortalBrokerageMark";
+import { SignaturePortalDarkWordmark } from "@/components/templates/signature-portal/SignaturePortalDarkWordmark";
 import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
-import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
+import {
+  signaturePortalLogoDisplaySrc,
+  signaturePortalWordmarkOnDarkSrc,
+} from "@/lib/tenancy/templates/signature-portal-logo";
 
 const LINKS = [
   { label: "Buy", href: "/search?transactionType=SALE&status=ACTIVE" },
@@ -29,6 +33,7 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
   const phoneHref = phone ? telHref(phone) : null;
   const email = view.email?.trim() || null;
   const brokerageName = view.brokerageName?.trim() || null;
+  const darkWordmark = signaturePortalWordmarkOnDarkSrc(view.workspaceSlug);
   const addressLines = (view.brokerage.address ?? "")
     .split("\n")
     .map((line) => line.trim())
@@ -38,13 +43,16 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
     <footer className="bg-[#142B42] text-white">
       <div className="mx-auto grid max-w-[1600px] gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:px-8">
         <div className="flex flex-col items-start gap-2">
-          {view.logoUrl ? (
+          {darkWordmark ? (
+            <SignaturePortalDarkWordmark alt={name} size="footer" />
+          ) : view.logoUrl ? (
             <SignaturePortalBrandLockup
               name={view.name}
               logoUrl={view.logoUrl}
               displaySrc={signaturePortalLogoDisplaySrc(view.logoUrl, view.brandingVersion)}
               variant="footer"
               showName={false}
+              framed
             />
           ) : null}
           {name ? (

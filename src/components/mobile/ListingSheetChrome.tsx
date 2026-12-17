@@ -13,12 +13,16 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSavedListingToggle } from "@/components/account/useSavedListingToggle";
 import { LazyAddressAutocomplete } from "@/components/listings/LazyAddressAutocomplete";
+import { SignaturePortalDarkWordmark } from "@/components/templates/signature-portal/SignaturePortalDarkWordmark";
 import { mlsNumberFromListingHref } from "@/lib/listings/gallery-client";
 import { useTenantBrand, useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
 import { isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
 import { HIGH_OCTANE_LOGO_URL } from "@/lib/tenancy/templates/resolve-royal-collection-view";
-import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
+import {
+  signaturePortalLogoDisplaySrc,
+  signaturePortalWordmarkOnDarkSrc,
+} from "@/lib/tenancy/templates/signature-portal-logo";
 import { leaveListingSheetThenGo } from "@/lib/listings/navigate-listing";
 import {
   backListingSheet,
@@ -372,9 +376,13 @@ export function ListingSheetChrome({
   const highOctaneLockup =
     brand?.workspaceSlug === HIGH_OCTANE_STAGING_WORKSPACE_SLUG;
   const signaturePortal = isSignaturePortalTemplateId(brand?.templateId);
-  const signatureLogoSrc = signaturePortal
-    ? signaturePortalLogoDisplaySrc(brand?.logoUrl ?? null, brand?.version ?? 0)
+  const signatureDarkWordmark = signaturePortal
+    ? signaturePortalWordmarkOnDarkSrc(brand?.workspaceSlug)
     : null;
+  const signatureBusinessLogo =
+    signaturePortal && !signatureDarkWordmark
+      ? signaturePortalLogoDisplaySrc(brand?.logoUrl ?? null, brand?.version ?? 0)
+      : null;
   const isDesktop = useIsDesktopChrome();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const mlsNumber = href ? mlsNumberFromListingHref(href) : null;
@@ -489,7 +497,7 @@ export function ListingSheetChrome({
         <div
           className={cn(
             "pointer-events-auto flex items-center",
-            signatureLogoSrc ? "gap-1.5 sm:gap-3" : "gap-1 sm:gap-3",
+            signatureDarkWordmark ? "gap-1.5 sm:gap-3" : "gap-1 sm:gap-3",
           )}
         >
           <button
@@ -517,11 +525,13 @@ export function ListingSheetChrome({
               className="block max-w-full object-contain"
               style={{ width: 168, height: 26, flexShrink: 0 }}
             />
-          ) : signatureLogoSrc ? (
-            <span className="inline-flex items-center rounded-md bg-[#F7F5F2] px-2 py-1 shadow-[0_8px_18px_rgba(8,16,28,0.28)] ring-1 ring-white/80 sm:px-2.5 sm:py-1.5">
+          ) : signatureDarkWordmark ? (
+            <SignaturePortalDarkWordmark alt={tenantDisplayName} size="sheet" />
+          ) : signatureBusinessLogo ? (
+            <span className="inline-flex items-center rounded-md bg-[#F7F5F2] px-2 py-1 sm:px-2.5 sm:py-1.5">
               {/* eslint-disable-next-line @next/next/no-img-element -- workspace branding URL */}
               <img
-                src={signatureLogoSrc}
+                src={signatureBusinessLogo}
                 alt={tenantDisplayName}
                 className="block h-6 w-auto max-w-[132px] object-contain sm:h-[30px] sm:max-w-[176px]"
               />
