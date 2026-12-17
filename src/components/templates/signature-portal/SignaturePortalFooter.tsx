@@ -2,7 +2,10 @@ import Link from "next/link";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
 import { SignaturePortalBrokerageMark } from "@/components/templates/signature-portal/SignaturePortalBrokerageMark";
-import { SignaturePortalDarkWordmark } from "@/components/templates/signature-portal/SignaturePortalDarkWordmark";
+import {
+  SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN,
+  SignaturePortalDarkWordmark,
+} from "@/components/templates/signature-portal/SignaturePortalDarkWordmark";
 import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import {
@@ -44,7 +47,17 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
       <div className="mx-auto grid max-w-[1600px] gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:px-8">
         <div className="flex flex-col items-start gap-2">
           {darkWordmark ? (
-            <SignaturePortalDarkWordmark alt={name} size="footer" />
+            <div className="w-[159px] sm:w-[239px]">
+              <SignaturePortalDarkWordmark alt={name} size="footer" />
+              {view.title ? (
+                <p
+                  className="mt-1.5 whitespace-nowrap text-sm leading-snug text-white/75"
+                  style={{ paddingLeft: SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN }}
+                >
+                  {view.title}
+                </p>
+              ) : null}
+            </div>
           ) : view.logoUrl ? (
             <SignaturePortalBrandLockup
               name={view.name}
@@ -55,12 +68,12 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
               framed
             />
           ) : null}
-          {name ? (
+          {name && !darkWordmark ? (
             <p className="font-[family-name:var(--sp-font-head)] text-sm font-semibold uppercase tracking-[0.22em]">
               {name}
             </p>
           ) : null}
-          {view.title ? (
+          {view.title && !darkWordmark ? (
             <p className="text-sm text-white/75">{view.title}</p>
           ) : null}
           <SignaturePortalBrokerageMark
@@ -101,7 +114,7 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
           {view.footerLegalText ? (
             <p className="mb-3 text-xs leading-relaxed text-white/55">{view.footerLegalText}</p>
           ) : null}
-          <MlsDisclaimer className="text-white/55 [&_summary]:text-white/70" />
+          <MlsDisclaimer className="rounded-none border-0 bg-transparent px-0 py-0 text-[#F7F5F2]/80 shadow-none" />
         </div>
       </div>
     </footer>
