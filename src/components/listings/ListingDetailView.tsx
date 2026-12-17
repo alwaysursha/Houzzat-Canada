@@ -662,7 +662,10 @@ export function ListingDetailView({
             authCallbackUrl={canonicalPath}
             className="hidden md:block"
           />
-          <ListingAgentCard agent={publicAgent} />
+          <ListingAgentCard
+            agent={publicAgent}
+            presentation={signaturePortal ? "signature-portal" : "default"}
+          />
           {signaturePortal ? (
             <SignaturePortalMortgageCalculator
               homePrice={

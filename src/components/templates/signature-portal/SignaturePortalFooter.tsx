@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
+import { SignaturePortalBrokerageMark } from "@/components/templates/signature-portal/SignaturePortalBrokerageMark";
+import { formatPhoneDisplay } from "@/lib/phone/format";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
 
@@ -15,29 +17,68 @@ const LINKS = [
   { label: "Terms", href: "/terms" },
 ] as const;
 
+function telHref(phone: string): string | null {
+  const digits = phone.replace(/[^\d+]/g, "");
+  return digits ? `tel:${digits}` : null;
+}
+
 export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
-  const contact = [view.phone, view.email].filter(Boolean).join(" · ");
+  const name = view.name.trim();
+  const phone = view.phone?.trim() || null;
+  const phoneLabel = phone ? formatPhoneDisplay(phone) || phone : null;
+  const phoneHref = phone ? telHref(phone) : null;
+  const email = view.email?.trim() || null;
+  const brokerageName = view.brokerageName?.trim() || null;
+  const addressLines = (view.brokerage.address ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
   return (
     <footer className="bg-[#142B42] text-white">
       <div className="mx-auto grid max-w-[1600px] gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:px-8">
-        <div>
-          <SignaturePortalBrandLockup
-            name={view.name}
-            logoUrl={view.logoUrl}
-            displaySrc={signaturePortalLogoDisplaySrc(view.logoUrl, view.brandingVersion)}
-            variant="footer"
-          />
+        <div className="flex flex-col items-start gap-2">
+          {view.logoUrl ? (
+            <SignaturePortalBrandLockup
+              name={view.name}
+              logoUrl={view.logoUrl}
+              displaySrc={signaturePortalLogoDisplaySrc(view.logoUrl, view.brandingVersion)}
+              variant="footer"
+              showName={false}
+            />
+          ) : null}
+          {name ? (
+            <p className="font-[family-name:var(--sp-font-head)] text-sm font-semibold uppercase tracking-[0.22em]">
+              {name}
+            </p>
+          ) : null}
           {view.title ? (
-            <p className="mt-2 text-sm text-white/75">{view.title}</p>
+            <p className="text-sm text-white/75">{view.title}</p>
           ) : null}
-          {view.brokerageName ? (
-            <p className="mt-1 text-sm text-white/75">{view.brokerageName}</p>
+          <SignaturePortalBrokerageMark
+            logoUrl={view.brokerage.logoUrl}
+            name={brokerageName}
+            surface="footer"
+          />
+          {addressLines.map((line) => (
+            <p key={line} className="text-sm text-white/60">
+              {line}
+            </p>
+          ))}
+          {phoneLabel ? (
+            phoneHref ? (
+              <a href={phoneHref} className="text-sm text-white/80 hover:text-white">
+                {phoneLabel}
+              </a>
+            ) : (
+              <p className="text-sm text-white/80">{phoneLabel}</p>
+            )
           ) : null}
-          {view.brokerage.address ? (
-            <p className="mt-1 text-sm text-white/60">{view.brokerage.address}</p>
+          {email ? (
+            <a href={`mailto:${email}`} className="text-sm text-white/80 hover:text-white">
+              {email}
+            </a>
           ) : null}
-          {contact ? <p className="mt-3 text-sm text-white/80">{contact}</p> : null}
         </div>
         <nav aria-label="Footer" className="flex flex-wrap content-start gap-x-5 gap-y-2">
           {LINKS.map((item) => (

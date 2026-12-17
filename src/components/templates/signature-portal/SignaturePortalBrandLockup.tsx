@@ -5,31 +5,44 @@ import { isSignaturePortalWordmark } from "@/lib/tenancy/templates/signature-por
 import { cn } from "@/lib/utils";
 
 type SignaturePortalBrandVariant = "header" | "footer" | "auth";
+type LogoShape = "wide" | "monogram";
 
 /**
  * Workspace logo for Signature Portal only.
- * Wide business wordmarks keep their aspect ratio and stand alone.
- * Square monograms keep the small mark plus the workspace name.
+ * The trimmed display asset is drawn at the wordmark size first, so a wide
+ * logo is never placed in the monogram square. A measured square mark then
+ * uses that smaller box and may sit beside the business name.
  */
 export function SignaturePortalBrandLockup({
   name,
   logoUrl,
   displaySrc,
   variant,
+  showName: showNameProp,
 }: {
   name: string;
   logoUrl: string | null;
   displaySrc?: string | null;
   variant: SignaturePortalBrandVariant;
+  /** False when the parent prints the agent name on its own line. */
+  showName?: boolean;
 }) {
-  const [wordmark, setWordmark] = useState(false);
+  const [shape, setShape] = useState<LogoShape>("wide");
   const label = name.trim();
-  const showName = !logoUrl || !wordmark;
+  const monogram = shape === "monogram";
+  const autoShowName = !logoUrl || monogram;
+  const showName =
+    showNameProp === false
+      ? false
+      : showNameProp === true
+        ? Boolean(label)
+        : autoShowName;
 
   return (
     <span
       className={cn(
-        "flex min-w-0 items-center",
+        "flex items-center",
+        monogram ? "min-w-0" : "shrink-0",
         showName && logoUrl ? "gap-2.5" : null,
       )}
     >
@@ -38,17 +51,20 @@ export function SignaturePortalBrandLockup({
           {/* eslint-disable-next-line @next/next/no-img-element -- workspace branding URL */}
           <img
             src={displaySrc || logoUrl}
-            alt={wordmark ? label : ""}
+            alt={monogram ? "" : label}
             onLoad={(event) => {
               const img = event.currentTarget;
-              setWordmark(isSignaturePortalWordmark(img.naturalWidth, img.naturalHeight));
+              setShape(
+                isSignaturePortalWordmark(img.naturalWidth, img.naturalHeight)
+                  ? "wide"
+                  : "monogram",
+              );
             }}
-            className={cn(
-              "shrink-0 object-contain",
-              wordmark
-                ? "h-auto w-auto max-w-[160px] sm:max-w-[240px]"
-                : "h-9 w-9",
-            )}
+            className={
+              monogram
+                ? "h-9 w-9 shrink-0 object-contain"
+                : "h-auto w-auto max-h-[30px] max-w-[160px] shrink-0 object-contain sm:max-h-[45px] sm:max-w-[240px]"
+            }
           />
         </span>
       ) : null}
@@ -72,7 +88,7 @@ function footerPlateClass(variant: SignaturePortalBrandVariant): string | undefi
     case "auth":
       return undefined;
     case "footer":
-      return "inline-flex rounded-md bg-[#F7F5F2] px-3 py-2";
+      return "inline-flex w-auto shrink-0 items-center rounded-md bg-[#F7F5F2] px-3 py-2";
     default: {
       const unreachable: never = variant;
       return unreachable;
