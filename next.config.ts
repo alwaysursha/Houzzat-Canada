@@ -49,6 +49,7 @@ const nextConfig: NextConfig = {
     ".prisma/client",
     "@prisma/adapter-neon",
     "@neondatabase/serverless",
+    "sharp",
   ],
   experimental: {
     optimizePackageImports: ["lucide-react"],

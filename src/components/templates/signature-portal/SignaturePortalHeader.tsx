@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
+import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
+import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
 
 const NAV = [
   { label: "Buy", href: "/search?transactionType=SALE&status=ACTIVE" },
@@ -18,18 +20,13 @@ export function SignaturePortalHeader({ view }: { view: SignaturePortalView }) {
   return (
     <header className="sticky top-0 z-40 border-b border-[#DADCE0] bg-[#F7F5F2]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-        <Link href="/" className="flex min-w-0 items-center gap-2.5">
-          {view.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- workspace logo URL
-            <img
-              src={view.logoUrl}
-              alt=""
-              className="h-9 w-9 shrink-0 object-contain"
-            />
-          ) : null}
-          <span className="truncate font-[family-name:var(--sp-font-head)] text-sm font-semibold uppercase tracking-[0.22em] text-[#142B42]">
-            {view.name}
-          </span>
+        <Link href="/" className="flex min-w-0 items-center">
+          <SignaturePortalBrandLockup
+            name={view.name}
+            logoUrl={view.logoUrl}
+            displaySrc={signaturePortalLogoDisplaySrc(view.logoUrl, view.brandingVersion)}
+            variant="header"
+          />
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">

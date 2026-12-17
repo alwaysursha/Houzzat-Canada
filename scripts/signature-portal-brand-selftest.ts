@@ -1,0 +1,278 @@
+/**
+ * Signature Portal wordmark presentation and favicon raster checks.
+ * Run: pnpm signature-portal-brand:selftest
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { trustedBrandingAssetFetchUrl } from "../src/lib/tenancy/branding-assets/trusted-url";
+import {
+  faviconRasterUsesTransparency,
+  parseFaviconRasterSize,
+  renderWorkspaceFaviconPng,
+} from "../src/lib/tenancy/favicon-raster";
+import { renderLogoDisplayPng } from "../src/lib/tenancy/logo-display";
+import { isSignaturePortalWordmark } from "../src/lib/tenancy/templates/signature-portal-logo";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const assets = "/Users/ali/.cursor/projects/Volumes-T7-Web-Projects-teamalisyedrealestate/assets";
+const wordmarkPath = join(
+  assets,
+  "Bruce_Bell_Real_Estate_House_Monogram-1-1a5f1e96-66bf-4224-ab9a-738d8b6e9b69.png",
+);
+const monogramPath = join(
+  assets,
+  "Navy_interlocking_BB_house_icon-2-b463800d-dde8-49ed-b109-80c9f0151d80.png",
+);
+
+function read(rel: string) {
+  return readFileSync(join(root, rel), "utf8");
+}
+
+function testWordmarkRatio() {
+  assert.equal(isSignaturePortalWordmark(1024, 436), true);
+  assert.equal(isSignaturePortalWordmark(1024, 1024), false);
+  assert.equal(isSignaturePortalWordmark(145, 100), true);
+  assert.equal(isSignaturePortalWordmark(144, 100), false);
+  assert.equal(isSignaturePortalWordmark(0, 100), false);
+  assert.equal(isSignaturePortalWordmark(Number.NaN, 100), false);
+}
+
+function testTemplateUsesWorkspaceLogo() {
+  const header = read("src/components/templates/signature-portal/SignaturePortalHeader.tsx");
+  const footer = read("src/components/templates/signature-portal/SignaturePortalFooter.tsx");
+  const auth = read("src/components/auth/AuthModalProvider.tsx");
+  const lockup = read("src/components/templates/signature-portal/SignaturePortalBrandLockup.tsx");
+
+  for (const source of [header, footer, auth, lockup]) {
+    assert.equal(source.includes("Bruce Bell"), false);
+    assert.equal(source.includes("Bruce_Bell"), false);
+    assert.equal(source.includes("Navy_interlocking"), false);
+  }
+
+  assert.ok(header.includes("SignaturePortalBrandLockup"));
+  assert.ok(header.includes('variant="header"'));
+  assert.ok(header.includes("items-center"));
+  assert.ok(header.includes("py-3"));
+  assert.equal(header.includes("py-4"), false);
+  assert.ok(header.includes("Buy"));
+  assert.ok(header.includes("md:hidden"));
+  assert.ok(footer.includes('variant="footer"'));
+  assert.ok(footer.includes("view.title"));
+  assert.ok(footer.includes("view.brokerageName"));
+  assert.ok(auth.includes("isSignaturePortalTemplateId"));
+  assert.ok(auth.includes('variant="auth"'));
+  assert.ok(auth.includes("TenantHeaderBrand"));
+  assert.ok(lockup.includes("max-w-[160px]"));
+  assert.ok(lockup.includes("sm:max-w-[240px]"));
+  assert.ok(lockup.includes("object-contain"));
+  assert.equal(lockup.includes("object-cover"), false);
+  assert.ok(lockup.includes("h-9 w-9"));
+}
+
+function testOtherTemplatesUntouched() {
+  const siteHeader = read("src/components/site/SiteHeaderClient.tsx");
+  const siteFooter = read("src/components/site/SiteFooter.tsx");
+  const tenantBrand = read("src/components/tenancy/TenantHeaderBrand.tsx");
+  assert.equal(siteHeader.includes("SignaturePortalBrandLockup"), false);
+  assert.equal(siteFooter.includes("SignaturePortalBrandLockup"), false);
+  assert.equal(tenantBrand.includes("SignaturePortalBrandLockup"), false);
+}
+
+function testEmailLayoutUntouched() {
+  const email = read("src/lib/email/layout.ts");
+  assert.ok(email.includes('width="48" height="48"'));
+  assert.equal(email.includes("logo-display"), false);
+}
+
+function testTrustedBrandingSources() {
+  const workspaceId = "ws_display";
+  const key = `workspaces/${workspaceId}/branding/favicon/mark.png`;
+  const base = "https://assets.example.com";
+  const trusted = trustedBrandingAssetFetchUrl({
+    url: `${base}/${key}?token=secret`,
+    workspaceId,
+    kind: "favicon",
+    publicBaseUrl: base,
+    tenantOrigin: "https://bruce-bell.houzzatpro.com",
+  });
+  assert.equal(trusted, `${base}/${key}`);
+
+  const otherHost = trustedBrandingAssetFetchUrl({
+    url: `https://evil.example/${key}`,
+    workspaceId,
+    kind: "favicon",
+    publicBaseUrl: base,
+    tenantOrigin: "https://bruce-bell.houzzatpro.com",
+  });
+  assert.equal(otherHost, null);
+
+  const otherWorkspace = trustedBrandingAssetFetchUrl({
+    url: `${base}/workspaces/other/branding/favicon/mark.png`,
+    workspaceId,
+    kind: "favicon",
+    publicBaseUrl: base,
+    tenantOrigin: "https://bruce-bell.houzzatpro.com",
+  });
+  assert.equal(otherWorkspace, null);
+
+  const wrongKind = trustedBrandingAssetFetchUrl({
+    url: `${base}/workspaces/${workspaceId}/branding/logo/mark.png`,
+    workspaceId,
+    kind: "favicon",
+    publicBaseUrl: base,
+    tenantOrigin: "https://bruce-bell.houzzatpro.com",
+  });
+  assert.equal(wrongKind, null);
+
+  const faviconRoute = read("src/app/api/tenancy/favicon/route.ts");
+  const logoRoute = read("src/app/api/tenancy/logo-display/route.ts");
+  for (const source of [faviconRoute, logoRoute]) {
+    assert.ok(source.includes("trustedBrandingAssetFetchUrl"));
+    assert.ok(source.includes('redirect: "error"'));
+    assert.ok(source.includes('Vary: "Host"'));
+    assert.equal(source.includes('searchParams.get("url")'), false);
+  }
+  assert.ok(faviconRoute.includes("parseFaviconRasterSize"));
+  assert.ok(read("next.config.ts").includes('"sharp"'));
+}
+
+function testCmaKeepsAspectRatio() {
+  const print = read("src/lib/cma/print-html.ts");
+  assert.ok(print.includes("dto.brand.logoUrl"));
+  assert.ok(print.includes("object-fit: contain"));
+  assert.ok(print.includes("width: auto"));
+  assert.ok(print.includes("height: auto"));
+}
+
+async function testWideLogoIsNotStretched() {
+  const source = await sharp({
+    create: {
+      width: 200,
+      height: 40,
+      channels: 4,
+      background: { r: 20, g: 40, b: 80, alpha: 1 },
+    },
+  })
+    .png()
+    .toBuffer();
+
+  const rendered = await renderWorkspaceFaviconPng(source, 32);
+  assert.ok(rendered);
+  if (!rendered) return;
+  const { data, info } = await sharp(rendered).ensureAlpha().raw().toBuffer({
+    resolveWithObject: true,
+  });
+  assert.equal(info.width, 32);
+  assert.equal(info.height, 32);
+
+  let inkRows = 0;
+  for (let y = 0; y < info.height; y += 1) {
+    let ink = false;
+    for (let x = 0; x < info.width; x += 1) {
+      const alpha = data[(y * info.width + x) * 4 + 3];
+      if (alpha > 0) ink = true;
+    }
+    if (ink) inkRows += 1;
+  }
+  assert.ok(inkRows < 16, `wide mark was stretched to ${inkRows} rows`);
+  assert.ok(inkRows >= 4);
+}
+
+async function testApprovedMonogramFavicons() {
+  const source = readFileSync(monogramPath);
+  const before = await sharp(source).metadata();
+  assert.equal(before.width, 1024);
+  assert.equal(before.height, 1024);
+  assert.equal(before.hasAlpha, true);
+
+  const browser = await renderWorkspaceFaviconPng(source, 32);
+  const apple = await renderWorkspaceFaviconPng(source, 180);
+  assert.ok(browser);
+  assert.ok(apple);
+  if (!browser || !apple) return;
+
+  const browserMeta = await sharp(browser).metadata();
+  const appleMeta = await sharp(apple).metadata();
+  assert.equal(browserMeta.width, 32);
+  assert.equal(browserMeta.height, 32);
+  assert.equal(appleMeta.width, 180);
+  assert.equal(appleMeta.height, 180);
+
+  const browserRaw = await sharp(browser).ensureAlpha().raw().toBuffer({
+    resolveWithObject: true,
+  });
+  let transparent = 0;
+  for (let i = 3; i < browserRaw.data.length; i += 4) {
+    if (browserRaw.data[i] === 0) transparent += 1;
+  }
+  assert.ok(transparent > 0, "browser favicon dropped the source transparency");
+
+  const appleRaw = await sharp(apple).ensureAlpha().raw().toBuffer({
+    resolveWithObject: true,
+  });
+  const corner = appleRaw.data.subarray(0, 4);
+  assert.deepEqual([corner[0], corner[1], corner[2], corner[3]], [255, 255, 255, 255]);
+  let opaque = 0;
+  for (let i = 3; i < appleRaw.data.length; i += 4) {
+    if (appleRaw.data[i] === 255) opaque += 1;
+  }
+  assert.equal(opaque, 180 * 180);
+
+  const after = await sharp(source).metadata();
+  assert.equal(after.width, before.width);
+  assert.equal(after.height, before.height);
+}
+
+async function testApprovedWordmarkDisplayTrim() {
+  const source = readFileSync(wordmarkPath);
+  const before = await sharp(source).metadata();
+  const display = await renderLogoDisplayPng(source);
+  assert.equal(display.kind, "trimmed");
+  if (display.kind !== "trimmed") return;
+  const after = await sharp(display.png).metadata();
+  assert.ok((after.height ?? 0) < (before.height ?? 0) / 2);
+  const desktopHeight = 240 * ((after.height ?? 1) / (after.width ?? 1));
+  const mobileHeight = 160 * ((after.height ?? 1) / (after.width ?? 1));
+  assert.ok(desktopHeight < 72, `desktop display height ${desktopHeight}`);
+  assert.ok(mobileHeight < 48, `mobile display height ${mobileHeight}`);
+  const again = await sharp(source).metadata();
+  assert.equal(again.width, before.width);
+  assert.equal(again.height, before.height);
+
+  const monogram = await renderLogoDisplayPng(readFileSync(monogramPath));
+  assert.equal(monogram.kind, "original");
+}
+
+async function testApprovedWordmarkRatio() {
+  const meta = await sharp(readFileSync(wordmarkPath)).metadata();
+  assert.equal(meta.width, 1024);
+  assert.equal(meta.height, 436);
+  assert.equal(isSignaturePortalWordmark(meta.width ?? 0, meta.height ?? 0), true);
+  assert.equal(faviconRasterUsesTransparency(16), true);
+  assert.equal(faviconRasterUsesTransparency(180), false);
+  assert.equal(parseFaviconRasterSize(null), 32);
+  assert.equal(parseFaviconRasterSize("512"), 512);
+  assert.equal(parseFaviconRasterSize("64"), 32);
+}
+
+async function main() {
+  testWordmarkRatio();
+  testTemplateUsesWorkspaceLogo();
+  testOtherTemplatesUntouched();
+  testEmailLayoutUntouched();
+  testTrustedBrandingSources();
+  testCmaKeepsAspectRatio();
+  await testWideLogoIsNotStretched();
+  await testApprovedMonogramFavicons();
+  await testApprovedWordmarkDisplayTrim();
+  await testApprovedWordmarkRatio();
+  console.log("signature-portal-brand:selftest passed");
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});
