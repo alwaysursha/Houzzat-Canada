@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useSession } from "next-auth/react";
 import { Menu, X } from "lucide-react";
+import { AuthOpenButton } from "@/components/auth/AuthOpenButton";
 import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
@@ -14,8 +16,13 @@ const NAV = [
   { label: "Market Insights", href: "/#market-insights" },
 ] as const;
 
+const signInClass =
+  "rounded-full border border-[#DADCE0] bg-white px-3 py-1.5 text-sm font-medium text-[#142B42] hover:border-[#142B42] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#142B42]";
+
 export function SignaturePortalHeader({ view }: { view: SignaturePortalView }) {
   const [open, setOpen] = useState(false);
+  const { status } = useSession();
+  const signedIn = status === "authenticated";
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#DADCE0] bg-[#F7F5F2]/95 backdrop-blur-md">
@@ -42,12 +49,15 @@ export function SignaturePortalHeader({ view }: { view: SignaturePortalView }) {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link
-            href="/auth/sign-in?callbackUrl=/"
-            className="rounded-full border border-[#DADCE0] bg-white px-3 py-1.5 text-sm font-medium text-[#142B42] hover:border-[#142B42] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#142B42]"
-          >
-            Sign in
-          </Link>
+          {signedIn ? (
+            <Link href="/account" className={signInClass}>
+              Account
+            </Link>
+          ) : (
+            <AuthOpenButton mode="sign-in" className={signInClass}>
+              Sign in
+            </AuthOpenButton>
+          )}
           <button
             type="button"
             className="inline-flex size-10 items-center justify-center rounded-lg border border-[#DADCE0] bg-white md:hidden"
@@ -76,13 +86,24 @@ export function SignaturePortalHeader({ view }: { view: SignaturePortalView }) {
               {item.label}
             </Link>
           ))}
-          <Link
-            href="/account"
-            className="block rounded-lg px-2 py-3 text-base font-medium text-[#142B42]"
-            onClick={() => setOpen(false)}
-          >
-            Account
-          </Link>
+          {signedIn ? (
+            <Link
+              href="/account"
+              className="block rounded-lg px-2 py-3 text-base font-medium text-[#142B42]"
+              onClick={() => setOpen(false)}
+            >
+              Account
+            </Link>
+          ) : (
+            <AuthOpenButton
+              mode="sign-in"
+              callbackUrl="/account"
+              className="block w-full rounded-lg px-2 py-3 text-left text-base font-medium text-[#142B42]"
+              onClick={() => setOpen(false)}
+            >
+              Account
+            </AuthOpenButton>
+          )}
         </nav>
       ) : null}
     </header>
