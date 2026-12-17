@@ -87,7 +87,16 @@ function testTemplateUsesWorkspaceLogo() {
   assert.ok(footer.includes("SignaturePortalDarkWordmark"));
   assert.ok(footer.includes("signaturePortalLogoDisplaySrc"));
   assert.ok(footer.includes("framed"));
+  assert.ok(footer.includes("!darkWordmark"));
+  assert.ok(footer.includes("SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN"));
+  assert.ok(footer.includes("bg-transparent"));
+  assert.ok(footer.includes("text-[#F7F5F2]/80"));
+  assert.equal(footer.includes("bg-surface"), false);
   assert.equal(footer.includes("SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC"), false);
+  const wordmark = read(
+    "src/components/templates/signature-portal/SignaturePortalDarkWordmark.tsx",
+  );
+  assert.ok(wordmark.includes('SIGNATURE_PORTAL_DARK_WORDMARK_TEXT_ORIGIN = "27.93%"'));
   assert.ok(footer.includes("showName={false}"));
   assert.ok(lockup.includes("bg-[#F7F5F2]"));
   assert.ok(header.includes("signaturePortalLogoDisplaySrc"));
