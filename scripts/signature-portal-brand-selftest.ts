@@ -160,7 +160,9 @@ function testTemplateUsesWorkspaceLogo() {
   }
   assert.ok(footer.includes("view.brokerageName"));
   assert.ok(auth.includes("isSignaturePortalTemplateId"));
+  assert.ok(auth.includes("SignaturePortalAuthLogo"));
   assert.ok(auth.includes('variant="auth"'));
+  assert.ok(auth.includes("Continue your registration"));
   assert.equal(auth.includes("SignaturePortalBrokerageMark"), false);
   assert.equal(auth.includes('surface="auth"'), false);
   assert.equal(auth.includes("professionalIdentity.brokerage.logoUrl"), false);
@@ -444,6 +446,12 @@ function testUniversalHeroSearch() {
   assert.ok(hero.includes("Address, city, or MLS®"));
   assert.ok(hero.includes("!pl-11"));
   assert.ok(hero.includes("md:!pl-12"));
+  assert.ok(hero.includes("items-center justify-center"));
+  const autocomplete = read("src/components/listings/AddressAutocomplete.tsx");
+  assert.ok(autocomplete.includes("houzzatMobileSearch"));
+  assert.ok(autocomplete.includes("dismissMobileSheetForNavigation"));
+  const bottomNav = read("src/components/site/MobileBottomNav.tsx");
+  assert.ok(bottomNav.includes('openAuth({ mode: "sign-in", callbackUrl: "/account" })'));
   assert.equal(hero.includes("px-3"), false);
   assert.equal(hero.includes("md:px-4"), false);
 

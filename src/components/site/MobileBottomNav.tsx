@@ -65,8 +65,9 @@ function isAccountHref(href: string) {
  * Moves account tools out of the tall sticky top strip.
  *
  * Shell renders immediately (loading + guest + consumer). Hidden only once
- * session confirms ADMIN/AGENT. Account /account/* use full document loads
+ * session confirms ADMIN/AGENT. Signed-in Account uses a full document load
  * so Capacitor avoids soft RSC into the force-dynamic account layout.
+ * Signed-out Account opens the auth modal on the current page.
  */
 export function MobileBottomNav({
   cities = [],
@@ -76,6 +77,7 @@ export function MobileBottomNav({
   chromeBrand?: MarketingChromeBrand;
 }) {
   const { status, data } = useSession();
+  const { openAuth } = useAuthModal();
   const role = data?.user?.role;
   const pathname = usePathname() || "/";
   const router = useRouter();
@@ -372,18 +374,38 @@ export function MobileBottomNav({
             </span>
             More
           </button>
-          <NavItem
-            href="/account"
-            label="Account"
-            active={accountActive}
-            royal={royal}
-            pressed={pressedTab === "account"}
-            onPressChange={(down) => setPressedTab(down ? "account" : null)}
-            hard
-            icon={
-              <UserRound className="size-6" strokeWidth={royal ? 1.7 : 2.15} aria-hidden />
-            }
-          />
+          {status === "authenticated" ? (
+            <NavItem
+              href="/account"
+              label="Account"
+              active={accountActive}
+              royal={royal}
+              pressed={pressedTab === "account"}
+              onPressChange={(down) => setPressedTab(down ? "account" : null)}
+              hard
+              icon={
+                <UserRound className="size-6" strokeWidth={royal ? 1.7 : 2.15} aria-hidden />
+              }
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label="Account"
+              className={navItemClassName(false, pressedTab === "account", royal)}
+              onPointerDown={() => setPressedTab("account")}
+              onPointerUp={() => setPressedTab(null)}
+              onPointerCancel={() => setPressedTab(null)}
+              onPointerLeave={() => setPressedTab(null)}
+              onClick={() => {
+                openAuth({ mode: "sign-in", callbackUrl: "/account" });
+              }}
+            >
+              <span className={navIconWrapClassName(false, royal)}>
+                <UserRound className="size-6" strokeWidth={royal ? 1.7 : 2.15} aria-hidden />
+              </span>
+              Account
+            </button>
+          )}
         </div>
       </nav>
 
@@ -705,13 +727,29 @@ function MoreSheet({
           </span>
           Personalize homepage
         </button>
-        <MoreLink
-          href="/account"
-          icon={<UserRound className="size-4" aria-hidden />}
-          label="Account"
-          royal={royal}
-          onNavigate={onNavigateAway}
-        />
+        {signedIn ? (
+          <MoreLink
+            href="/account"
+            icon={<UserRound className="size-4" aria-hidden />}
+            label="Account"
+            royal={royal}
+            onNavigate={onNavigateAway}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              onNavigateAway();
+              openAuth({ mode: "sign-in", callbackUrl: "/account" });
+            }}
+            className={rowClass}
+          >
+            <span className={iconClass}>
+              <UserRound className="size-4" aria-hidden />
+            </span>
+            Account
+          </button>
+        )}
         <div className={cn("px-3 py-2", royal ? royalNav.sheetRule : "border-t border-line/70")}>
           {signedIn ? (
             <SignOutButton

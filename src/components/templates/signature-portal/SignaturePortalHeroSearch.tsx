@@ -146,7 +146,7 @@ export function SignaturePortalHeroSearch({
           tabIndex={header && !visible ? -1 : 0}
           className={
             header
-              ? "hidden h-9 shrink-0 rounded-md bg-[#142B42] px-4 text-sm font-semibold text-white hover:bg-[#203D58] sm:inline-flex"
+              ? "hidden h-9 shrink-0 items-center justify-center self-center rounded-md bg-[#142B42] px-4 text-sm font-semibold leading-none text-white hover:bg-[#203D58] sm:inline-flex"
               : "h-12 w-full shrink-0 rounded-xl bg-[#142B42] px-6 text-sm font-semibold tracking-wide text-white hover:bg-[#203D58] md:h-auto md:w-auto md:min-w-[8.5rem] md:self-stretch"
           }
         >

@@ -286,6 +286,8 @@ export function AddressAutocomplete({
   const lastEmittedQueryRef = useRef<string | null>(null);
   const mobileSheetOpenRef = useRef(mobileSheetOpen);
   mobileSheetOpenRef.current = mobileSheetOpen;
+  /** True while this sheet owns a synthetic history entry for the browser Back button. */
+  const mobileSearchHistoryRef = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
   const onPlaceResolvedRef = useRef(onPlaceResolved);
@@ -471,8 +473,7 @@ export function AddressAutocomplete({
     // True external prefill (saved address, remount with value, etc.).
     selectedQueryRef.current = trimmed;
     setSuggestions([]);
-    setOpen(false);
-    setMobileSheetOpen(false);
+    closeMobileSheet();
   }, [initialQuery]);
 
   useEffect(() => {
@@ -824,7 +825,34 @@ export function AddressAutocomplete({
     }
   }
 
+  function releaseMobileSearchHistory() {
+    if (!mobileSearchHistoryRef.current) return;
+    mobileSearchHistoryRef.current = false;
+    const state = window.history.state as { houzzatMobileSearch?: boolean } | null;
+    if (!state?.houzzatMobileSearch) return;
+    const rest = { ...state };
+    delete rest.houzzatMobileSearch;
+    window.history.replaceState(rest, "");
+  }
+
   function closeMobileSheet() {
+    if (
+      mobileSearchHistoryRef.current &&
+      (window.history.state as { houzzatMobileSearch?: boolean } | null)
+        ?.houzzatMobileSearch
+    ) {
+      mobileSearchHistoryRef.current = false;
+      window.history.back();
+      return;
+    }
+    setMobileSheetOpen(false);
+    setOpen(false);
+    setActiveIndex(-1);
+  }
+
+  /** Close the sheet before a route change without popping history under the next page. */
+  function dismissMobileSheetForNavigation() {
+    releaseMobileSearchHistory();
     setMobileSheetOpen(false);
     setOpen(false);
     setActiveIndex(-1);
@@ -841,11 +869,31 @@ export function AddressAutocomplete({
     });
   }, [mounted, isMobile, mobileSheetOpen]);
 
+  // Browser Back: the first press dismisses the keyboard. The next press must
+  // close this sheet and stay on the page, so the open sheet owns one history entry.
+  useEffect(() => {
+    if (!mounted || !isMobile || !mobileSheetOpen) return;
+
+    const prev = (window.history.state ?? {}) as { houzzatMobileSearch?: boolean };
+    if (!prev.houzzatMobileSearch) {
+      window.history.pushState({ ...prev, houzzatMobileSearch: true }, "");
+    }
+    mobileSearchHistoryRef.current = true;
+
+    const onPopState = () => {
+      mobileSearchHistoryRef.current = false;
+      setMobileSheetOpen(false);
+      setOpen(false);
+      setActiveIndex(-1);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [mounted, isMobile, mobileSheetOpen]);
+
   function runSearchFor(raw: string) {
     const trimmed = raw.trim();
     if (!trimmed) return;
-    setOpen(false);
-    setMobileSheetOpen(false);
+    dismissMobileSheetForNavigation();
 
     // Exact civic + off-market flag → submit router (listing / property / safe
     // fallback). Do not short-circuit to a prior "near address" href.
@@ -915,7 +963,7 @@ export function AddressAutocomplete({
     setLoading(Boolean(suggestion.placeId));
 
     if (suggestion.action === "near_me") {
-      setMobileSheetOpen(false);
+      dismissMobileSheetForNavigation();
       runNearMe();
       return;
     }
@@ -926,8 +974,7 @@ export function AddressAutocomplete({
         selectedQueryRef.current = label;
         lastEmittedQueryRef.current = label;
         setQuery(label);
-        setOpen(false);
-        setMobileSheetOpen(false);
+        dismissMobileSheetForNavigation();
         setSuggestions([]);
         onQueryChange?.(label);
         onPlaceSelect?.({
@@ -984,8 +1031,7 @@ export function AddressAutocomplete({
         });
 
         if (decision.kind === "listing") {
-          setOpen(false);
-          setMobileSheetOpen(false);
+          dismissMobileSheetForNavigation();
           setSuggestions([]);
           remember(suggestion.label, decision.href);
           // Listing sheet chrome (fillOnly + onPlaceSelect) must keep the sheet
@@ -1006,8 +1052,7 @@ export function AddressAutocomplete({
 
         if (decision.kind === "property_prepared") {
           rememberPreparedPropertyAddress(decision.prepared);
-          setOpen(false);
-          setMobileSheetOpen(false);
+          dismissMobileSheetForNavigation();
           setSuggestions([]);
           remember(suggestion.label, decision.prepared.path);
           if (fillOnly && onPlaceSelect) {
@@ -1071,8 +1116,7 @@ export function AddressAutocomplete({
             return;
           }
           setGeoError(decision.message);
-          setOpen(false);
-          setMobileSheetOpen(false);
+          closeMobileSheet();
           return;
         }
       } catch {
@@ -1209,8 +1253,7 @@ export function AddressAutocomplete({
     selectedQueryRef.current = filled;
     lastEmittedQueryRef.current = filled;
     setQuery(filled);
-    setOpen(false);
-    setMobileSheetOpen(false);
+    dismissMobileSheetForNavigation();
     setSuggestions([]);
     onQueryChange?.(filled);
 
@@ -1404,8 +1447,7 @@ export function AddressAutocomplete({
   function onSuggestionActivate(suggestion: AutocompleteSuggestion) {
     if (suggestion.href && suggestion.group === "recent") {
       remember(suggestion.label, suggestion.href);
-      setOpen(false);
-      setMobileSheetOpen(false);
+      dismissMobileSheetForNavigation();
       if (onPlaceSelect) {
         onPlaceSelect(suggestion);
         return;
@@ -1556,8 +1598,7 @@ export function AddressAutocomplete({
               onClick={() => {
                 if (searchForRow.href) {
                   remember(searchForRow.label, searchForRow.href);
-                  setOpen(false);
-                  setMobileSheetOpen(false);
+                  dismissMobileSheetForNavigation();
                   if (onPlaceSelect) {
                     onPlaceSelect(searchForRow);
                     return;

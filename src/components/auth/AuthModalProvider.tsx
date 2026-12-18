@@ -25,6 +25,7 @@ import {
   isSignaturePortalTemplateId,
 } from "@/lib/tenancy/templates";
 import { signaturePortalLogoDisplaySrc } from "@/lib/tenancy/templates/signature-portal-logo";
+import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
 import { prestigeHasWebsiteWordmark } from "@/lib/tenancy/templates/prestige-workspace-content";
 import prestigeAuthStyles from "@/components/auth/prestige-auth-modal.module.css";
 import {
@@ -70,6 +71,25 @@ type AuthModalContextValue = {
 };
 
 const AuthModalContext = createContext<AuthModalContextValue | null>(null);
+
+function SignaturePortalAuthLogo({
+  brand,
+}: {
+  brand: MarketingPresentationBrand | null;
+}) {
+  if (!isSignaturePortalTemplateId(brand?.templateId)) return null;
+  return (
+    <SignaturePortalBrandLockup
+      name={brand?.displayName?.trim() || ""}
+      logoUrl={brand?.logoUrl ?? null}
+      displaySrc={signaturePortalLogoDisplaySrc(
+        brand?.logoUrl ?? null,
+        brand?.version ?? 0,
+      )}
+      variant="auth"
+    />
+  );
+}
 
 export function useAuthModal() {
   const ctx = useContext(AuthModalContext);
@@ -324,6 +344,11 @@ function AuthModalPanel({
             <h2 id="auth-modal-title" className="sr-only">
               Continue your registration
             </h2>
+            {isSignaturePortalTemplateId(brand?.templateId) ? (
+              <div className="border-b border-line px-5 py-4">
+                <SignaturePortalAuthLogo brand={brand} />
+              </div>
+            ) : null}
             <LeadCaptureFunnel onComplete={onFunnelComplete} />
           </>
         ) : copy ? (
@@ -354,15 +379,7 @@ function AuthModalPanel({
                     className="block h-8 w-auto max-w-full object-contain object-left sm:h-9"
                   />
                 ) : isSignaturePortalTemplateId(brand?.templateId) ? (
-                  <SignaturePortalBrandLockup
-                    name={brand?.displayName?.trim() || ""}
-                    logoUrl={brand?.logoUrl ?? null}
-                    displaySrc={signaturePortalLogoDisplaySrc(
-                      brand?.logoUrl ?? null,
-                      brand?.version ?? 0,
-                    )}
-                    variant="auth"
-                  />
+                  <SignaturePortalAuthLogo brand={brand} />
                 ) : (
                   <TenantHeaderBrand
                     displayName={brand?.displayName?.trim() || ""}
@@ -506,6 +523,10 @@ function AuthModalPanel({
                 >
                   <X className="size-4" />
                 </button>
+              </div>
+            ) : isSignaturePortalTemplateId(brand?.templateId) ? (
+              <div className="flex shrink-0 items-center border-b border-line px-4 py-3.5 sm:px-5">
+                <SignaturePortalAuthLogo brand={brand} />
               </div>
             ) : null}
             <div
