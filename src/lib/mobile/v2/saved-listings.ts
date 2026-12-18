@@ -4,6 +4,7 @@
  */
 
 import { recordActivityEvent } from "@/lib/analytics/record-activity";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { listingPath } from "@/lib/listings/listing-path";
 import { prisma, scheduleWorkerSideEffect } from "@/lib/prisma";
 
@@ -38,6 +39,9 @@ export async function saveListingForUser(
   mlsNumberRaw: string,
 ): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
   const mlsNumber = normalizeMls(mlsNumberRaw);
+  if (isSyntheticDemoListing({ mlsNumber })) {
+    return { ok: false, status: 404, message: "Listing not found" };
+  }
   const listing = await prisma.listing.findUnique({
     where: { mlsNumber },
     select: {

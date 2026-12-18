@@ -12,6 +12,7 @@ import { logPropertyWatchRemovedBestEffort } from "@/lib/agent/customer-alert-cr
 import { scheduleAssignedAgentAwareness } from "@/lib/notifications/assigned-agent-awareness";
 import { recordActivityEvent } from "@/lib/analytics/record-activity";
 import { scheduleRegistrationEngaged } from "@/lib/funnel/phase2c";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { listingPath } from "@/lib/listings/listing-path";
 import { prisma } from "@/lib/prisma";
 import { excludeStagingSnapshotWhere } from "@/lib/tenancy/templates/high-octane-staging-snapshot";
@@ -73,6 +74,9 @@ export async function POST(request: Request) {
   const parsed = postSchema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid listing." }, { status: 400 });
+  }
+  if (isSyntheticDemoListing({ mlsNumber: parsed.data.mlsNumber })) {
+    return NextResponse.json({ error: "Listing not found." }, { status: 404 });
   }
 
   const listing = await prisma.listing.findFirst({
