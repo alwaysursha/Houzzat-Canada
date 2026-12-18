@@ -1,0 +1,246 @@
+/* Only imported by SignaturePortalContactCard; no global rules. */
+.card {
+  --contact-navy: #142b42;
+  --contact-ivory: #f7f5f2;
+  --contact-gold: #d3b46d;
+  container: signature-contact / inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1.5px solid var(--contact-gold);
+  border-radius: 20px;
+  background: var(--contact-navy);
+  color: var(--contact-ivory);
+  font-family: inherit;
+}
+.card *, .card *::before, .card *::after { box-sizing: border-box; }
+.card p, .card h2 { margin: 0; }
+.inner {
+  padding: clamp(20px, 8.6cqi, 34px);
+}
+.heading {
+  font-size: clamp(20px, 7.1cqi, 27px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  text-align: center;
+  color: inherit;
+}
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin-top: clamp(14px, 5.5cqi, 23px);
+}
+.portrait {
+  flex: none;
+  width: clamp(120px, 48cqi, 180px);
+  aspect-ratio: 1;
+  border: 2px solid var(--contact-gold);
+  border-radius: 50%;
+  overflow: hidden;
+}
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Keep PR #113's exact confirmed centre-square crop. */
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+.details {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  text-align: center;
+}
+.name {
+  color: inherit;
+  font-size: clamp(28px, 10.9cqi, 40px);
+  font-weight: 650;
+  line-height: 1.14;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.designation {
+  margin-top: 3px !important;
+  color: inherit;
+  font-size: clamp(16px, 6cqi, 23px);
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.phone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: clamp(9px, 3cqi, 13px);
+  min-width: 0;
+  max-width: 100%;
+  width: fit-content;
+  min-height: 44px;
+  margin: clamp(14px, 5cqi, 20px) 0 0 !important;
+  padding: clamp(9px, 3cqi, 12px) clamp(12px, 4.5cqi, 18px);
+  border-radius: 12px;
+  background: var(--contact-ivory);
+  color: var(--contact-navy);
+  text-decoration: none;
+  font-size: clamp(17px, 7.1cqi, 26px);
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+}
+.phoneIcon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+.phoneLabel { min-width: 0; overflow-wrap: anywhere; }
+a.phone:hover { background: #fff; }
+a.phone:focus-visible { outline: 2px solid var(--contact-gold); outline-offset: 4px; }
+.brokerage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 5cqi, 20px);
+  border-top: 1.5px solid var(--contact-gold);
+  margin-top: clamp(18px, 6.6cqi, 26px);
+  padding-top: clamp(14px, 4.8cqi, 20px);
+}
+.brokerageLogo {
+  display: block;
+  flex: none;
+  width: clamp(53px, 18cqi, 66px);
+  height: clamp(66px, 22cqi, 82px);
+  object-fit: contain;
+  background: transparent;
+}
+.brokerageName {
+  min-width: 0;
+  color: inherit;
+  font-weight: 500;
+  font-size: clamp(17px, 6.5cqi, 24px);
+  letter-spacing: -.025em;
+  line-height: 1.22;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* 396px and 444px listing sidebars use the horizontal layout.
+   328px and 358px cards stay stacked. Query the component width. */
+@container signature-contact (min-width: 380px) {
+  .inner {
+    padding: 18px 16px 16px;
+  }
+  .heading {
+    text-align: left;
+    font-size: 20px;
+  }
+  .profile {
+    display: grid;
+    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .profile.single { grid-template-columns: minmax(0, 1fr); }
+  .portrait {
+    width: 100%;
+    max-width: 140px;
+  }
+  .details { align-items: flex-start; text-align: left; }
+  .name {
+    font-size: 26px;
+    line-height: 1.1;
+  }
+  .designation {
+    font-size: 14px;
+    margin-top: 3px !important;
+    white-space: nowrap;
+  }
+  .phone {
+    align-self: flex-start;
+    margin-top: 12px !important;
+    font-size: 14px;
+    border-radius: 10px;
+    gap: 7px;
+    padding: 8px 11px;
+    min-height: 40px;
+  }
+  .phoneLabel { white-space: nowrap; overflow-wrap: normal; }
+  .brokerage {
+    justify-content: flex-start;
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 10px;
+  }
+  .brokerageLogo {
+    width: 46px;
+    height: 54px;
+  }
+  .brokerageName {
+    text-align: left;
+    font-size: 16px;
+  }
+}
+
+/* Approved proportions at the 444px sidebar. */
+@container signature-contact (min-width: 430px) {
+  .inner {
+    padding: clamp(22px, 6cqi, 32px);
+  }
+  .heading {
+    text-align: left;
+    font-size: clamp(20px, 4.9cqi, 27px);
+  }
+  .profile {
+    display: grid;
+    grid-template-columns: minmax(0, 37.5%) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(14px, 4.1cqi, 24px);
+    margin-top: clamp(20px, 5cqi, 28px);
+  }
+  .profile.single { grid-template-columns: minmax(0, 1fr); }
+  .portrait {
+    width: 100%;
+    max-width: 185px;
+  }
+  .details { align-items: flex-start; text-align: left; }
+  .name {
+    font-size: clamp(28px, 7.5cqi, 40px);
+    line-height: 1.14;
+  }
+  .designation {
+    font-size: clamp(15px, 4.2cqi, 23px);
+    margin-top: 5px !important;
+    white-space: nowrap;
+  }
+  .phone {
+    align-self: flex-start;
+    margin-top: clamp(14px, 4.2cqi, 23px) !important;
+    font-size: clamp(16px, 4.5cqi, 24px);
+    border-radius: 10px;
+    gap: 9px;
+    padding: 10px 14px;
+  }
+  .phoneLabel { white-space: nowrap; overflow-wrap: normal; }
+  .brokerage {
+    justify-content: flex-start;
+    gap: clamp(16px, 4.5cqi, 26px);
+    margin-top: clamp(20px, 4.8cqi, 26px);
+    padding-top: clamp(9px, 2.1cqi, 14px);
+  }
+  .brokerageLogo {
+    width: clamp(45px, 12.8cqi, 70px);
+    height: clamp(52px, 13.2cqi, 70px);
+  }
+  .brokerageName {
+    text-align: left;
+    font-size: clamp(17px, 4.4cqi, 24px);
+  }
+}
