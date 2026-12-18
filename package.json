@@ -75,6 +75,7 @@
     "nl-search-chips-saved:selftest": "node --import tsx scripts/nl-search-chips-saved-selftest.ts",
     "final-integrated-qa:selftest": "node --import tsx scripts/final-integrated-qa-selftest.ts",
     "capture-intent:selftest": "node --import tsx scripts/capture-intent-selftest.ts",
+    "demo-inventory-auth-preview:selftest": "node --import tsx scripts/demo-inventory-auth-preview-selftest.ts",
     "listing-access:selftest": "node --import tsx scripts/listing-access-selftest.ts",
     "consumer-lead-funnel:selftest": "node --import tsx scripts/consumer-lead-funnel-selftest.ts",
     "start-chat:selftest": "node --import tsx scripts/start-chat-selftest.ts",

@@ -12,6 +12,8 @@ import {
   openGuestPropertyWatchIntent,
   retainPropertyWatchIntentHandler,
 } from "@/lib/auth/property-watch-intent";
+import { openSyntheticDemoSignInPreview } from "@/lib/listings/demo/auth-preview-client";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { SITE_MESSAGES } from "@/lib/site-messages";
 
 export function useWatchListingToggle({
@@ -84,7 +86,7 @@ export function useWatchListingToggle({
     if (sessionLoading) return;
 
     if (!signedIn) {
-      openGuestPropertyWatchIntent({
+      const opened = openGuestPropertyWatchIntent({
         mlsNumber,
         callbackPath: callbackUrl,
         host: window.location.hostname,
@@ -92,8 +94,17 @@ export function useWatchListingToggle({
         store: browserCaptureIntentStore(),
         openAuth,
       });
+      if (!opened.ok) {
+        await openSyntheticDemoSignInPreview({
+          mlsNumber,
+          callbackUrl,
+          openAuth,
+        });
+      }
       return;
     }
+
+    if (isSyntheticDemoListing({ mlsNumber })) return;
 
     if (!providerReady && !chromeReady) return;
 

@@ -119,6 +119,27 @@ function testInvalidAndMalformed() {
   );
   assert.deepEqual(badMls, { ok: false, reason: "invalid" });
 
+  for (const type of ["SAVE_LISTING", "PROPERTY_WATCH", "VIEW_LISTING"] as const) {
+    const demo = createCaptureIntent(
+      {
+        type,
+        callbackPath: "/listing/100-mapleview-drive/DEMO-001",
+        mlsNumber: "DEMO-001",
+      },
+      { host: HOST, now: NOW },
+    );
+    assert.deepEqual(demo, { ok: false, reason: "invalid" });
+  }
+  const hyphenatedMls = createCaptureIntent(
+    {
+      type: "SAVE_LISTING",
+      callbackPath: "/listing/1/W1234567",
+      mlsNumber: "W123-4567",
+    },
+    { host: HOST, now: NOW },
+  );
+  assert.deepEqual(hyphenatedMls, { ok: false, reason: "invalid" });
+
   const external = createCaptureIntent(
     {
       type: "START_CHAT",

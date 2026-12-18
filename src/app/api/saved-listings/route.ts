@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireFullCustomerUser } from "@/lib/account";
 import { recordActivityEvent } from "@/lib/analytics/record-activity";
 import { scheduleRegistrationEngaged } from "@/lib/funnel/phase2c";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { listingPath } from "@/lib/listings/listing-path";
 import { prisma, scheduleWorkerSideEffect } from "@/lib/prisma";
 import { resolveListingEntitlementContextForRequest } from "@/lib/tenancy/listing-entitlement";
@@ -124,6 +125,9 @@ export async function POST(request: Request) {
   }
 
   const mlsNumber = parsed.data.mlsNumber;
+  if (isSyntheticDemoListing({ mlsNumber })) {
+    return NextResponse.json({ error: "Listing not found." }, { status: 404 });
+  }
 
   const listing = await prisma.listing.findUnique({
     where: { mlsNumber },

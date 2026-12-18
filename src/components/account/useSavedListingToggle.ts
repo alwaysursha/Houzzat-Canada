@@ -16,6 +16,8 @@ import {
   retainSaveListingIntentHandler,
 } from "@/lib/auth/save-listing-intent";
 import { flyHeartToSaved } from "@/lib/fly-to-saved";
+import { openSyntheticDemoSignInPreview } from "@/lib/listings/demo/auth-preview-client";
+import { isSyntheticDemoListing } from "@/lib/listings/demo/policy";
 import { SITE_MESSAGES } from "@/lib/site-messages";
 
 function normalizeMls(mlsNumber: string): string {
@@ -100,7 +102,7 @@ export function useSavedListingToggle({
       if (sessionLoading) return;
 
       if (!signedIn) {
-        openGuestSaveListingIntent({
+        const opened = openGuestSaveListingIntent({
           mlsNumber,
           callbackPath: callbackUrl,
           host: window.location.hostname,
@@ -108,8 +110,17 @@ export function useSavedListingToggle({
           store: browserCaptureIntentStore(),
           openAuth,
         });
+        if (!opened.ok) {
+          await openSyntheticDemoSignInPreview({
+            mlsNumber,
+            callbackUrl,
+            openAuth,
+          });
+        }
         return;
       }
+
+      if (isSyntheticDemoListing({ mlsNumber })) return;
 
       if (access.needsEmailVerification) {
         openClientToolsVerification({ callbackUrl });
