@@ -8,6 +8,7 @@ import {
   HOUZZATPRO_PLATFORM_URL,
   POWERED_BY_HOUZZATPRO_LABEL,
 } from "@/lib/tenancy/platform-footer";
+import { cn } from "@/lib/utils";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import {
   signaturePortalLogoDisplaySrc,
@@ -30,7 +31,14 @@ function telHref(phone: string): string | null {
   return digits ? `tel:${digits}` : null;
 }
 
-export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
+export function SignaturePortalFooter({
+  view,
+  mobileClearance = false,
+}: {
+  view: SignaturePortalView;
+  /** Listing pages: navy fills the space under the fixed action cluster and mobile menu. */
+  mobileClearance?: boolean;
+}) {
   const name = view.name.trim();
   const phone = view.phone?.trim() || null;
   const phoneLabel = phone ? formatPhoneDisplay(phone) || phone : null;
@@ -43,7 +51,13 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
     .filter(Boolean);
 
   return (
-    <footer className="bg-[#142B42] text-white">
+    <footer
+      className={cn(
+        "bg-[#142B42] text-white",
+        mobileClearance &&
+          "max-md:pb-[calc(var(--mobile-bottom-nav,0px)+4.5rem)]",
+      )}
+    >
       <div className="mx-auto grid max-w-[1600px] gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:px-8">
         <div className="flex flex-col items-start gap-2">
           {darkWordmark ? (

@@ -101,9 +101,7 @@ export function ListingMobileActionBar({
 
   useEffect(() => {
     function sync() {
-      setHasBottomNav(
-        document.documentElement.dataset.mobileBottomNav === "1",
-      );
+      setHasBottomNav(document.documentElement.dataset.mobileBottomNav === "1");
     }
     sync();
     const mo = new MutationObserver(sync);
@@ -126,19 +124,14 @@ export function ListingMobileActionBar({
       <div
         data-prestige-listing={prestigeListing ? "" : undefined}
         className={cn(
-          // Above section nav (z-34); below mobile bottom nav (z-57) and sheet chrome (z-50).
-          "fixed inset-x-0 z-[46] md:hidden",
-          "bottom-[var(--mobile-bottom-nav,0px)]",
-          "border-t border-line/80 bg-surface/95 shadow-[0_-8px_24px_-12px_rgba(20,32,28,0.18)] backdrop-blur-md",
-          "pt-3",
-          // Sheet / edge-to-edge: --listing-action-pad-bottom clears system nav.
-          // With site bottom nav, that nav already includes safe-area.
+          // Right-side cluster, just above the mobile menu. Menu stays z-57.
+          "fixed right-3 z-[46] flex w-max max-w-[calc(100%-1.5rem)] items-center gap-2 md:hidden",
+          "rounded-2xl border border-line/80 bg-surface/95 p-2 shadow-[0_8px_24px_-12px_rgba(20,32,28,0.35)]",
           hasBottomNav
-            ? "pb-3"
-            : "pb-[var(--listing-action-pad-bottom)]",
+            ? "bottom-[calc(var(--mobile-bottom-nav,0px)+0.5rem)]"
+            : "bottom-[calc(var(--mobile-bottom-nav,0px)+var(--listing-action-pad-bottom)+0.5rem)]",
         )}
       >
-        <div className="flex items-center gap-2 px-3">
           {inactive ? (
             <>
               {city ? (
@@ -151,12 +144,12 @@ export function ListingMobileActionBar({
                   idleLabel="Watch this area"
                   activeLabel="Area watched"
                   authCallbackUrl={authCallbackUrl}
-                  className="h-12 min-w-0 flex-1 gap-1.5 px-2.5 text-sm"
+                  className="h-12 shrink-0 gap-1.5 px-2.5 text-sm"
                 />
               ) : null}
               <Link
                 href={similarHref}
-                className="inline-flex h-12 min-w-0 flex-[1.45] items-center justify-center gap-1.5 rounded-lg bg-canopy px-3.5 text-sm font-semibold text-white transition hover:bg-canopy-deep"
+                className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-canopy px-3.5 text-sm font-semibold text-white transition hover:bg-canopy-deep"
               >
                 <Search className="size-4 shrink-0" aria-hidden />
                 <span className="whitespace-nowrap">Find similar homes</span>
@@ -172,7 +165,7 @@ export function ListingMobileActionBar({
                 data-houzzat-listing-coach="watchlist"
                 onClick={() => void toggleWatch()}
                 className={cn(
-                  "h-12 min-w-0 flex-1 gap-1.5 px-2 text-sm",
+                  "h-12 shrink-0 gap-1.5 px-2.5 text-sm",
                   watching && "border-signal text-signal",
                 )}
               >
@@ -260,7 +253,7 @@ export function ListingMobileActionBar({
               <Button
                 type="button"
                 size="lg"
-                className="h-12 min-w-0 flex-[1.45] gap-1.5 px-3.5 text-sm"
+                className="h-12 shrink-0 gap-1.5 px-3.5 text-sm"
                 onClick={() => setBookingOpen(true)}
               >
                 <CalendarDays className="size-4 shrink-0" />
@@ -268,7 +261,6 @@ export function ListingMobileActionBar({
               </Button>
             </>
           )}
-        </div>
       </div>
 
       {!inactive ? (
