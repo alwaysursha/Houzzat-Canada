@@ -569,7 +569,16 @@ async function main() {
   assert.ok(contactStyles.includes("#142b42"));
   assert.ok(contactStyles.includes("#f7f5f2"));
   assert.ok(contactStyles.includes("#d3b46d"));
-  assert.ok(contactStyles.includes("min-width: 380px"));
+  assert.ok(contactStyles.includes("min-width: 700px"));
+  assert.ok(/\.heading \{[^}]*text-align: center/.test(contactStyles));
+  assert.ok(
+    /@media \(min-width: 700px\) \{[\s\S]*?\.heading \{[^}]*text-align: left/.test(
+      contactStyles,
+    ),
+  );
+  assert.ok(contactStyles.includes("width: 100px"));
+  assert.ok(contactStyles.includes("border-radius: 14px"));
+  assert.equal(contactStyles.includes("min-width: 380px"), false);
   assert.equal(contactStyles.includes("min-width: 400px"), false);
   assert.equal(contactStyles.includes("linear-gradient"), false);
   assert.equal(contactCard.toLowerCase().includes("bruce"), false);
