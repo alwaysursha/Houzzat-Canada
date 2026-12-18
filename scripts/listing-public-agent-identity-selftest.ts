@@ -557,13 +557,23 @@ async function main() {
   const contactCard = read(
     "src/components/templates/signature-portal/SignaturePortalContactCard.tsx",
   );
+  const contactStyles = read(
+    "src/components/templates/signature-portal/SignaturePortalContactCard.module.css",
+  );
   assert.ok(agentCard.includes("SignaturePortalContactCard"));
-  assert.ok(contactCard.includes("object-center"));
-  assert.ok(contactCard.includes("#142B42"));
-  assert.ok(contactCard.includes("#F7F5F2"));
-  assert.ok(contactCard.includes("#B7790C"));
-  assert.equal(contactCard.includes("linear-gradient"), false);
+  assert.ok(contactCard.includes("Your assigned agent"));
+  assert.equal(contactCard.includes("sr-only"), false);
+  assert.ok(contactCard.includes("SignaturePortalContactCard.module.css"));
+  assert.ok(contactStyles.includes("object-fit: cover"));
+  assert.ok(contactStyles.includes("object-position: 50% 50%"));
+  assert.ok(contactStyles.includes("#142b42"));
+  assert.ok(contactStyles.includes("#f7f5f2"));
+  assert.ok(contactStyles.includes("#d3b46d"));
+  assert.ok(contactStyles.includes("min-width: 380px"));
+  assert.equal(contactStyles.includes("min-width: 400px"), false);
+  assert.equal(contactStyles.includes("linear-gradient"), false);
   assert.equal(contactCard.toLowerCase().includes("bruce"), false);
+  assert.equal(contactStyles.toLowerCase().includes("bruce"), false);
   assert.ok(
     view.indexOf("<ListingNotesPanel") < view.indexOf("<ListingAgentCard"),
   );
