@@ -14,7 +14,7 @@ import {
   isSyntheticDemoListing,
   usesExistingMlsEntitlement,
 } from "@/lib/listings/demo/policy";
-import { demoHomeRails, relatedDemoListings, searchDemoListings } from "@/lib/listings/demo/query";
+import { autocompleteDemoListings, demoHomeRails, relatedDemoListings, searchDemoListings } from "@/lib/listings/demo/query";
 import { MLS_PROVIDER_CATALOG, isImplementedMlsProvider } from "@/lib/listings/mls-providers/catalog";
 import { testPropTxConnection } from "@/lib/listings/mls-providers/proptx-test";
 import {
@@ -174,10 +174,17 @@ const filtered = searchDemoListings({
 });
 assert.ok(filtered.total > 0);
 assert.equal(searchDemoListings({ dataSource: "mls", status: "SOLD" }).total, 0);
+assert.ok(searchDemoListings({ q: "N1R 1A1", status: "ALL", transactionType: "ALL" }).total > 0);
+const demoHints = autocompleteDemoListings("DEMO-007");
+assert.equal(demoHints[0]?.mlsNumber, "DEMO-007");
+assert.ok(autocompleteDemoListings("Garden").some((row) => row.mlsNumber === "DEMO-007"));
+assert.ok(autocompleteDemoListings("Cambridge").some((row) => row.type === "city" || row.city === "Cambridge"));
 
 const liveSearch = readFileSync("src/lib/typesense/search.ts", "utf8");
+const liveAutocomplete = readFileSync("src/lib/typesense/autocomplete.ts", "utf8");
 const provider = readFileSync("src/lib/listings/provider.ts", "utf8");
 assert.equal(liveSearch.includes("listings/demo"), false);
+assert.equal(liveAutocomplete.includes("listings/demo"), false);
 assert.equal(provider.includes("listings/demo"), false);
 const entitlement = readFileSync("src/lib/tenancy/listing-entitlement/resolve.ts", "utf8");
 const proptxConfig = readFileSync("src/lib/proptx/config.ts", "utf8");

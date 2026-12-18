@@ -5,7 +5,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { demoHomeRails, demoListingsNear, searchDemoListings } from "@/lib/listings/demo/query";
+import { autocompleteDemoListings, demoHomeRails, demoListingsNear, searchDemoListings } from "@/lib/listings/demo/query";
 import { demoListingByNumber } from "@/lib/listings/demo/catalog";
 import {
   type ListingInventoryMode,
@@ -50,6 +50,16 @@ export async function demoSearchForRequest(request: Request, workspaceId: string
   const mode = await readWorkspaceListingInventoryMode(workspaceId);
   if (!demoInventoryAllowed({ mode, workspaceId })) return null;
   return searchDemoListings(params);
+}
+
+export async function demoAutocompleteForRequest(
+  workspaceId: string,
+  query: string,
+  options?: { empty?: boolean; transactionType?: "SALE" | "LEASE" },
+) {
+  const mode = await readWorkspaceListingInventoryMode(workspaceId);
+  if (!demoInventoryAllowed({ mode, workspaceId })) return null;
+  return autocompleteDemoListings(query, options);
 }
 
 export async function demoNearForPreview(input: {
