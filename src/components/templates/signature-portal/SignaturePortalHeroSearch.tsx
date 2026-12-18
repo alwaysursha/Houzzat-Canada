@@ -100,7 +100,9 @@ export function SignaturePortalHeroSearch() {
             fillOnly
             matchShellWidth
             placeholder="Address, city, or MLS®"
-            inputClassName="h-12 w-full rounded-xl border-0 bg-transparent px-3 text-base text-[#101B2D] shadow-none placeholder:text-[#5D6873] md:h-14 md:px-4"
+            iconClassName="text-ink/40"
+            // Important left padding beats the shared field padding, which otherwise sits the text on the icon.
+            inputClassName="h-12 w-full rounded-xl border-0 bg-transparent !pl-11 !pr-10 text-base text-[#101B2D] shadow-none placeholder:text-[#5D6873] md:h-14 md:!pl-12"
             onQueryChange={(value) => {
               setQuery(value);
               explicitPlaceRef.current = false;
