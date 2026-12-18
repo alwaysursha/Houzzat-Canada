@@ -56,13 +56,13 @@ export function MarketingBelowHeader({
   const listingSheet = params.get("sheet") === "1";
   const royalCollection = isRoyalCollectionOneTemplateId(chromeBrand.templateId);
   const prestigeCollection = isPrestigeCollectionOneTemplateId(chromeBrand.templateId);
+  const signaturePortal = isSignaturePortalTemplateId(chromeBrand.templateId);
   // Search fills the first screen. Collection footers still follow it
   // so the page can scroll down to the brokerage footer.
   const showFooter =
     !listingSheet &&
     !framed &&
-    (royalCollection || prestigeCollection ? !isPro : !immersive);
-  const signaturePortal = isSignaturePortalTemplateId(chromeBrand.templateId);
+    (royalCollection || prestigeCollection || signaturePortal ? !isPro : !immersive);
   const prestigeSearchPage = prestigeCollection && immersive;
   const prestigeListingPage =
     prestigeCollection && pathname.startsWith("/listing");

@@ -4,6 +4,10 @@ import { SignaturePortalBrandLockup } from "@/components/templates/signature-por
 import { SignaturePortalBrokerageMark } from "@/components/templates/signature-portal/SignaturePortalBrokerageMark";
 import { SignaturePortalFooterIdentity } from "@/components/templates/signature-portal/SignaturePortalFooterIdentity";
 import { formatPhoneDisplay } from "@/lib/phone/format";
+import {
+  HOUZZATPRO_PLATFORM_URL,
+  POWERED_BY_HOUZZATPRO_LABEL,
+} from "@/lib/tenancy/platform-footer";
 import type { SignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import {
   signaturePortalLogoDisplaySrc,
@@ -107,6 +111,15 @@ export function SignaturePortalFooter({ view }: { view: SignaturePortalView }) {
             <p className="mb-3 text-xs leading-relaxed text-white/55">{view.footerLegalText}</p>
           ) : null}
           <MlsDisclaimer className="rounded-none border-0 bg-transparent px-0 py-0 text-[#F7F5F2]/80 shadow-none" />
+          <p className="mt-3 text-xs leading-snug text-[#F7F5F2]/75">
+            <a
+              href={HOUZZATPRO_PLATFORM_URL}
+              className="underline-offset-2 hover:underline"
+              rel="noopener noreferrer"
+            >
+              {POWERED_BY_HOUZZATPRO_LABEL}
+            </a>
+          </p>
         </div>
       </div>
     </footer>

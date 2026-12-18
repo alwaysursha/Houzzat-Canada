@@ -3,8 +3,11 @@
 import type { MouseEvent } from "react";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { SignaturePortalFooter } from "@/components/templates/signature-portal/SignaturePortalFooter";
 import { useTenantBrand } from "@/components/tenancy/TenantBrandProvider";
 import { interceptListingSheetExitClick } from "@/lib/listings/navigate-listing";
+import { isSignaturePortalTemplateId } from "@/lib/tenancy/templates";
+import { resolveSignaturePortalView } from "@/lib/tenancy/templates/resolve-signature-portal-view";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,8 +16,9 @@ import { cn } from "@/lib/utils";
  *
  * - Full `/listing/...`: compliance only — layout already renders SiteFooter
  *   (+ SeoFooterLinks) once via MarketingBelowHeader.
- * - Sheet / panel / iframe (`isListingSheet`): compliance + embedded SiteFooter
- *   so the overlay still ends with the same Houzzat product footer.
+ * - Sheet / panel / iframe (`isListingSheet`): compliance plus the same
+ *   template footer the public pages use. Signature Portal reuses
+ *   SignaturePortalFooter. Other templates keep SiteFooter.
  */
 export function ListingDetailFooter({
   isListingSheet,
@@ -24,6 +28,9 @@ export function ListingDetailFooter({
   className?: string;
 }) {
   const chromeBrand = useTenantBrand();
+  const signaturePortal = Boolean(
+    chromeBrand && isSignaturePortalTemplateId(chromeBrand.templateId),
+  );
   function onNavClickCapture(event: MouseEvent<HTMLElement>) {
     if (!isListingSheet) return;
     const anchor = (event.target as Element | null)?.closest?.("a");
@@ -50,7 +57,11 @@ export function ListingDetailFooter({
         <MlsDisclaimer />
       </div>
       {isListingSheet ? (
-        <SiteFooter embedded chromeBrand={chromeBrand ?? undefined} />
+        signaturePortal && chromeBrand ? (
+          <SignaturePortalFooter view={resolveSignaturePortalView(chromeBrand)} />
+        ) : (
+          <SiteFooter embedded chromeBrand={chromeBrand ?? undefined} />
+        )
       ) : null}
     </div>
   );

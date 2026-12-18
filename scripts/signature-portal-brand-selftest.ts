@@ -117,6 +117,22 @@ function testTemplateUsesWorkspaceLogo() {
   assert.equal(footer.includes("bg-surface"), false);
   assert.equal(footer.includes("SIGNATURE_PORTAL_WORDMARK_ON_DARK_SRC"), false);
   assert.ok(footer.includes("showName={false}"));
+  assert.ok(footer.includes("HOUZZATPRO_PLATFORM_URL"));
+  assert.ok(footer.includes("POWERED_BY_HOUZZATPRO_LABEL"));
+  assert.equal(footer.includes("https://houzzatpro.com"), false);
+  assert.equal(footer.includes("Powered by HouzzatPRO"), false);
+  const listingFooter = read("src/components/listings/ListingDetailFooter.tsx");
+  assert.ok(listingFooter.includes("isSignaturePortalTemplateId"));
+  assert.ok(listingFooter.includes("SignaturePortalFooter"));
+  assert.ok(listingFooter.includes("isListingSheet ?"));
+  assert.ok(listingFooter.includes("<SiteFooter embedded"));
+  const below = read("src/components/site/MarketingBelowHeader.tsx");
+  assert.ok(
+    below.includes(
+      "royalCollection || prestigeCollection || signaturePortal ? !isPro : !immersive",
+    ),
+  );
+  assert.ok(below.includes("<SignaturePortalFooter"));
   assert.ok(lockup.includes("bg-[#F7F5F2]"));
   assert.ok(header.includes("signaturePortalLogoDisplaySrc"));
   assert.equal(header.includes("framed"), false);
