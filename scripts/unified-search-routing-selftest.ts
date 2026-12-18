@@ -501,6 +501,45 @@ function testEntryPointWiring() {
   console.log("[wiring] entry points + no keystroke resolve PASS");
 }
 
+function testUniversalScopeKeepsDefaultSale() {
+  withFlags({ nl: true, offMarket: false }, () => {
+    const omitted = inventorySearchHrefFromQuery("Main Street");
+    assert.equal(
+      paramsOf(omitted).get("transactionType"),
+      null,
+      "omitted caller txn stays unset until route default",
+    );
+
+    const saleDefault = inventorySearchHrefFromQuery("Main Street", {
+      transactionType: "SALE",
+    });
+    assert.equal(paramsOf(saleDefault).get("transactionType"), "SALE");
+
+    const universal = inventorySearchHrefFromQuery("Main Street", {
+      transactionType: "ALL",
+    });
+    assert.equal(paramsOf(universal).get("transactionType"), "ALL");
+    assert.equal(paramsOf(universal).get("q"), "Main Street");
+
+    const leasePhrase = inventorySearchHrefFromQuery("rentals in Brampton", {
+      transactionType: "ALL",
+    });
+    assert.equal(paramsOf(leasePhrase).get("transactionType"), "LEASE");
+  });
+  console.log("[universal] ALL scope keeps parser txn and default SALE callers PASS");
+}
+
+async function testUniversalEmptyRoute() {
+  const omitted = await routeFreeTextInventorySearch("");
+  assert.equal(paramsOf(omitted.href).get("transactionType"), "SALE");
+  const universal = await routeFreeTextInventorySearch("", {
+    transactionType: "ALL",
+  });
+  assert.equal(universal.via, "empty");
+  assert.equal(paramsOf(universal.href).get("transactionType"), "ALL");
+  console.log("[universal] empty route default SALE, ALL when requested PASS");
+}
+
 function testSavedSearchUrlCompat() {
   withFlags({ nl: true, offMarket: false }, () => {
     const href = inventorySearchHrefFromQuery(
@@ -555,6 +594,8 @@ async function main() {
   testSelectTimeDecisionsUnchanged();
   await testFreeTextRouteWithMockFetch();
   testEntryPointWiring();
+  testUniversalScopeKeepsDefaultSale();
+  await testUniversalEmptyRoute();
   testSavedSearchUrlCompat();
   testPreparedStorageStillWorks();
   console.log("unified-search-routing-selftest: OK");

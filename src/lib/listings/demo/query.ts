@@ -2,7 +2,14 @@
  * In-memory queries over the shared demo catalog.
  * Callers must already have decided this workspace saved DEMO mode.
  */
-import type { ListingCard, ListingSearchParams, ListingSearchResult } from "@/lib/listings/types";
+import { isOnMarketListingStatus } from "@/lib/listings/constants";
+import { listingPath } from "@/lib/listings/listing-path";
+import type {
+  AutocompleteSuggestion,
+  ListingCard,
+  ListingSearchParams,
+  ListingSearchResult,
+} from "@/lib/listings/types";
 import {
   DEMO_LISTING_CATALOG,
   demoListingByNumber,
@@ -142,7 +149,9 @@ export function searchDemoListings(params: ListingSearchParams): ListingSearchRe
       row.mlsNumber.toLowerCase().includes(q) ||
       row.addressLine.toLowerCase().includes(q) ||
       row.city.toLowerCase().includes(q) ||
-      row.community.toLowerCase().includes(q),
+      row.community.toLowerCase().includes(q) ||
+      row.postalCode.toLowerCase().includes(q) ||
+      (row.unitNumber ?? "").toLowerCase().includes(q),
     );
   }
   const total = rows.length;
@@ -153,6 +162,108 @@ export function searchDemoListings(params: ListingSearchParams): ListingSearchRe
     total,
     provider: "mock",
   };
+}
+
+function demoSuggestion(row: DemoListingRecord, q: string): AutocompleteSuggestion {
+  const mlsMatch = row.mlsNumber.toLowerCase().includes(q);
+  const street = [row.addressLine, row.unitNumber ? `Unit ${row.unitNumber}` : null]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    type: mlsMatch && /^[a-z]?\d/i.test(q) ? "mls" : "listing",
+    group: mlsMatch && /^[a-z]?\d/i.test(q) ? "mls" : "listings",
+    label: `${street}, ${row.city}`,
+    subtitle: `MLS® ${row.mlsNumber}`,
+    mlsNumber: row.mlsNumber,
+    city: row.city,
+    community: row.community,
+    province: row.province,
+    postalCode: row.postalCode,
+    unitNumber: row.unitNumber,
+    lat: row.lat,
+    lng: row.lng,
+    href: listingPath({
+      mlsNumber: row.mlsNumber,
+      addressLine: row.addressLine,
+      unitNumber: row.unitNumber,
+      city: row.city,
+    }),
+    listPrice: row.listPrice,
+    beds: row.beds,
+    bedsLabel: String(row.beds),
+    baths: row.baths,
+    parkingSpaces: row.parkingSpaces,
+    status: row.status,
+    propertyType: row.propertyType,
+    imageUrl: row.imageUrls[0] ?? null,
+    transactionType: row.transactionType,
+    brokerageName: row.brokerageName,
+    listedAt: row.listedAt,
+    daysOnMarket: row.daysOnMarket,
+  };
+}
+
+/** Workspace demo autocomplete. Never reads or writes the live MLS Typesense collection. */
+export function autocompleteDemoListings(
+  query: string,
+  options?: { empty?: boolean; transactionType?: "SALE" | "LEASE" },
+): AutocompleteSuggestion[] {
+  const q = query.trim().toLowerCase();
+  let rows = [...DEMO_LISTING_CATALOG];
+  if (options?.transactionType) {
+    rows = rows.filter((row) => row.transactionType === options.transactionType);
+  }
+  if (options?.empty || q.length < 1) {
+    return rows
+      .filter((row) => row.status === "ACTIVE")
+      .slice(0, 6)
+      .map((row) => demoSuggestion(row, q));
+  }
+  rows = rows.filter((row) =>
+    row.mlsNumber.toLowerCase().includes(q) ||
+    row.addressLine.toLowerCase().includes(q) ||
+    row.city.toLowerCase().includes(q) ||
+    row.community.toLowerCase().includes(q) ||
+    row.postalCode.toLowerCase().includes(q) ||
+    (row.unitNumber ?? "").toLowerCase().includes(q),
+  );
+  const exactMls = rows.filter((row) => row.mlsNumber.toLowerCase() === q);
+  const rest = rows.filter((row) => row.mlsNumber.toLowerCase() !== q);
+  rest.sort((a, b) => {
+    const score = (row: DemoListingRecord) => {
+      const address = row.addressLine.toLowerCase();
+      if (address === q || `${address}, ${row.city.toLowerCase()}` === q) return 0;
+      if (address.startsWith(q) || address.includes(` ${q}`) || address.includes(q)) {
+        return 1;
+      }
+      return 2;
+    };
+    const byMatch = score(a) - score(b);
+    if (byMatch !== 0) return byMatch;
+    const aOn = isOnMarketListingStatus(a.status) ? 0 : 1;
+    const bOn = isOnMarketListingStatus(b.status) ? 0 : 1;
+    if (aOn !== bOn) return aOn - bOn;
+    return Date.parse(b.listedAt) - Date.parse(a.listedAt);
+  });
+  const listingHits = [...exactMls, ...rest].slice(0, 7).map((row) => demoSuggestion(row, q));
+  const cities = [...new Set(rows.map((row) => row.city))]
+    .filter((city) => city.toLowerCase().includes(q))
+    .slice(0, 3)
+    .map((city) => {
+      const match = rows.find((row) => row.city === city);
+      return {
+        type: "city" as const,
+        group: "cities" as const,
+        label: city,
+        subtitle: "City · ON",
+        city,
+        province: "ON",
+        lat: match?.lat,
+        lng: match?.lng,
+        href: `/search?transactionType=ALL&city=${encodeURIComponent(city)}&q=${encodeURIComponent(city)}`,
+      };
+    });
+  return [...listingHits, ...cities];
 }
 
 export function relatedDemoListings(input: {

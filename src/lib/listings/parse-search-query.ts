@@ -538,7 +538,7 @@ export function leftoverQueryForSearchHref(
 /** Build `/search?...` (or a staff base path) from a parsed phrase + defaults. */
 export function searchHrefFromParsed(
   parsed: ParsedSearchQuery,
-  defaults?: { transactionType?: "SALE" | "LEASE"; basePath?: string },
+  defaults?: { transactionType?: "SALE" | "LEASE" | "ALL"; basePath?: string },
 ): string {
   const params = new URLSearchParams();
   const txn = parsed.transactionType ?? defaults?.transactionType;

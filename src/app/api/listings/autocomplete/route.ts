@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { ListingTransactionType } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { isOnMarketListingStatus } from "@/lib/listings/constants";
+import { demoAutocompleteForRequest } from "@/lib/listings/demo/access";
 import { getListingProvider } from "@/lib/listings/provider";
 import type { AutocompleteSuggestionGroup } from "@/lib/listings/types";
 import { prisma } from "@/lib/prisma";
@@ -42,8 +43,14 @@ export async function GET(request: Request) {
   const provider = getListingProvider();
   const context = await resolveListingEntitlementContextForRequest(request);
   const { entitlement } = context;
+  const demoSuggestions = context.resolution.ok
+    ? await demoAutocompleteForRequest(context.resolution.host.workspaceId, q, {
+        empty,
+        transactionType,
+      })
+    : null;
   // G.10B3B: web-only force-enable for listing autocomplete (Places/geo unaffected).
-  let suggestions = await provider.autocomplete(q, {
+  let suggestions = demoSuggestions ?? (await provider.autocomplete(q, {
     transactionType,
     empty,
     city: cityBias,
@@ -57,7 +64,7 @@ export async function GET(request: Request) {
     workspaceSlug: context.resolution.ok
       ? context.resolution.host.workspaceSlug
       : null,
-  });
+  }));
 
   if (!isClient) {
     suggestions = suggestions.map((s) => {

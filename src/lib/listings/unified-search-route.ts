@@ -63,13 +63,13 @@ export async function resolveFreeTextCivicSearchNavigation(
 export function inventorySearchHrefFromQuery(
   query: string,
   options: {
-    transactionType?: "SALE" | "LEASE";
+    transactionType?: "SALE" | "LEASE" | "ALL";
     basePath?: string;
   } = {},
 ): string {
   const parsed = parseSearchQuery(query);
   const txn = parsed.transactionType ?? options.transactionType;
-  if (txn && !parsed.transactionType) {
+  if (txn && txn !== "ALL" && !parsed.transactionType) {
     parsed.transactionType = txn;
     parsed.hasFilters = true;
   }
@@ -79,6 +79,19 @@ export function inventorySearchHrefFromQuery(
   );
 }
 
+function withSearchTransactionScope(
+  href: string,
+  transactionType: "SALE" | "LEASE" | "ALL",
+): string {
+  if (transactionType !== "ALL" || !href.startsWith("/search")) return href;
+  const url = new URL(href, "http://local");
+  if (!url.searchParams.get("transactionType")) {
+    url.searchParams.set("transactionType", "ALL");
+  }
+  const qs = url.searchParams.toString();
+  return qs ? `${url.pathname}?${qs}` : url.pathname;
+}
+
 /**
  * Single submit-time router for homepage, header, /search, and listing chrome.
  * Call only on Enter/Search — never from autocomplete keystroke handlers.
@@ -86,7 +99,7 @@ export function inventorySearchHrefFromQuery(
 export async function routeFreeTextInventorySearch(
   query: string,
   options: {
-    transactionType?: "SALE" | "LEASE";
+    transactionType?: "SALE" | "LEASE" | "ALL";
     basePath?: string;
     sessionToken?: string | null;
   } = {},
@@ -94,17 +107,18 @@ export async function routeFreeTextInventorySearch(
   const trimmed = query.trim();
   const txn = options.transactionType ?? "SALE";
   const basePath = options.basePath;
+  const civicTxn = txn === "ALL" ? undefined : txn;
 
   if (!trimmed) {
     const href = searchHrefFromParsed(
-      { hasFilters: true, transactionType: txn },
+      txn === "ALL" ? { hasFilters: true } : { hasFilters: true, transactionType: txn },
       { transactionType: txn, basePath },
     );
     return { href, via: "empty" };
   }
 
   const decision = await resolveFreeTextCivicSearchNavigation(trimmed, {
-    transactionType: txn,
+    transactionType: civicTxn,
     sessionToken: options.sessionToken,
   });
 
@@ -117,13 +131,16 @@ export async function routeFreeTextInventorySearch(
         return { href: decision.prepared.path, via: "property" };
       case "nearby":
         if (decision.nearbyHref) {
-          return { href: decision.nearbyHref, via: "nearby" };
+          return {
+            href: withSearchTransactionScope(decision.nearbyHref, txn),
+            via: "nearby",
+          };
         }
         break;
       case "unresolvable":
         if (decision.nearbyHref) {
           return {
-            href: decision.nearbyHref,
+            href: withSearchTransactionScope(decision.nearbyHref, txn),
             via: "nearby",
             message: decision.message,
           };

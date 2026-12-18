@@ -410,9 +410,44 @@ async function testLightWordmarkFile() {
   assert.ok(gold > 500, `gold pixels ${gold}`);
 }
 
+function testUniversalHeroSearch() {
+  const home = read("src/components/templates/signature-portal/SignaturePortalHome.tsx");
+  const hero = read(
+    "src/components/templates/signature-portal/SignaturePortalHeroSearch.tsx",
+  );
+  const houzzat = read("src/components/home/HomeHeroSearch.tsx");
+
+  assert.ok(home.includes("Find Your Next Home in Ontario"));
+  assert.equal(home.includes("Search homes and connect with a local agent."), false);
+  assert.equal(home.includes("{subtitle}"), false);
+  assert.equal(home.includes("min-h-[28rem]"), false);
+  assert.ok(home.includes("What&apos;s My Home Worth?"));
+  assert.ok(home.includes('href="/home-valuation"'));
+  assert.ok(home.includes("<MortgageCentre compact />"));
+  assert.ok(home.includes("hero-ontario-neighbourhood.webp"));
+
+  assert.equal(hero.includes('role="tablist"'), false);
+  assert.equal(hero.includes("Buy"), false);
+  assert.equal(hero.includes("Lease"), false);
+  assert.equal(hero.includes("Sold"), false);
+  assert.equal(hero.includes("propertyType"), false);
+  assert.equal(hero.includes("minPrice"), false);
+  assert.equal(hero.includes("minBeds"), false);
+  assert.ok(hero.includes("LazyAddressAutocomplete"));
+  assert.equal(hero.includes("transactionType={tab"), false);
+  assert.ok(hero.includes('transactionType: "ALL"'));
+  assert.ok(hero.includes("routeFreeTextInventorySearch"));
+  assert.ok(hero.includes("Address, city, or MLS®"));
+
+  assert.ok(houzzat.includes('type Mode = "buy" | "rent" | "sell"'));
+  assert.ok(houzzat.includes("routeFreeTextInventorySearch"));
+  console.log("[hero] Signature Portal universal search PASS");
+}
+
 async function main() {
   testWordmarkRatio();
   testTemplateUsesWorkspaceLogo();
+  testUniversalHeroSearch();
   await testLightWordmarkFile();
   testOtherTemplatesUntouched();
   testEmailLayoutUntouched();

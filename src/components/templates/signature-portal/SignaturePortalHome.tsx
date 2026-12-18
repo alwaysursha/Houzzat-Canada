@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { HomeDeferredBody } from "@/components/home/HomeDeferredBody";
 import { SignaturePortalHeroSearch } from "@/components/templates/signature-portal/SignaturePortalHeroSearch";
 import { SignaturePortalMarketInsights } from "@/components/templates/signature-portal/SignaturePortalMarketInsights";
@@ -15,29 +16,34 @@ export function SignaturePortalHome({
   vowOnlyGuest: boolean;
 }) {
   const view = resolveSignaturePortalView(brand);
-  const subtitle =
-    view.tagline ||
-    `Homes, neighbourhoods, and market insights from ${view.name}.`;
 
   return (
     <div className="bg-[#F7F5F2] text-[#101B2D]">
-      <section className="relative min-h-[28rem] overflow-hidden">
+      <section className="relative isolate overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element -- optimized local hero */}
         <img
           src="/templates/signature-portal/hero-ontario-neighbourhood.webp"
           alt=""
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover object-[center_35%] sm:object-center"
           fetchPriority="high"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#142B42]/80 via-[#142B42]/45 to-[#142B42]/10" />
-        <div className="relative mx-auto flex max-w-[1600px] flex-col justify-end gap-6 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-          <div className="max-w-2xl text-white">
-            <h1 className="font-[family-name:var(--sp-font-head)] text-4xl font-semibold tracking-tight sm:text-5xl">
+        <div className="absolute inset-0 bg-gradient-to-r from-[#142B42]/88 via-[#142B42]/62 to-[#142B42]/38" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#142B42]/55 via-transparent to-[#142B42]/25" />
+        <div className="relative mx-auto flex w-full max-w-[1600px] flex-col items-center gap-5 px-4 py-12 sm:gap-6 sm:px-6 sm:py-16 lg:items-start lg:px-8 lg:py-20">
+          <div className="w-full max-w-3xl text-center text-white lg:text-left">
+            <h1 className="font-[family-name:var(--sp-font-head)] text-[clamp(1.85rem,5.4vw,3.35rem)] font-semibold leading-[1.15] tracking-tight">
               Find Your Next Home in Ontario
             </h1>
-            <p className="mt-3 max-w-xl text-base text-white/90">{subtitle}</p>
           </div>
-          <SignaturePortalHeroSearch />
+          <div className="flex w-full max-w-3xl flex-col items-stretch gap-3">
+            <SignaturePortalHeroSearch />
+            <Link
+              href="/home-valuation"
+              className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-[#D3B46D]/80 bg-[#142B42]/55 px-5 text-sm font-semibold tracking-wide text-[#F7F5F2] shadow-[0_8px_24px_rgb(16_27_45/18%)] backdrop-blur-sm hover:bg-[#142B42]/75 md:h-11 md:w-auto md:self-center lg:self-start"
+            >
+              What&apos;s My Home Worth?
+            </Link>
+          </div>
         </div>
       </section>
       <HomeDeferredBody
