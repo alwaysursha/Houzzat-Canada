@@ -1,10 +1,12 @@
 import { buildTenantThemeCss } from "@/lib/tenancy/brand-theme-css";
 import type { WorkspaceBrandColors } from "@/lib/tenancy/brand-dto";
 import { mixHexWithWhite } from "@/lib/tenancy/tenant-theme-tokens";
+import { SIGNATURE_PORTAL_HIGHLIGHT } from "@/lib/tenancy/templates/signature-portal-themes";
 import {
   AGENT_SIGNATURE_TEMPLATE_ID,
   DEFAULT_TEMPLATE_ID,
   TEAM_SIGNATURE_TEMPLATE_ID,
+  isSignaturePortalTemplateId,
   type ImplementedTemplateId,
 } from "@/lib/tenancy/templates";
 
@@ -38,6 +40,18 @@ export function TenantThemeStyle({
 }
 body{
 background:var(--as-surface);
+}
+`;
+  }
+  if (isSignaturePortalTemplateId(templateId)) {
+    css += `
+:root{
+--sp-highlight:${SIGNATURE_PORTAL_HIGHLIGHT};
+--mortgage-primary:${colors.primary};
+--mortgage-surface:${colors.surface};
+--mortgage-accent:${SIGNATURE_PORTAL_HIGHLIGHT};
+--mortgage-figure:${SIGNATURE_PORTAL_HIGHLIGHT};
+--mortgage-on-primary:#F7F5F2;
 }
 `;
   }

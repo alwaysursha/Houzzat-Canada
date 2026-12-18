@@ -9,6 +9,9 @@ import {
   type TemplateThemeDefinition,
 } from "./types";
 
+/** Decorative highlight for Signature Portal figures. Workspace colors still supply navy and ivory. */
+export const SIGNATURE_PORTAL_HIGHLIGHT = "#D3B46D";
+
 export const SIGNATURE_PORTAL_THEMES: readonly TemplateThemeDefinition[] = [
   {
     key: "semi-branded",

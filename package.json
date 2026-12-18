@@ -349,6 +349,7 @@
     "tenant-listing-popup-branding:selftest": "node --import tsx scripts/tenant-listing-popup-branding-selftest.ts",
     "tenant-favicon:selftest": "node --import tsx scripts/tenant-favicon-selftest.ts",
     "signature-portal-brand:selftest": "node --import tsx scripts/signature-portal-brand-selftest.ts",
+    "mortgage-centre:selftest": "node --import tsx scripts/mortgage-centre-selftest.ts",
     "houzzat-legacy-auth-regression:selftest": "node --import tsx scripts/houzzat-legacy-auth-regression-selftest.ts",
     "tenant-cutover-readiness:selftest": "node --import tsx scripts/tenant-cutover-readiness-selftest.ts",
     "tenant-lead-cutover-preflight:selftest": "node --import tsx scripts/tenant-lead-cutover-preflight-selftest.ts",

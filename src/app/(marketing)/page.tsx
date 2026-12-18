@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MlsDisclaimer } from "@/components/compliance/MlsDisclaimer";
+import { MortgageCentre } from "@/components/mortgage/MortgageCentre";
 import { HomeAreaRailLive } from "@/components/home/HomeAreaRailLive";
 import { HomeBrowseChips } from "@/components/home/HomeBrowseChips";
 import { HomeDeferredBody } from "@/components/home/HomeDeferredBody";
@@ -144,6 +145,10 @@ export default async function HomePage() {
             </Link>
           </div>
         </section>
+
+        <div className="max-w-xl">
+          <MortgageCentre compact />
+        </div>
 
         <MlsDisclaimer />
       </HomeDeferredBody>
