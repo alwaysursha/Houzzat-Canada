@@ -34,7 +34,19 @@ function universalSearchHref(href: string, query: string): string {
   return qs ? `${url.pathname}?${qs}` : url.pathname;
 }
 
-export function SignaturePortalHeroSearch() {
+const HERO_INPUT_CLASS =
+  "h-12 w-full rounded-xl border-0 bg-transparent !pl-11 !pr-10 text-base text-[#101B2D] shadow-none placeholder:text-[#5D6873] md:h-14 md:!pl-12";
+const HEADER_INPUT_CLASS =
+  "h-9 rounded-md border-0 bg-transparent !pl-10 !pr-9 text-[15px] text-[#101B2D] shadow-none placeholder:text-[#5D6873] focus-visible:ring-0";
+
+export function SignaturePortalHeroSearch({
+  appearance = "hero",
+  visible = true,
+}: {
+  appearance?: "hero" | "header";
+  /** Header search is hidden until the hero scrolls away. */
+  visible?: boolean;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<AutocompleteSuggestion | null>(null);
@@ -88,12 +100,18 @@ export function SignaturePortalHeroSearch() {
     void runSearch();
   }
 
+  const header = appearance === "header";
+
   return (
     <form
       onSubmit={onSubmit}
-      className="w-full rounded-2xl bg-white p-2 shadow-[0_10px_30px_rgb(16_27_45/18%)] sm:p-2.5"
+      className={
+        header
+          ? "flex w-full items-center gap-2 rounded-md border border-[#DADCE0] bg-white/95 p-1 shadow-sm"
+          : "w-full rounded-2xl bg-white p-2 shadow-[0_10px_30px_rgb(16_27_45/18%)] sm:p-2.5"
+      }
     >
-      <div className="flex flex-col gap-2 md:flex-row md:items-stretch">
+      <div className={header ? "contents" : "flex flex-col gap-2 md:flex-row md:items-stretch"}>
         <div className="min-w-0 flex-1">
           <LazyAddressAutocomplete
             initialQuery={query}
@@ -102,7 +120,7 @@ export function SignaturePortalHeroSearch() {
             placeholder="Address, city, or MLS®"
             iconClassName="text-ink/40"
             // Important left padding beats the shared field padding, which otherwise sits the text on the icon.
-            inputClassName="h-12 w-full rounded-xl border-0 bg-transparent !pl-11 !pr-10 text-base text-[#101B2D] shadow-none placeholder:text-[#5D6873] md:h-14 md:!pl-12"
+            inputClassName={header ? HEADER_INPUT_CLASS : HERO_INPUT_CLASS}
             onQueryChange={(value) => {
               setQuery(value);
               explicitPlaceRef.current = false;
@@ -125,7 +143,12 @@ export function SignaturePortalHeroSearch() {
         </div>
         <button
           type="submit"
-          className="h-12 w-full shrink-0 rounded-xl bg-[#142B42] px-6 text-sm font-semibold tracking-wide text-white hover:bg-[#203D58] md:h-auto md:w-auto md:min-w-[8.5rem] md:self-stretch"
+          tabIndex={header && !visible ? -1 : 0}
+          className={
+            header
+              ? "hidden h-9 shrink-0 rounded-md bg-[#142B42] px-4 text-sm font-semibold text-white hover:bg-[#203D58] sm:inline-flex"
+              : "h-12 w-full shrink-0 rounded-xl bg-[#142B42] px-6 text-sm font-semibold tracking-wide text-white hover:bg-[#203D58] md:h-auto md:w-auto md:min-w-[8.5rem] md:self-stretch"
+          }
         >
           Search
         </button>

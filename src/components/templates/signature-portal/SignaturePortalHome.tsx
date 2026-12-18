@@ -19,7 +19,7 @@ export function SignaturePortalHome({
 
   return (
     <div className="bg-[#F7F5F2] text-[#101B2D]">
-      <section className="relative isolate overflow-hidden">
+      <section id="home-hero" className="relative isolate overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element -- optimized local hero */}
         <img
           src="/templates/signature-portal/hero-ontario-neighbourhood.webp"

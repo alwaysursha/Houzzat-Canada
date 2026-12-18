@@ -71,6 +71,9 @@ function testTemplateUsesWorkspaceLogo() {
   assert.ok(header.includes("py-3"));
   assert.equal(header.includes("py-4"), false);
   assert.ok(header.includes("Buy"));
+  assert.ok(header.includes("duration-300 ease-out"));
+  assert.ok(header.includes("duration-200 ease-out"));
+  assert.ok(header.includes('appearance="header"'));
   assert.ok(header.includes("md:hidden"));
   assert.ok(header.includes("AuthOpenButton"));
   assert.equal(header.includes("/auth/sign-in"), false);
@@ -418,6 +421,7 @@ function testUniversalHeroSearch() {
   const houzzat = read("src/components/home/HomeHeroSearch.tsx");
 
   assert.ok(home.includes("Find Your Next Home in Ontario"));
+  assert.ok(home.includes('id="home-hero"'));
   assert.equal(home.includes("Search homes and connect with a local agent."), false);
   assert.equal(home.includes("{subtitle}"), false);
   assert.equal(home.includes("min-h-[28rem]"), false);
