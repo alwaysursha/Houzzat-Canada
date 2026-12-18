@@ -142,8 +142,9 @@ function testTemplateUsesWorkspaceLogo() {
   assert.ok(footer.includes("view.brokerageName"));
   assert.ok(auth.includes("isSignaturePortalTemplateId"));
   assert.ok(auth.includes('variant="auth"'));
-  assert.ok(auth.includes('surface="auth"'));
-  assert.ok(auth.includes("professionalIdentity.brokerage.logoUrl"));
+  assert.equal(auth.includes("SignaturePortalBrokerageMark"), false);
+  assert.equal(auth.includes('surface="auth"'), false);
+  assert.equal(auth.includes("professionalIdentity.brokerage.logoUrl"), false);
   assert.ok(auth.includes("TenantHeaderBrand"));
   assert.ok(about.includes('surface="about"'));
   assert.ok(about.includes("view.brokerage.logoUrl"));

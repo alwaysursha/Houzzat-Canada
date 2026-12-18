@@ -18,7 +18,6 @@ import { TourThisHomePrompt } from "@/components/auth/lead-funnel/TourThisHomePr
 import { SignInForm } from "@/components/auth/SignInForm";
 import { SignUpForm } from "@/components/auth/SignUpForm";
 import { SignaturePortalBrandLockup } from "@/components/templates/signature-portal/SignaturePortalBrandLockup";
-import { SignaturePortalBrokerageMark } from "@/components/templates/signature-portal/SignaturePortalBrokerageMark";
 import { TenantHeaderBrand } from "@/components/tenancy/TenantHeaderBrand";
 import { HIGH_OCTANE_STAGING_WORKSPACE_SLUG } from "@/lib/tenancy/templates/high-octane-staging-slug";
 import {
@@ -355,30 +354,15 @@ function AuthModalPanel({
                     className="block h-8 w-auto max-w-full object-contain object-left sm:h-9"
                   />
                 ) : isSignaturePortalTemplateId(brand?.templateId) ? (
-                  <div className="flex flex-col items-start gap-2">
-                    <SignaturePortalBrandLockup
-                      name={brand?.displayName?.trim() || ""}
-                      logoUrl={brand?.logoUrl ?? null}
-                      displaySrc={signaturePortalLogoDisplaySrc(
-                        brand?.logoUrl ?? null,
-                        brand?.version ?? 0,
-                      )}
-                      variant="auth"
-                    />
-                    <SignaturePortalBrokerageMark
-                      logoUrl={
-                        brand?.professionalIdentity.brokerage.logoUrl ??
-                        brand?.brokerageLogoUrl ??
-                        null
-                      }
-                      name={
-                        brand?.professionalIdentity.brokerage.name ??
-                        brand?.agent?.brokerageName ??
-                        null
-                      }
-                      surface="auth"
-                    />
-                  </div>
+                  <SignaturePortalBrandLockup
+                    name={brand?.displayName?.trim() || ""}
+                    logoUrl={brand?.logoUrl ?? null}
+                    displaySrc={signaturePortalLogoDisplaySrc(
+                      brand?.logoUrl ?? null,
+                      brand?.version ?? 0,
+                    )}
+                    variant="auth"
+                  />
                 ) : (
                   <TenantHeaderBrand
                     displayName={brand?.displayName?.trim() || ""}
