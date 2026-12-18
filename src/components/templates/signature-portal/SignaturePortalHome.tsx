@@ -1,7 +1,7 @@
 import { HomeDeferredBody } from "@/components/home/HomeDeferredBody";
 import { SignaturePortalHeroSearch } from "@/components/templates/signature-portal/SignaturePortalHeroSearch";
 import { SignaturePortalMarketInsights } from "@/components/templates/signature-portal/SignaturePortalMarketInsights";
-import { SignaturePortalMortgageCalculator } from "@/components/templates/signature-portal/SignaturePortalMortgageCalculator";
+import { MortgageCentre } from "@/components/mortgage/MortgageCentre";
 import { SignaturePortalNeighbourhoods } from "@/components/templates/signature-portal/SignaturePortalNeighbourhoods";
 import { SignaturePortalTools } from "@/components/templates/signature-portal/SignaturePortalTools";
 import type { MarketingPresentationBrand } from "@/lib/tenancy/marketing-presentation-brand";
@@ -74,7 +74,7 @@ export function SignaturePortalHome({
                 </button>
               </form>
             </section>
-            <SignaturePortalMortgageCalculator />
+            <MortgageCentre compact />
           </div>
           <SignaturePortalTools view={view} />
         </div>

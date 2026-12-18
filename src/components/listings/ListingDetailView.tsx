@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bath, Bed, Car, Maximize2, Megaphone, ArrowDown, ArrowUp } from "lucide-react";
 import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { useTemplatePresentation } from "@/components/templates/TemplatePresentationProvider";
-import { SignaturePortalMortgageCalculator } from "@/components/templates/signature-portal/SignaturePortalMortgageCalculator";
+import { MortgageCentre } from "@/components/mortgage/MortgageCentre";
 import { ListingNotesPanel } from "@/components/account/ListingNotesPanel";
 import { ListingDetailFooter } from "@/components/listings/ListingDetailFooter";
 import { SavedSearchChipBar } from "@/components/account/SavedSearchChipBar";
@@ -666,11 +666,30 @@ export function ListingDetailView({
             agent={publicAgent}
             presentation={signaturePortal ? "signature-portal" : "default"}
           />
-          {signaturePortal ? (
-            <SignaturePortalMortgageCalculator
-              homePrice={
-                isOnMarketListingStatus(listing.status) ? listing.listPrice : null
+          {listing.transactionType !== "LEASE" && listing.listPrice > 0 ? (
+            <MortgageCentre
+              key={listing.mlsNumber}
+              compact
+              price={listing.listPrice}
+              annualPropertyTax={
+                !detailsLocked && listing.taxes != null && listing.taxes > 0
+                  ? listing.taxes
+                  : undefined
               }
+              condoFee={
+                !detailsLocked &&
+                listing.maintenanceFee != null &&
+                listing.maintenanceFee > 0
+                  ? listing.maintenanceFee
+                  : undefined
+              }
+              sourcedTax={!detailsLocked && listing.taxes != null && listing.taxes > 0}
+              sourcedCondo={
+                !detailsLocked &&
+                listing.maintenanceFee != null &&
+                listing.maintenanceFee > 0
+              }
+              toronto={listing.city.trim().toLowerCase() === "toronto"}
             />
           ) : null}
           <ListingQaPanel
