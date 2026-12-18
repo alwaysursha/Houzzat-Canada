@@ -1,6 +1,5 @@
+import { HOUZZATPRO_PLATFORM_URL } from "@/lib/tenancy/platform-footer";
 import styles from "./royal-collection.module.css";
-
-const HOUZZATPRO_HOME = "https://houzzatpro.com";
 
 /** Discreet platform credit for every Royal Collection tenant footer. */
 export function RoyalCollectionPlatformAttribution() {
@@ -9,7 +8,7 @@ export function RoyalCollectionPlatformAttribution() {
       <span className={styles.platformAttributionMuted}>Powered by </span>
       <a
         className={styles.platformAttributionLink}
-        href={HOUZZATPRO_HOME}
+        href={HOUZZATPRO_PLATFORM_URL}
         target="_blank"
         rel="noreferrer"
       >

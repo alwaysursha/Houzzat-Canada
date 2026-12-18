@@ -625,7 +625,8 @@ const attribution = read(
 assert.ok(footer.includes("RoyalCollectionPlatformAttribution"));
 assert.ok(footer.includes("MlsDisclaimer"));
 assert.ok(attribution.includes("Powered by"));
-assert.ok(attribution.includes("https://houzzatpro.com"));
+assert.ok(attribution.includes("HOUZZATPRO_PLATFORM_URL"));
+assert.equal(attribution.includes("https://houzzatpro.com"), false);
 assert.ok(attribution.includes("HouzzatPRO.com"));
 assert.equal(
   read("src/components/site/SiteFooter.tsx").includes(

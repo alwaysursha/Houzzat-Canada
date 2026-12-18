@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { formatPhoneDisplay } from "@/lib/phone/format";
+import {
+  HOUZZATPRO_PLATFORM_URL,
+  POWERED_BY_HOUZZATPRO_LABEL,
+} from "@/lib/tenancy/platform-footer";
 import type { PrestigeCollectionView } from "@/lib/tenancy/templates/resolve-prestige-collection-view";
 import styles from "./prestige-collection.module.css";
 
@@ -93,7 +97,9 @@ export function PrestigeCollectionFooter({ view }: { view: PrestigeCollectionVie
           <span>Listings appear when an authorized feed is connected.</span>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
-          <span>Powered by HouzzatPRO</span>
+          <a href={HOUZZATPRO_PLATFORM_URL} rel="noopener noreferrer">
+            {POWERED_BY_HOUZZATPRO_LABEL}
+          </a>
         </div>
       </div>
     </footer>
