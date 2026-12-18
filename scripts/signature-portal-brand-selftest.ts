@@ -438,6 +438,10 @@ function testUniversalHeroSearch() {
   assert.ok(hero.includes('transactionType: "ALL"'));
   assert.ok(hero.includes("routeFreeTextInventorySearch"));
   assert.ok(hero.includes("Address, city, or MLS®"));
+  assert.ok(hero.includes("!pl-11"));
+  assert.ok(hero.includes("md:!pl-12"));
+  assert.equal(hero.includes("px-3"), false);
+  assert.equal(hero.includes("md:px-4"), false);
 
   assert.ok(houzzat.includes('type Mode = "buy" | "rent" | "sell"'));
   assert.ok(houzzat.includes("routeFreeTextInventorySearch"));
