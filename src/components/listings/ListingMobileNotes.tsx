@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { PenLine, X } from "lucide-react";
 import { ListingNotesPanel } from "@/components/account/ListingNotesPanel";
 import {
@@ -28,7 +29,12 @@ export function ListingMobileNotes({
   const titleId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const visible = useScrollFabVisible();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!visible) setOpen(false);
@@ -60,13 +66,13 @@ export function ListingMobileNotes({
     };
   }, [open]);
 
-  return (
+  const panel = (
     <div
       ref={rootRef}
       aria-hidden={!visible}
       className={cn(
-        "fixed right-4 z-40 flex flex-col items-end gap-2 md:hidden sm:right-6",
-        // Above listing action bar + bottom nav + scroll-to-top (size-10 + gap).
+        "fixed right-4 z-[70] flex flex-col items-end gap-2 md:hidden sm:right-6",
+        // Above the action cluster, mobile menu, and scroll-to-top.
         "bottom-[calc(var(--mobile-bottom-nav,0px)+4.75rem+2.75rem)]",
         SCROLL_FAB_FADE_TRANSITION,
         scrollFabFadeClass(visible),
@@ -125,4 +131,7 @@ export function ListingMobileNotes({
       </button>
     </div>
   );
+
+  if (mounted) return createPortal(panel, document.body);
+  return panel;
 }

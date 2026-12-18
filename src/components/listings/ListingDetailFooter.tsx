@@ -58,7 +58,10 @@ export function ListingDetailFooter({
       </div>
       {isListingSheet ? (
         signaturePortal && chromeBrand ? (
-          <SignaturePortalFooter view={resolveSignaturePortalView(chromeBrand)} />
+          <SignaturePortalFooter
+            view={resolveSignaturePortalView(chromeBrand)}
+            mobileClearance
+          />
         ) : (
           <SiteFooter embedded chromeBrand={chromeBrand ?? undefined} />
         )

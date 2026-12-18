@@ -109,9 +109,16 @@ export function MarketingBelowHeader({
           {prestigeCollection && pathname !== "/" && !immersive ? <PrestigePageBanner /> : null}
           {children}
         </main>
-        {/* Bottom-nav clearance after footer — not on main (avoids a blank band above the footer). */}
+        {/* Bottom-nav clearance after footer — not on main (avoids a blank band above the footer).
+            Listing pages put that clearance inside the footer so no blank band follows it. */}
         {showFooter ? (
-          <div className="pb-[calc(var(--mobile-bottom-nav,0px)+var(--rc-concierge-bar,0px))] md:pb-0">
+          <div
+            className={
+              signaturePortal && pathname.startsWith("/listing")
+                ? "pb-0"
+                : "pb-[calc(var(--mobile-bottom-nav,0px)+var(--rc-concierge-bar,0px))] md:pb-0"
+            }
+          >
             {!isAgentSignatureTemplateId(chromeBrand.templateId) &&
             !isTeamSignatureTemplateId(chromeBrand.templateId) &&
             !isRoyalCollectionOneTemplateId(chromeBrand.templateId) &&
@@ -134,7 +141,10 @@ export function MarketingBelowHeader({
                 fallbackCities={cities}
               />
             ) : isSignaturePortalTemplateId(chromeBrand.templateId) ? (
-              <SignaturePortalFooter view={resolveSignaturePortalView(chromeBrand)} />
+              <SignaturePortalFooter
+                view={resolveSignaturePortalView(chromeBrand)}
+                mobileClearance={pathname.startsWith("/listing")}
+              />
             ) : (
               <SiteFooter chromeBrand={chromeBrand} />
             )}
