@@ -22,6 +22,10 @@ import { useRoutePlanner } from "@/components/route-planner/RoutePlannerProvider
 import { useClientAccess } from "@/hooks/use-client-access";
 import { Button } from "@/components/ui/button";
 import { flyRouteToPlanner } from "@/lib/fly-to-route-planner";
+import {
+  visibleMobileBottomNavRect,
+  visualViewportBottom,
+} from "@/lib/mobile/visual-viewport-bottom";
 import { SITE_MESSAGES } from "@/lib/site-messages";
 import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { cn } from "@/lib/utils";
@@ -107,17 +111,6 @@ export function ListingMobileActionBar({
   }, []);
 
   useEffect(() => {
-    function mobileMenu(): HTMLElement | null {
-      const menus = document.querySelectorAll<HTMLElement>(
-        'nav[aria-label="Mobile"]',
-      );
-      for (const menu of menus) {
-        const style = getComputedStyle(menu);
-        if (style.position === "fixed" && style.display !== "none") return menu;
-      }
-      return null;
-    }
-
     function padBottomPx(): number {
       const probe = document.createElement("div");
       probe.style.cssText =
@@ -129,46 +122,59 @@ export function ListingMobileActionBar({
     }
 
     function sync() {
-      const viewport = window.visualViewport;
-      const visualBottom = viewport
-        ? viewport.offsetTop + viewport.height
-        : window.innerHeight;
+      const visualBottom = visualViewportBottom();
       const visualGap = Math.max(0, window.innerHeight - visualBottom);
-      const menu = mobileMenu();
-      const rect = menu?.getBoundingClientRect();
-      const menuOnScreen = Boolean(
-        menu &&
-          rect &&
-          rect.height > 8 &&
-          rect.top < visualBottom - 4 &&
-          rect.bottom > visualBottom - rect.height - 8,
-      );
+      const rect = visibleMobileBottomNavRect();
+      const menuOnScreen = Boolean(rect);
       setHasBottomNav(menuOnScreen);
-      if (menuOnScreen && rect) {
+      if (rect) {
         setBottomPx(Math.max(8, window.innerHeight - rect.top + 8));
         return;
       }
       setBottomPx(visualGap + padBottomPx() + 8);
     }
 
-    sync();
-    const frame = window.requestAnimationFrame(sync);
-    const timer = window.setTimeout(sync, 320);
-    const mo = new MutationObserver(sync);
+    let scheduled = 0;
+    function scheduleSync() {
+      if (scheduled) return;
+      scheduled = window.requestAnimationFrame(() => {
+        scheduled = 0;
+        sync();
+        const nav = document.querySelector<HTMLElement>(
+          'nav[aria-label="Mobile"]',
+        );
+        if (nav && !nav.closest("header")) resizeObserver.observe(nav);
+      });
+    }
+
+    const resizeObserver = new ResizeObserver(scheduleSync);
+    function syncAndWatch() {
+      sync();
+      const nav = document.querySelector<HTMLElement>(
+        'nav[aria-label="Mobile"]',
+      );
+      if (nav && !nav.closest("header")) resizeObserver.observe(nav);
+    }
+    syncAndWatch();
+    const frame = window.requestAnimationFrame(syncAndWatch);
+    const timer = window.setTimeout(syncAndWatch, 320);
+    const mo = new MutationObserver(scheduleSync);
     mo.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-mobile-bottom-nav"],
     });
-    window.addEventListener("resize", sync);
-    window.visualViewport?.addEventListener("resize", sync);
-    window.visualViewport?.addEventListener("scroll", sync);
+    window.addEventListener("resize", scheduleSync);
+    window.visualViewport?.addEventListener("resize", scheduleSync);
+    window.visualViewport?.addEventListener("scroll", scheduleSync);
     return () => {
       window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(scheduled);
       window.clearTimeout(timer);
       mo.disconnect();
-      window.removeEventListener("resize", sync);
-      window.visualViewport?.removeEventListener("resize", sync);
-      window.visualViewport?.removeEventListener("scroll", sync);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", scheduleSync);
+      window.visualViewport?.removeEventListener("resize", scheduleSync);
+      window.visualViewport?.removeEventListener("scroll", scheduleSync);
     };
   }, []);
 
@@ -181,6 +187,7 @@ export function ListingMobileActionBar({
 
   const cluster = (
     <div
+      data-listing-mobile-actions=""
       data-prestige-listing={prestigeListing ? "" : undefined}
       className={cn(
         // Docked to the visible bottom. Menu stays z-57 when it is on screen.

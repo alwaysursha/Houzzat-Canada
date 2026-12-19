@@ -43,6 +43,7 @@ import {
 import { parseHomepagePersonalizationQuery } from "@/lib/listings/homepage-personalization";
 import { resolveAppShell } from "@/lib/mobile/app-shell";
 import { scheduleAfterFirstPaint } from "@/lib/mobile/schedule-idle";
+import { visualViewportBottomInset } from "@/lib/mobile/visual-viewport-bottom";
 import { acquireScrollLock } from "@/lib/scroll-lock";
 import { cn } from "@/lib/utils";
 import royalNav from "./mobile-bottom-nav-royal.module.css";
@@ -101,6 +102,7 @@ export function MobileBottomNav({
   const [pressedTab, setPressedTab] = useState<string | null>(null);
   const moreHistoryPushedRef = useRef(false);
   const searchPrefetchedRef = useRef(false);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,12 +127,29 @@ export function MobileBottomNav({
       root.dataset.mobileBottomNav = "0";
       return;
     }
-    root.style.setProperty(
-      "--mobile-bottom-nav",
-      `calc(${BOTTOM_NAV_HEIGHT} + env(safe-area-inset-bottom, 0px))`,
-    );
-    root.dataset.mobileBottomNav = "1";
+
+    function sync() {
+      const inset = visualViewportBottomInset();
+      const nav = navRef.current;
+      if (nav) nav.style.bottom = inset > 0 ? `${inset}px` : "";
+      root.style.setProperty(
+        "--mobile-bottom-nav",
+        inset > 0
+          ? `calc(${BOTTOM_NAV_HEIGHT} + env(safe-area-inset-bottom, 0px) + ${inset}px)`
+          : `calc(${BOTTOM_NAV_HEIGHT} + env(safe-area-inset-bottom, 0px))`,
+      );
+      root.dataset.mobileBottomNav = "1";
+    }
+
+    sync();
+    window.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("scroll", sync);
     return () => {
+      window.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("scroll", sync);
+      if (navRef.current) navRef.current.style.bottom = "";
       root.style.setProperty("--mobile-bottom-nav", "0px");
       root.dataset.mobileBottomNav = "0";
     };
@@ -318,6 +337,7 @@ export function MobileBottomNav({
       ) : null}
 
       <nav
+        ref={navRef}
         aria-label="Mobile"
         data-prestige-nav={prestige ? "" : undefined}
         className={cn(
