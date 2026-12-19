@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Bell, CalendarDays, Search } from "lucide-react";
 import { WatchAreaButton } from "@/components/account/WatchAreaButton";
@@ -65,6 +66,8 @@ export function ListingMobileActionBar({
   const routeButtonRef = useRef<HTMLButtonElement>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [hasBottomNav, setHasBottomNav] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [bottomPx, setBottomPx] = useState<number | null>(null);
   const authCallbackUrl = callbackPath ?? `/listing/${mlsNumber}`;
   const {
     watching,
@@ -100,16 +103,73 @@ export function ListingMobileActionBar({
   }, [inactive, mlsNumber]);
 
   useEffect(() => {
-    function sync() {
-      setHasBottomNav(document.documentElement.dataset.mobileBottomNav === "1");
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    function mobileMenu(): HTMLElement | null {
+      const menus = document.querySelectorAll<HTMLElement>(
+        'nav[aria-label="Mobile"]',
+      );
+      for (const menu of menus) {
+        const style = getComputedStyle(menu);
+        if (style.position === "fixed" && style.display !== "none") return menu;
+      }
+      return null;
     }
+
+    function padBottomPx(): number {
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "position:absolute;visibility:hidden;pointer-events:none;height:var(--listing-action-pad-bottom)";
+      document.body.appendChild(probe);
+      const height = probe.getBoundingClientRect().height;
+      probe.remove();
+      return height;
+    }
+
+    function sync() {
+      const viewport = window.visualViewport;
+      const visualBottom = viewport
+        ? viewport.offsetTop + viewport.height
+        : window.innerHeight;
+      const visualGap = Math.max(0, window.innerHeight - visualBottom);
+      const menu = mobileMenu();
+      const rect = menu?.getBoundingClientRect();
+      const menuOnScreen = Boolean(
+        menu &&
+          rect &&
+          rect.height > 8 &&
+          rect.top < visualBottom - 4 &&
+          rect.bottom > visualBottom - rect.height - 8,
+      );
+      setHasBottomNav(menuOnScreen);
+      if (menuOnScreen && rect) {
+        setBottomPx(Math.max(8, window.innerHeight - rect.top + 8));
+        return;
+      }
+      setBottomPx(visualGap + padBottomPx() + 8);
+    }
+
     sync();
+    const frame = window.requestAnimationFrame(sync);
+    const timer = window.setTimeout(sync, 320);
     const mo = new MutationObserver(sync);
     mo.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-mobile-bottom-nav"],
     });
-    return () => mo.disconnect();
+    window.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("scroll", sync);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      mo.disconnect();
+      window.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("scroll", sync);
+    };
   }, []);
 
   const prestigeListing = usePrestigeCollectionSkin();
@@ -119,19 +179,19 @@ export function ListingMobileActionBar({
   const watchSegment =
     segment === "COMMERCIAL" ? "COMMERCIAL" : ("RESIDENTIAL" as const);
 
-  return (
-    <>
-      <div
-        data-prestige-listing={prestigeListing ? "" : undefined}
-        className={cn(
-          // Right-side cluster, just above the mobile menu. Menu stays z-57.
-          "fixed right-3 z-[46] flex w-max max-w-[calc(100%-1.5rem)] items-center gap-2 md:hidden",
-          "rounded-2xl border border-line/80 bg-surface/95 p-2 shadow-[0_8px_24px_-12px_rgba(20,32,28,0.35)]",
-          hasBottomNav
-            ? "bottom-[calc(var(--mobile-bottom-nav,0px)+0.5rem)]"
-            : "bottom-[calc(var(--mobile-bottom-nav,0px)+var(--listing-action-pad-bottom)+0.5rem)]",
-        )}
-      >
+  const cluster = (
+    <div
+      data-prestige-listing={prestigeListing ? "" : undefined}
+      className={cn(
+        // Docked to the visible bottom. Menu stays z-57 when it is on screen.
+        "fixed right-3 z-[46] flex w-max max-w-[calc(100%-1.5rem)] items-center gap-2 md:hidden",
+        "rounded-2xl border border-line/80 bg-surface/95 p-2 shadow-[0_8px_24px_-12px_rgba(20,32,28,0.35)]",
+        hasBottomNav
+          ? "bottom-[calc(var(--mobile-bottom-nav,0px)+0.5rem)]"
+          : "bottom-[calc(var(--listing-action-pad-bottom)+0.5rem)]",
+      )}
+      style={bottomPx == null ? undefined : { bottom: bottomPx }}
+    >
           {inactive ? (
             <>
               {city ? (
@@ -261,7 +321,12 @@ export function ListingMobileActionBar({
               </Button>
             </>
           )}
-      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {mounted ? createPortal(cluster, document.body) : cluster}
 
       {!inactive ? (
         <ViewingBookingModal
