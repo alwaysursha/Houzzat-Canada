@@ -9,6 +9,10 @@ import {
   scrollFabFadeClass,
   useScrollFabVisible,
 } from "@/hooks/use-scroll-fab-visible";
+import {
+  visibleMobileBottomNavRect,
+  visualViewportBottom,
+} from "@/lib/mobile/visual-viewport-bottom";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,11 +34,50 @@ export function ListingMobileNotes({
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [bottomPx, setBottomPx] = useState<number | null>(null);
   const visible = useScrollFabVisible();
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    function sync() {
+      const visualBottom = visualViewportBottom();
+      const visualGap = Math.max(0, window.innerHeight - visualBottom);
+      const navRect = visibleMobileBottomNavRect();
+      const actions = document.querySelector<HTMLElement>(
+        "[data-listing-mobile-actions]",
+      );
+      const actionsRect = actions?.getBoundingClientRect();
+      // Stay above the action cluster and the scroll-to-top button.
+      if (actionsRect && actionsRect.height > 8) {
+        setBottomPx(Math.max(8, window.innerHeight - actionsRect.top + 52));
+        return;
+      }
+      if (navRect) {
+        setBottomPx(Math.max(8, window.innerHeight - navRect.top + 120));
+        return;
+      }
+      setBottomPx(visualGap + 120);
+    }
+
+    sync();
+    const frame = window.requestAnimationFrame(sync);
+    const timer = window.setTimeout(sync, 320);
+    window.addEventListener("resize", sync);
+    window.addEventListener("scroll", sync, { passive: true });
+    window.visualViewport?.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("scroll", sync);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("scroll", sync);
+      window.visualViewport?.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("scroll", sync);
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) setOpen(false);
@@ -71,12 +114,13 @@ export function ListingMobileNotes({
       ref={rootRef}
       aria-hidden={!visible}
       className={cn(
-        "fixed right-4 z-[70] flex flex-col items-end gap-2 md:hidden sm:right-6",
-        // Above the action cluster, mobile menu, and scroll-to-top.
+        "fixed right-4 z-[80] flex flex-col items-end gap-2 md:hidden sm:right-6",
+        // Above the action cluster, mobile menu, footer, and scroll-to-top.
         "bottom-[calc(var(--mobile-bottom-nav,0px)+4.75rem+2.75rem)]",
         SCROLL_FAB_FADE_TRANSITION,
         scrollFabFadeClass(visible),
       )}
+      style={bottomPx == null ? undefined : { bottom: bottomPx }}
     >
       {open ? (
         <div
