@@ -15,6 +15,8 @@ const detail = read("src/components/listings/ListingDetailView.tsx");
 const host = read("src/components/mobile/ListingSheetHost.tsx");
 const menu = read("src/components/listings/ListingMobileSideMenu.tsx");
 const bar = read("src/components/listings/ListingMobileActionBar.tsx");
+const nav = read("src/components/site/MobileBottomNav.tsx");
+const notes = read("src/components/listings/ListingMobileNotes.tsx");
 const panel = read("src/components/listings/ViewingRequestPanel.tsx");
 const form = read("src/components/listings/LeadRequestForm.tsx");
 
@@ -82,7 +84,15 @@ assert.ok(bar.includes("md:hidden"));
 assert.ok(bar.includes("Book a viewing"));
 assert.ok(bar.includes("Watch this area"));
 assert.ok(bar.includes("Find similar homes"));
+assert.ok(bar.includes("inset-x-0"));
+assert.ok(bar.includes("mx-auto"));
+assert.ok(bar.includes("listingMobileChromePortalRoot"));
+assert.equal(bar.includes("fixed right-3"), false);
 assert.equal(bar.includes("peekLeadRequestEntry"), false);
+assert.ok(nav.includes("isListingDetailPathname"));
+assert.ok(nav.includes("subscribeListingSheet"));
+assert.ok(nav.includes("listingSheetOpen"));
+assert.ok(notes.includes("listingMobileChromePortalRoot"));
 
 assert.ok(panel.includes("Ask about this home"));
 assert.ok(panel.includes("Request Tour"));

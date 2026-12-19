@@ -22,10 +22,8 @@ import { useRoutePlanner } from "@/components/route-planner/RoutePlannerProvider
 import { useClientAccess } from "@/hooks/use-client-access";
 import { Button } from "@/components/ui/button";
 import { flyRouteToPlanner } from "@/lib/fly-to-route-planner";
-import {
-  visibleMobileBottomNavRect,
-  visualViewportBottom,
-} from "@/lib/mobile/visual-viewport-bottom";
+import { listingMobileChromePortalRoot } from "@/lib/mobile/listing-mobile-chrome";
+import { visualViewportBottom } from "@/lib/mobile/visual-viewport-bottom";
 import { SITE_MESSAGES } from "@/lib/site-messages";
 import { usePrestigeCollectionSkin } from "@/components/templates/prestige-collection/use-prestige-search-skin";
 import { cn } from "@/lib/utils";
@@ -69,7 +67,6 @@ export function ListingMobileActionBar({
   const onTour = routePlanner?.isOnTour(mlsNumber) ?? false;
   const routeButtonRef = useRef<HTMLButtonElement>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [hasBottomNav, setHasBottomNav] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [bottomPx, setBottomPx] = useState<number | null>(null);
   const authCallbackUrl = callbackPath ?? `/listing/${mlsNumber}`;
@@ -124,14 +121,7 @@ export function ListingMobileActionBar({
     function sync() {
       const visualBottom = visualViewportBottom();
       const visualGap = Math.max(0, window.innerHeight - visualBottom);
-      const rect = visibleMobileBottomNavRect();
-      const menuOnScreen = Boolean(rect);
-      setHasBottomNav(menuOnScreen);
-      if (rect) {
-        setBottomPx(Math.max(8, window.innerHeight - rect.top + 8));
-        return;
-      }
-      setBottomPx(visualGap + padBottomPx() + 8);
+      setBottomPx(visualGap + padBottomPx());
     }
 
     let scheduled = 0;
@@ -140,29 +130,12 @@ export function ListingMobileActionBar({
       scheduled = window.requestAnimationFrame(() => {
         scheduled = 0;
         sync();
-        const nav = document.querySelector<HTMLElement>(
-          'nav[aria-label="Mobile"]',
-        );
-        if (nav && !nav.closest("header")) resizeObserver.observe(nav);
       });
     }
 
-    const resizeObserver = new ResizeObserver(scheduleSync);
-    function syncAndWatch() {
-      sync();
-      const nav = document.querySelector<HTMLElement>(
-        'nav[aria-label="Mobile"]',
-      );
-      if (nav && !nav.closest("header")) resizeObserver.observe(nav);
-    }
-    syncAndWatch();
-    const frame = window.requestAnimationFrame(syncAndWatch);
-    const timer = window.setTimeout(syncAndWatch, 320);
-    const mo = new MutationObserver(scheduleSync);
-    mo.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-mobile-bottom-nav"],
-    });
+    sync();
+    const frame = window.requestAnimationFrame(sync);
+    const timer = window.setTimeout(sync, 320);
     window.addEventListener("resize", scheduleSync);
     window.visualViewport?.addEventListener("resize", scheduleSync);
     window.visualViewport?.addEventListener("scroll", scheduleSync);
@@ -170,8 +143,6 @@ export function ListingMobileActionBar({
       window.cancelAnimationFrame(frame);
       window.cancelAnimationFrame(scheduled);
       window.clearTimeout(timer);
-      mo.disconnect();
-      resizeObserver.disconnect();
       window.removeEventListener("resize", scheduleSync);
       window.visualViewport?.removeEventListener("resize", scheduleSync);
       window.visualViewport?.removeEventListener("scroll", scheduleSync);
@@ -190,12 +161,10 @@ export function ListingMobileActionBar({
       data-listing-mobile-actions=""
       data-prestige-listing={prestigeListing ? "" : undefined}
       className={cn(
-        // Docked to the visible bottom. Menu stays z-57 when it is on screen.
-        "fixed right-3 z-[46] flex w-max max-w-[calc(100%-1.5rem)] items-center gap-2 md:hidden",
+        // Centred on the visible bottom. Listing pages hide the consumer menu.
+        "fixed inset-x-0 z-[46] mx-auto flex w-max max-w-[calc(100%-1.5rem)] items-center gap-2 md:hidden",
         "rounded-2xl border border-line/80 bg-surface/95 p-2 shadow-[0_8px_24px_-12px_rgba(20,32,28,0.35)]",
-        hasBottomNav
-          ? "bottom-[calc(var(--mobile-bottom-nav,0px)+0.5rem)]"
-          : "bottom-[calc(var(--listing-action-pad-bottom)+0.5rem)]",
+        "bottom-[var(--listing-action-pad-bottom)]",
       )}
       style={bottomPx == null ? undefined : { bottom: bottomPx }}
     >
@@ -333,7 +302,7 @@ export function ListingMobileActionBar({
 
   return (
     <>
-      {mounted ? createPortal(cluster, document.body) : cluster}
+      {mounted ? createPortal(cluster, listingMobileChromePortalRoot()) : cluster}
 
       {!inactive ? (
         <ViewingBookingModal

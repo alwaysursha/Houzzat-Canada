@@ -42,6 +42,8 @@ import {
 } from "@/lib/tenancy/templates";
 import { parseHomepagePersonalizationQuery } from "@/lib/listings/homepage-personalization";
 import { resolveAppShell } from "@/lib/mobile/app-shell";
+import { isListingDetailPathname } from "@/lib/mobile/listing-mobile-chrome";
+import { subscribeListingSheet } from "@/lib/mobile/listing-sheet-store";
 import { scheduleAfterFirstPaint } from "@/lib/mobile/schedule-idle";
 import { visualViewportBottomInset } from "@/lib/mobile/visual-viewport-bottom";
 import { acquireScrollLock } from "@/lib/scroll-lock";
@@ -65,8 +67,9 @@ function isAccountHref(href: string) {
  * Mobile consumer shell: Home / Search / More / Account.
  * Moves account tools out of the tall sticky top strip.
  *
- * Shell renders immediately (loading + guest + consumer). Hidden only once
- * session confirms ADMIN/AGENT. Signed-in Account uses a full document load
+ * Shell renders immediately (loading + guest + consumer + staff on the public
+ * site). Hidden in the HouzzatPro native shell, on listing detail pages, and
+ * while a listing popup is open. Signed-in Account uses a full document load
  * so Capacitor avoids soft RSC into the force-dynamic account layout.
  * Signed-out Account opens the auth modal on the current page.
  */
@@ -77,9 +80,8 @@ export function MobileBottomNav({
   cities?: string[];
   chromeBrand?: MarketingChromeBrand;
 }) {
-  const { status, data } = useSession();
+  const { status } = useSession();
   const { openAuth } = useAuthModal();
-  const role = data?.user?.role;
   const pathname = usePathname() || "/";
   const router = useRouter();
   const menuId = useId();
@@ -93,6 +95,7 @@ export function MobileBottomNav({
     query: Record<string, unknown>;
   } | null>(null);
   const [houzzatProShell, setHouzzatProShell] = useState(false);
+  const [listingSheetOpen, setListingSheetOpen] = useState(false);
   const accountLabel = chromeBrand
     ? tenantAccountLabel(chromeBrand)
     : "Your Houzzat";
@@ -114,11 +117,17 @@ export function MobileBottomNav({
     };
   }, []);
 
-  const isStaff =
-    status === "authenticated" &&
-    (role === "ADMIN" || role === "AGENT");
+  const listingDetail = isListingDetailPathname(pathname);
   // HouzzatPro launches into staff chrome — never show consumer bottom tabs.
-  const visible = !isStaff && !houzzatProShell;
+  // Listing pages and listing popups use the property action panel instead.
+  const visible =
+    !houzzatProShell && !listingDetail && !listingSheetOpen;
+
+  useEffect(() => {
+    return subscribeListingSheet((state) => {
+      setListingSheetOpen(Boolean(state.href));
+    });
+  }, []);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
