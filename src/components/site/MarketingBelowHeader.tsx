@@ -116,7 +116,9 @@ export function MarketingBelowHeader({
             className={
               signaturePortal && pathname.startsWith("/listing")
                 ? "pb-0"
-                : "pb-[calc(var(--mobile-bottom-nav,0px)+var(--rc-concierge-bar,0px))] md:pb-0"
+                : pathname.startsWith("/listing")
+                  ? "pb-[calc(4.5rem+var(--listing-action-pad-bottom,0px)+var(--rc-concierge-bar,0px))] md:pb-0"
+                  : "pb-[calc(var(--mobile-bottom-nav,0px)+var(--rc-concierge-bar,0px))] md:pb-0"
             }
           >
             {!isAgentSignatureTemplateId(chromeBrand.templateId) &&

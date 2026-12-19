@@ -55,7 +55,7 @@ export function SignaturePortalFooter({
       className={cn(
         "bg-[#142B42] text-white",
         mobileClearance &&
-          "max-md:pb-[calc(var(--mobile-bottom-nav,0px)+4.5rem)]",
+          "max-md:pb-[calc(var(--mobile-bottom-nav,0px)+4.5rem+var(--listing-action-pad-bottom,0px))]",
       )}
     >
       <div className="mx-auto grid max-w-[1600px] gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:px-8">
