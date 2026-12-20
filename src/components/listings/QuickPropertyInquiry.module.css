@@ -1,0 +1,144 @@
+.card {
+  --qi-surface: var(--inquiry-surface, var(--surface, #ffffff));
+  --qi-ink: var(--inquiry-ink, var(--ink, #14201c));
+  --qi-primary: var(--inquiry-primary, var(--canopy, #0f6b4c));
+  --qi-on-primary: var(--inquiry-on-primary, #fff);
+  --qi-outline: var(--inquiry-outline, var(--line, #d5e0da));
+  --qi-focus: var(--inquiry-focus, var(--sp-highlight, var(--tenant-accent, var(--signal, #1f7a8c))));
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--qi-outline);
+  border-radius: 14px;
+  background: var(--qi-surface);
+  color: var(--qi-ink);
+  font: inherit;
+}
+.card * {
+  box-sizing: border-box;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.heading svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.3;
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 10px;
+  min-height: 32px;
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid var(--qi-outline);
+  color: var(--qi-ink);
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--qi-primary);
+  background: color-mix(in srgb, var(--qi-primary) 8%, var(--qi-surface));
+}
+.form {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 62px;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--qi-outline);
+  background: #fff;
+  color: var(--qi-ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.input::placeholder {
+  color: color-mix(in srgb, var(--qi-ink) 55%, #687078);
+}
+.send {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 13px;
+  background: var(--qi-primary);
+  color: var(--qi-on-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.send svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.card :focus-visible {
+  outline: 2px solid var(--qi-focus);
+  outline-offset: 2px;
+}
+.error {
+  font-size: 13px;
+  color: var(--inquiry-error, var(--danger, #b42318));
+  margin: 0;
+}
+.success {
+  font-size: 13px;
+  color: var(--qi-ink);
+  margin: 0;
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (pointer: coarse) {
+  .chip {
+    min-height: 44px;
+  }
+  .send {
+    min-height: 44px;
+  }
+}

@@ -696,8 +696,10 @@ export function ListingDetailView({
             mlsNumber={listing.mlsNumber}
             addressLine={streetLine}
             city={listing.city}
-            title="Quick question?"
-            hint="Ask about this home. Your draft is kept until you send it."
+            canonicalPath={canonicalPath}
+            status={listing.status}
+            transactionType={listing.transactionType}
+            detailsLocked={detailsLocked}
           />
           <DriveTimePanel
             mlsNumber={listing.mlsNumber}
