@@ -948,6 +948,65 @@ async function testSendCreatesViaEnsure() {
   assert.equal(world.db.messages.length, 1);
 }
 
+async function testQuickInquiryReusesConversationAndNotifies() {
+  clearCustomerChatSendRateLimitsForTests();
+  const world = new ApiWorld();
+  const lead = world.seedOwnLead({ id: "lead_inquiry" });
+  world.db.seedConversation({
+    id: "conv_inquiry",
+    workspaceId: WS_A,
+    leadId: lead.id,
+  });
+  const inquiry =
+    "Is it still available?\n101 King Street, Toronto\nListing C1234567\n/listing/101-king-street-toronto/C1234567";
+  const result = await handleCustomerConversationSend(
+    requestFor(HOST_A, "/api/account/conversation/messages", {
+      method: "POST",
+      body: JSON.stringify({ body: inquiry }),
+    }),
+    {
+      ...world.deps(),
+      decideDemoListingChatInquiry: async () => ({ refuse: false }),
+      decideQuickInquiryListingReference: async () => ({ ok: true }),
+    },
+  );
+  assert.equal(result.status, 200);
+  assert.equal(world.captureCalls, 0);
+  assert.equal(world.db.conversationCreates, 0);
+  assert.equal(world.db.messageCreates, 1);
+  const payload = result.body as CustomerConversationSendPayload;
+  assert.equal(payload.conversation.id, "conv_inquiry");
+  assert.equal(payload.message.body, inquiry);
+  assert.equal(world.chatPushes.length, 1);
+  assert.equal(world.chatPushes[0]?.created, true);
+}
+
+async function testDemoInquiryDoesNotCreateLead() {
+  clearCustomerChatSendRateLimitsForTests();
+  const world = new ApiWorld();
+  const result = await handleCustomerConversationSend(
+    requestFor(HOST_A, "/api/account/conversation/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        body: "Is it still available?\n/listing/101-mapleview-drive-mississauga/DEMO-001",
+      }),
+    }),
+    {
+      ...world.deps(),
+      decideDemoListingChatInquiry: async () => ({
+        refuse: true,
+        status: 400,
+        error: "This demonstration property does not accept inquiries.",
+      }),
+    },
+  );
+  assert.equal(result.status, 400);
+  assert.equal(world.ensureCalls, 0);
+  assert.equal(world.captureCalls, 0);
+  assert.equal(world.db.messageCreates, 0);
+  assert.equal(world.chatPushes.length, 0);
+}
+
 async function testSendUnassignedRoutes() {
   clearCustomerChatSendRateLimitsForTests();
   const world = new ApiWorld();
@@ -1269,6 +1328,8 @@ async function main() {
   await testGetIncludesSms();
   await testGetQueryLeadIdIgnored();
   await testSendCreatesViaEnsure();
+  await testQuickInquiryReusesConversationAndNotifies();
+  await testDemoInquiryDoesNotCreateLead();
   await testSendUnassignedRoutes();
   await testNoEligibleAgentNoRows();
   await testBlockedCannotSend();

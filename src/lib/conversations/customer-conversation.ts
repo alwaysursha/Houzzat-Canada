@@ -254,6 +254,8 @@ export type CustomerConversationApiDeps = {
   requireSendAccess?: () => Promise<CustomerSendAccess>;
   scheduleAssignedAgentChatPush?: typeof scheduleNotifyAssignedAgentOfCustomerChatMessage;
   scheduleChatEmail?: (input: ChatMessageEmailInput) => void;
+  decideDemoListingChatInquiry?: typeof decideDemoListingChatInquiry;
+  decideQuickInquiryListingReference?: typeof decideQuickInquiryListingReference;
   resolveAssignedAgentIdentity?: (
     input: {
       workspaceId: string;
@@ -758,7 +760,9 @@ export async function handleCustomerConversationSend(
     return jsonResult(404, { error: "Not found" });
   }
 
-  const demoInquiry = await decideDemoListingChatInquiry({
+  const decideDemo =
+    deps.decideDemoListingChatInquiry ?? decideDemoListingChatInquiry;
+  const demoInquiry = await decideDemo({
     body: text,
     workspaceId: host.workspaceId,
   });
@@ -766,7 +770,10 @@ export async function handleCustomerConversationSend(
     return jsonResult(demoInquiry.status, { error: demoInquiry.error });
   }
 
-  const listingReference = await decideQuickInquiryListingReference({
+  const decideListing =
+    deps.decideQuickInquiryListingReference ??
+    decideQuickInquiryListingReference;
+  const listingReference = await decideListing({
     request,
     body: text,
   });

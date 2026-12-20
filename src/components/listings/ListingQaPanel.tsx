@@ -175,7 +175,12 @@ export function ListingQaPanel({
     setError("");
     setSuccess("");
     try {
-      const body = quickInquiryMessageBody(question, canonicalPath);
+      const body = quickInquiryMessageBody(question, {
+        path: canonicalPath,
+        addressLine,
+        city,
+        mlsNumber,
+      });
       const res = await fetch(CUSTOMER_CHAT_SEND_ROUTE, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
