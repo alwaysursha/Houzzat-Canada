@@ -149,10 +149,14 @@ function testListingContextPreservation() {
   assert.equal(normalizeCustomerChatDraft("  hi  "), "  hi  ");
 
   const qa = read("src/components/listings/ListingQaPanel.tsx");
-  assert.ok(qa.includes("Chat with your agent"));
-  assert.ok(qa.includes("openGuestStartChatIntent"));
+  const inquiry = read("src/components/listings/QuickPropertyInquiry.tsx");
+  assert.ok(inquiry.includes("Send message"));
+  assert.ok(inquiry.includes("Ask about this home"));
+  assert.ok(qa.includes("CUSTOMER_CHAT_SEND_ROUTE"));
+  assert.ok(qa.includes("openAuth"));
   assert.ok(qa.includes("listingContext"));
-  assert.ok(qa.includes("draftMessage"));
+  assert.ok(qa.includes("adoptGuestQuickInquiryDraft"));
+  assert.equal(qa.includes("openGuestStartChatIntent"), false);
   assert.equal(qa.includes("buildListingExpertWhatsAppUrl"), false);
   assert.equal(qa.includes("Message on WhatsApp"), false);
   const detail = read("src/components/listings/ListingDetailView.tsx");

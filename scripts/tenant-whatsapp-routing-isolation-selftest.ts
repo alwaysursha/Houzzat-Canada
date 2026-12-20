@@ -158,9 +158,11 @@ function testClientNeverUsesGlobalEnv() {
 
 function testPublicUnavailableCopy() {
   const qa = read("src/components/listings/ListingQaPanel.tsx");
+  const inquiry = read("src/components/listings/QuickPropertyInquiry.tsx");
   const planner = read("src/components/route-planner/RoutePlannerClient.tsx");
-  // Quick Question uses HouzzatPRO Chat; WhatsApp unavailable copy remains on planner.
-  assert.ok(qa.includes("Chat with your agent"));
+  // Quick Property Inquiry uses HouzzatPRO Chat; WhatsApp unavailable copy remains on planner.
+  assert.ok(inquiry.includes("Send message"));
+  assert.ok(qa.includes("CUSTOMER_CHAT_SEND_ROUTE"));
   assert.ok(!qa.includes("buildListingExpertWhatsAppUrl"));
   assert.ok(planner.includes("WHATSAPP_UNAVAILABLE_COPY"));
   assert.ok(!qa.includes(".env.local"));

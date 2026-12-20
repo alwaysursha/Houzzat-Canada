@@ -250,6 +250,7 @@
     "agent-chat-customer-push:selftest": "node --import tsx scripts/agent-chat-customer-push-selftest.ts",
     "customer-chat-ui:selftest": "node --import tsx scripts/customer-chat-ui-selftest.ts",
     "customer-chat-floating:selftest": "node --import tsx scripts/customer-chat-floating-selftest.ts",
+    "quick-property-inquiry:selftest": "node --import tsx scripts/quick-property-inquiry-selftest.ts",
     "property-address-resolve:selftest": "node --import tsx scripts/property-address-resolve-selftest.ts",
     "property-address-search-integration:selftest": "node --import tsx scripts/property-address-search-integration-selftest.ts",
     "property-address-profile:selftest": "node --import tsx scripts/property-address-profile-selftest.ts",

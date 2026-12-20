@@ -94,6 +94,8 @@ import { presentListingSharePayload } from "@/lib/conversations/listing-share/pa
 import { presentSmsAutomationMessagePayload } from "@/lib/conversations/sms-automation-payload";
 import { normalizeChatReactionKey } from "@/lib/chat/emoji-catalog";
 import { customerChatAgentPhotoAllowed } from "@/lib/customer-chat/floating-chat";
+import { decideDemoListingChatInquiry } from "@/lib/listings/demo/chat-inquiry";
+import { decideQuickInquiryListingReference } from "@/lib/listings/quick-inquiry-listing";
 import { parseJsonText } from "@/lib/http/json-body";
 import { scheduleNotifyAssignedAgentOfCustomerChatMessage } from "@/lib/notifications/customer-chat-agent-push";
 import {
@@ -756,6 +758,24 @@ export async function handleCustomerConversationSend(
     return jsonResult(404, { error: "Not found" });
   }
 
+  const demoInquiry = await decideDemoListingChatInquiry({
+    body: text,
+    workspaceId: host.workspaceId,
+  });
+  if (demoInquiry.refuse) {
+    return jsonResult(demoInquiry.status, { error: demoInquiry.error });
+  }
+
+  const listingReference = await decideQuickInquiryListingReference({
+    request,
+    body: text,
+  });
+  if (!listingReference.ok) {
+    return jsonResult(listingReference.status, {
+      error: listingReference.error,
+    });
+  }
+
   const rate = api.allowCustomerChatSend({
     customerUserId: access.user.id,
     workspaceId: host.workspaceId,
@@ -807,6 +827,44 @@ export async function handleCustomerConversationSend(
       error: "Chat is unavailable.",
       code: "CHAT_BLOCKED",
     });
+  }
+
+  if (existing) {
+    const latest = await deps.db.message.findFirst({
+      where: {
+        workspaceId: ensured.workspaceId,
+        conversationId: existing.id,
+        channel: "CHAT",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (
+      latest &&
+      latest.senderKind === "CUSTOMER" &&
+      latest.kind === "TEXT" &&
+      latest.body === text &&
+      !latest.deletedAt &&
+      Date.now() - latest.createdAt.getTime() < 15_000
+    ) {
+      const payload: CustomerConversationSendPayload = {
+        conversation: presentConversation(existing),
+        message: presentCustomerConversationMessage({
+          id: latest.id,
+          channel: latest.channel,
+          kind: latest.kind,
+          senderKind: latest.senderKind,
+          senderName: latest.senderName,
+          body: latest.body,
+          editedAt: latest.editedAt ?? null,
+          deletedAt: latest.deletedAt ?? null,
+          replyToMessageId: latest.replyToMessageId ?? null,
+          createdAt: latest.createdAt,
+          deliveredAt: latest.deliveredAt ?? null,
+          payload: latest.payload ?? null,
+        }),
+      };
+      return jsonResult(200, payload);
+    }
   }
 
   const senderName = frozenCustomerChatDisplayName({

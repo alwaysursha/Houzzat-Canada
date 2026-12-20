@@ -40,7 +40,7 @@ assert.equal(gallery.includes('restoreEntry="gallery"'), false);
 assert.equal(gallery.includes("aspect-[4/3]"), false);
 
 assert.ok(detail.includes("<ListingQaPanel"));
-assert.ok(detail.includes("Quick question?"));
+assert.ok(detail.includes("canonicalPath={canonicalPath}"));
 assert.ok(detail.includes("Find out now"));
 assert.ok(detail.includes("font-display text-3xl"));
 assert.equal(detail.includes("ListingMapViewButton"), false);
