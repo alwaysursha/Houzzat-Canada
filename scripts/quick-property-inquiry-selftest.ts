@@ -155,11 +155,15 @@ function testSuggestionReplaceAndListingBody() {
     }),
     false,
   );
-  const body = quickInquiryMessageBody(
-    "Is it still available?",
-    "/listing/101-harbour-street-mississauga/DEMO-001",
-  );
+  const body = quickInquiryMessageBody("Is it still available?", {
+    path: "/listing/101-harbour-street-mississauga/DEMO-001",
+    addressLine: "101 Harbour Street",
+    city: "Mississauga",
+    mlsNumber: "DEMO-001",
+  });
   assert.ok(body.startsWith("Is it still available?"));
+  assert.ok(body.includes("101 Harbour Street, Mississauga"));
+  assert.ok(body.includes("Listing DEMO-001"));
   assert.ok(body.includes("/listing/101-harbour-street-mississauga/DEMO-001"));
 }
 
@@ -190,55 +194,44 @@ async function testListingReferenceResolve() {
   const skipped = await decideQuickInquiryListingReference({
     request: new Request("https://bruce-bell.houzzatpro.com/api/account/conversation/messages"),
     body: "Just a question",
-    resolvePreview: async () => {
-      throw new Error("preview should not run without a listing URL");
+    requireSession: async () => {
+      throw new Error("session should not run without a listing URL");
+    },
+    loadListing: async () => {
+      throw new Error("listing load should not run without a listing URL");
     },
   });
   assert.equal(skipped.ok, true);
 
   const allowed = await decideQuickInquiryListingReference({
     request: new Request("https://houzzat.com/api/account/conversation/messages"),
-    body: "Is it still available?\n/listing/101-king-street-toronto/C1234567",
-    resolvePreview: async () => ({
-      ok: true,
-      shareable: true,
-      listingId: "listing-1",
-      mlsNumber: "C1234567",
-      hostname: "houzzat.com",
-      preview: {
-        card: "LISTING_SHARE",
-        version: 1,
-        listingId: "listing-1",
-        mlsNumber: "C1234567",
-        listPrice: 1,
-        status: "ACTIVE",
-        transactionType: "SALE",
-        propertyType: "DETACHED",
-        beds: 3,
-        baths: 2,
-        addressLine: "101 King Street",
-        unitNumber: null,
-        city: "Toronto",
-        province: "ON",
-        postalCode: null,
-        primaryImageUrl: null,
-        href: "/listing/101-king-street-toronto/C1234567",
-        sharedAt: new Date().toISOString(),
-      },
-    }),
+    body: "Is it still available?\n101 King Street, Toronto\nListing C1234567\n/listing/101-king-street-toronto/C1234567",
+    requireSession: async () => true,
+    loadListing: async (mlsNumber) => {
+      assert.equal(mlsNumber, "C1234567");
+      return { mlsNumber };
+    },
   });
   assert.equal(allowed.ok, true);
+
+  const soldAllowed = await decideQuickInquiryListingReference({
+    request: new Request("https://houzzat.com/api/account/conversation/messages"),
+    body: "What did this home sell for?\n/listing/101-king-street-toronto/C7654321",
+    requireSession: async () => true,
+    loadListing: async (mlsNumber) => ({ mlsNumber }),
+  });
+  assert.equal(soldAllowed.ok, true);
 
   const denied = await decideQuickInquiryListingReference({
     request: new Request("https://houzzat.com/api/account/conversation/messages"),
     body: "Is it still available?\n/listing/101-king-street-toronto/C1234567",
-    resolvePreview: async () => ({
-      ok: false,
-      reason: "RESTRICTED",
-      message: "This listing isn’t available.",
-    }),
+    requireSession: async () => true,
+    loadListing: async () => null,
   });
   assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.equal(denied.status, 404);
+  }
 }
 
 function testMountedCardAndSharedDetail() {
@@ -250,7 +243,10 @@ function testMountedCardAndSharedDetail() {
   assert.ok(inquiry.includes("Type your question…"));
   assert.ok(inquiry.includes("Send message"));
   assert.ok(panel.includes("CUSTOMER_CHAT_SEND_ROUTE"));
+  assert.ok(panel.includes("addressLine"));
+  assert.ok(panel.includes("mlsNumber"));
   assert.ok(panel.includes("callbackUrl: currentListingCallback"));
+  assert.ok(panel.includes("clearQuickInquiryDraft"));
   assert.equal(panel.includes("resumeStartChatIntent"), false);
   assert.ok(detail.includes("<ListingQaPanel"));
   assert.ok(detail.includes("detailsLocked={detailsLocked}"));

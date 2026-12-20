@@ -86,20 +86,53 @@ export function adoptGuestQuickInquiryDraft(input: {
   return guestDraft;
 }
 
+export type QuickInquiryListingContext = {
+  path: string;
+  addressLine: string;
+  city: string;
+  mlsNumber: string;
+};
+
+function listingContextLines(
+  listing: QuickInquiryListingContext,
+): string[] {
+  const path = listing.path.trim();
+  const address = listing.addressLine.trim();
+  const city = listing.city.trim();
+  const mlsNumber = listing.mlsNumber.trim().toUpperCase();
+  const lines: string[] = [];
+  if (address && city) lines.push(`${address}, ${city}`);
+  else if (address) lines.push(address);
+  else if (city) lines.push(city);
+  if (mlsNumber) lines.push(`Listing ${mlsNumber}`);
+  if (path.startsWith("/listing/")) lines.push(path);
+  return lines;
+}
+
 export function quickInquiryMessageBody(
   question: string,
-  listingPath: string,
+  listingPathOrContext: string | QuickInquiryListingContext,
 ): string {
   const text = normalizeCustomerChatDraft(question).trim();
-  const path = listingPath.trim();
+  const listing =
+    typeof listingPathOrContext === "string"
+      ? {
+          path: listingPathOrContext,
+          addressLine: "",
+          city: "",
+          mlsNumber: "",
+        }
+      : listingPathOrContext;
+  const path = listing.path.trim();
   if (!text) return "";
   if (!path.startsWith("/listing/")) return text;
   if (text.includes(path)) return text;
-  const reserved = path.length + 1;
+  const context = listingContextLines(listing).join("\n");
+  const reserved = context.length + 1;
   const budget = CUSTOMER_CHAT_TEXT_MAX_LENGTH - reserved;
   const clipped = budget > 0 ? text.slice(0, budget).trim() : text;
   if (!clipped) return text.slice(0, CUSTOMER_CHAT_TEXT_MAX_LENGTH);
-  const combined = `${clipped}\n${path}`;
+  const combined = `${clipped}\n${context}`;
   if (combined.length <= CUSTOMER_CHAT_TEXT_MAX_LENGTH) return combined;
   return clipped;
 }
