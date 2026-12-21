@@ -349,8 +349,10 @@ export function AddressAutocomplete({
       const box = boxRef.current;
       if (!box) return;
       const shell = box.closest("[data-search-bar]") as HTMLElement | null;
+      const portalAnchor = box.closest("[data-portal-anchor]") as HTMLElement | null;
       const boxRect = box.getBoundingClientRect();
       const shellRect = (shell ?? box).getBoundingClientRect();
+      const anchorRect = (portalAnchor ?? box).getBoundingClientRect();
       const viewportPad = 16;
       const viewportMax = window.innerWidth - viewportPad * 2;
       const minWidth = Math.min(42 * 16, viewportMax);
@@ -372,18 +374,18 @@ export function AddressAutocomplete({
           left = window.innerWidth - viewportPad - width;
         }
         left = Math.max(viewportPad, left);
-        const gap = prestigeMenu ? 4 : 8;
+        const gap = prestigeMenu ? 4 : portalAnchor ? 16 : 8;
         const spaceBelow =
-          window.innerHeight - boxRect.bottom - viewportPad - gap;
-        const spaceAbove = boxRect.top - viewportPad - gap;
+          window.innerHeight - anchorRect.bottom - viewportPad - gap;
+        const spaceAbove = anchorRect.top - viewportPad - gap;
         const placeBelow = spaceBelow >= 160 || spaceBelow >= spaceAbove;
         const maxHeight = Math.max(
           140,
           Math.min(prestigeMenu ? 24 * 16 : 28 * 16, placeBelow ? spaceBelow : spaceAbove),
         );
         const top = placeBelow
-          ? boxRect.bottom + gap
-          : Math.max(viewportPad, boxRect.top - gap - maxHeight);
+          ? anchorRect.bottom + gap
+          : Math.max(viewportPad, anchorRect.top - gap - maxHeight);
         const sheet = document.querySelector<HTMLElement>(
           '[role="dialog"][aria-label="Listing details"]',
         );

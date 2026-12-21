@@ -105,6 +105,7 @@ export function SignaturePortalHeroSearch({
   return (
     <form
       onSubmit={onSubmit}
+      data-portal-anchor=""
       className={
         header
           ? "flex w-full items-center gap-2 rounded-md border border-[#DADCE0] bg-white/95 p-1 shadow-sm"
