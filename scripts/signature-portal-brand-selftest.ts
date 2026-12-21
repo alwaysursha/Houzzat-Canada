@@ -458,6 +458,7 @@ function testUniversalHeroSearch() {
   assert.equal(hero.includes("minBeds"), false);
   assert.ok(hero.includes("LazyAddressAutocomplete"));
   assert.ok(hero.includes("portalDesktopSuggestions"));
+  assert.ok(hero.includes("data-portal-anchor"));
   assert.equal(hero.includes("transactionType={tab"), false);
   assert.ok(hero.includes('transactionType: "ALL"'));
   assert.ok(hero.includes("routeFreeTextInventorySearch"));
