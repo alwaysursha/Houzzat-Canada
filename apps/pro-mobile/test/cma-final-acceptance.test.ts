@@ -233,7 +233,7 @@ assert.equal(web.includes('label className="text-sm">Latitude'), false);
 assert.match(web, /draftId && !discovery\?\.photos\.length/);
 assert.match(web, /Do not type latitude or longitude/);
 const api = readFileSync(join(REPO, "apps/pro-mobile/src/lib/cma-studio-api.ts"), "utf8");
-const productionBranch = api.slice(api.indexOf("if (!isDevFlavor())"), api.indexOf("const raw = origin.trim()"));
+const productionBranch = api.slice(api.indexOf("if (!isDevFlavor())"), api.indexOf("return cmaDevApiBase"));
 assert.match(productionBranch, /PRODUCTION_MOBILE_API_BASE/);
 assert.equal(productionBranch.includes("feature branch"), false);
 assert.match(web, /Comps/);

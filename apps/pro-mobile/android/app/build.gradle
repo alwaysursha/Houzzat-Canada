@@ -31,9 +31,9 @@ android {
     productFlavors {
         production {
             dimension "environment"
-            // Installed production package 2.1.2 stays on the Desktop. This candidate upgrades it in place.
-            versionCode 20027
-            versionName "2.1.3"
+            // Installed production package 2.1.4 stays on the Desktop. This candidate upgrades it in place.
+            versionCode 20029
+            versionName "2.1.5"
         }
         dev {
             dimension "environment"
@@ -197,7 +197,14 @@ tasks.register("assertRedesignBaseline", Exec) {
 tasks.register("generateAndroidJsBundle", Exec) {
     workingDir mobileRoot
     environment "COPYFILE_DISABLE", "1"
-    def bundleFlavor = (project.findProperty("bundleFlavor") ?: "").toString()
+    def requestedTasks = gradle.startParameter.taskNames.join(" ").toLowerCase()
+    def inferredFlavor = ""
+    if (requestedTasks.contains("production") && !requestedTasks.contains("dev")) {
+        inferredFlavor = "production"
+    } else if (requestedTasks.contains("dev") && !requestedTasks.contains("production")) {
+        inferredFlavor = "dev"
+    }
+    def bundleFlavor = (project.findProperty("bundleFlavor") ?: inferredFlavor).toString()
     if (bundleFlavor != "" && bundleFlavor != "dev" && bundleFlavor != "production") {
         throw new GradleException("bundleFlavor must be dev or production")
     }
