@@ -5,6 +5,7 @@ import {
   closedPriceAccentClass,
   closedPriceLabel,
   formatListPrice,
+  listingStatusBadgeClass,
 } from "@/lib/listings/constants";
 import type { ListingStatus, ListingTransactionType } from "@prisma/client";
 import { cn } from "@/lib/utils";
@@ -29,9 +30,18 @@ type SoldForPriceProps = {
   size?: "sm" | "md" | "lg";
 };
 
+function closedOverlayBadgeStatus(
+  status: ListingStatus,
+  transactionType: ListingTransactionType | string,
+): ListingStatus {
+  if (status === "LEASED" || transactionType === "LEASE") return "LEASED";
+  return "SOLD";
+}
+
 /**
  * Closed listing price block: struck asking price + “Sold For:” / “Leased For:”.
- * Sold/Leased For + price use danger red site-wide.
+ * Light cards keep the existing red text treatment. Dark photograph overlays
+ * place the closed price in a status-coloured badge.
  */
 export function SoldForPrice({
   listPrice,
@@ -82,37 +92,61 @@ export function SoldForPrice({
       overlayInk === "ivory"
         ? "font-semibold text-[#F7F5F2]/60 line-through decoration-[#F7F5F2]/45 decoration-2"
         : "font-semibold text-white/55 line-through decoration-white/45 decoration-2";
-    const lockedInk =
-      overlayInk === "ivory" ? "text-[#F7F5F2]/80" : "text-white/70";
+    const overlayLabelClass =
+      size === "lg"
+        ? "text-xs sm:text-sm"
+        : size === "sm"
+          ? "text-[10px]"
+          : "text-[11px]";
+    const overlayPriceClass =
+      size === "lg"
+        ? "text-2xl sm:text-3xl"
+        : size === "sm"
+          ? "text-sm"
+          : "text-lg";
+    const badgeClass = listingStatusBadgeClass(
+      closedOverlayBadgeStatus(status, transactionType),
+    );
     return (
       <div className={cn("min-w-0 space-y-1", className)}>
-        <p className={cn("font-medium", askingInk, askingClass)}>
+        <p className={cn("max-w-full font-medium", askingInk, askingClass)}>
           <span className="mr-1.5">{askingLabel}</span>
           <span className={struckInk}>
             {formatListPrice(listPrice, transactionType)}
           </span>
         </p>
         {locked || soldPrice == null ? (
-          <p className={cn("font-semibold", soldLabelClass, soldAccent)}>
-            {forLabel}:{" "}
-            <span className={lockedInk}>{lockedHint}</span>
+          <p
+            className={cn(
+              "inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-md px-2 py-1 font-semibold text-white shadow-md",
+              overlayLabelClass,
+              badgeClass,
+            )}
+          >
+            <span className="uppercase tracking-wide">{forLabel}</span>
+            <span className="min-w-0 font-medium normal-case tracking-normal">
+              {lockedHint}
+            </span>
           </p>
         ) : (
-          <p className="leading-none">
+          <p
+            className={cn(
+              "inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-md px-2 py-1 leading-none text-white shadow-md",
+              badgeClass,
+            )}
+          >
             <span
               className={cn(
-                "mr-2 font-semibold uppercase tracking-[0.08em]",
-                soldLabelClass,
-                soldAccent,
+                "shrink-0 font-semibold uppercase tracking-wide",
+                overlayLabelClass,
               )}
             >
               {forLabel}
             </span>
             <span
               className={cn(
-                "font-bold tracking-tight",
-                soldPriceClass,
-                soldAccent,
+                "min-w-0 break-words font-bold tracking-tight",
+                overlayPriceClass,
               )}
             >
               {formatListPrice(soldPrice, transactionType)}

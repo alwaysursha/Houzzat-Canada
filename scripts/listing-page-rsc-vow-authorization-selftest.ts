@@ -207,6 +207,10 @@ function main() {
   assert.ok(view.includes("listing.soldPrice != null || !canSeeRestricted"));
   const soldFor = read("src/components/listings/SoldForPrice.tsx");
   assert.ok(soldFor.includes("locked || soldPrice == null"));
+  assert.ok(soldFor.includes('tone === "dark"'));
+  assert.ok(soldFor.includes("listingStatusBadgeClass"));
+  assert.ok(soldFor.includes("rounded-md"));
+  assert.ok(soldFor.includes("max-w-full"));
 
   console.log("listing-page-rsc-vow-authorization selftest: ok");
 }
