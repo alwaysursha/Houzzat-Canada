@@ -117,6 +117,7 @@ export function SignaturePortalHeroSearch({
             initialQuery={query}
             fillOnly
             matchShellWidth
+            portalDesktopSuggestions
             placeholder="Address, city, or MLS®"
             iconClassName="text-ink/40"
             // Important left padding beats the shared field padding, which otherwise sits the text on the icon.
