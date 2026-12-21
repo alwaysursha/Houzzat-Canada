@@ -54,6 +54,11 @@ assert.ok(related.includes("More for sale"));
 assert.ok(related.includes("Recent sold"));
 assert.ok(related.includes('{ id: "same-area", label: "Nearby" }'));
 assert.ok(related.includes('{ id: "same-features", label: "Similar homes" }'));
+assert.ok(related.includes("See all →"));
+assert.ok(related.includes("CompactPropertyCardRail"));
+assert.ok(related.includes('presentation={portal ? "signature-portal" : "default"}'));
+assert.equal(related.includes("FreeSwipeRail"), false);
+assert.equal(related.includes('from "@/components/listings/ListingCard"'), false);
 assert.equal(related.includes("relatedResponseCache"), false);
 assert.equal(related.includes('presentation === "similar"'), false);
 
