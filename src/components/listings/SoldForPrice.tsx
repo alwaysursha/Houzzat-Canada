@@ -16,6 +16,8 @@ type SoldForPriceProps = {
   transactionType: ListingTransactionType | string;
   /** Dark photo overlays vs light cards / detail pages. */
   tone?: "dark" | "light";
+  /** Overlay asking and lock copy on dark photo cards. */
+  overlayInk?: "white" | "ivory";
   /** Locked for guests / verify-locked — show gate hint instead of sold price. */
   locked?: boolean;
   /**
@@ -37,6 +39,7 @@ export function SoldForPrice({
   status,
   transactionType,
   tone = "light",
+  overlayInk = "white",
   locked = false,
   lockReason = "sign-in",
   className,
@@ -73,18 +76,26 @@ export function SoldForPrice({
         : "text-xl";
 
   if (tone === "dark") {
+    const askingInk =
+      overlayInk === "ivory" ? "text-[#F7F5F2]/80" : "text-white/70";
+    const struckInk =
+      overlayInk === "ivory"
+        ? "font-semibold text-[#F7F5F2]/60 line-through decoration-[#F7F5F2]/45 decoration-2"
+        : "font-semibold text-white/55 line-through decoration-white/45 decoration-2";
+    const lockedInk =
+      overlayInk === "ivory" ? "text-[#F7F5F2]/80" : "text-white/70";
     return (
       <div className={cn("min-w-0 space-y-1", className)}>
-        <p className={cn("font-medium text-white/70", askingClass)}>
+        <p className={cn("font-medium", askingInk, askingClass)}>
           <span className="mr-1.5">{askingLabel}</span>
-          <span className="font-semibold text-white/55 line-through decoration-white/45 decoration-2">
+          <span className={struckInk}>
             {formatListPrice(listPrice, transactionType)}
           </span>
         </p>
         {locked || soldPrice == null ? (
           <p className={cn("font-semibold", soldLabelClass, soldAccent)}>
             {forLabel}:{" "}
-            <span className="text-white/70">{lockedHint}</span>
+            <span className={lockedInk}>{lockedHint}</span>
           </p>
         ) : (
           <p className="leading-none">

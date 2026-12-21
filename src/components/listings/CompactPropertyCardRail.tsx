@@ -11,12 +11,45 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   CompactPropertyCard,
   CompactPropertyCardSkeleton,
+  type CompactPropertyCardPresentation,
 } from "@/components/listings/CompactPropertyCard";
 import type { ListingCard as ListingCardData } from "@/lib/listings/types";
 import { cn } from "@/lib/utils";
 
 const GAP_PX = 12;
 const KEYBOARD_STEP_RATIO = 0.75;
+const DEFAULT_CARD_WIDTH_CLASS =
+  "w-[min(340px,calc(100vw-4rem))] shrink-0 grow-0 md:w-[min(340px,88vw)]";
+const PORTAL_CARD_WIDTH_CLASS =
+  "w-[min(340px,100%)] shrink-0 grow-0";
+
+function railSkin(presentation: CompactPropertyCardPresentation) {
+  switch (presentation) {
+    case "default":
+      return {
+        cardWidth: DEFAULT_CARD_WIDTH_CLASS,
+        skeletonWidth:
+          "w-[min(340px,calc(100vw-4rem))] shrink-0 md:w-[min(340px,88vw)]",
+        focusRing:
+          "focus-visible:ring-2 focus-visible:ring-canopy/40 focus-visible:ring-offset-2 focus-visible:ring-offset-mist",
+        arrow:
+          "border-line bg-surface/95 text-ink hover:border-canopy/40 hover:text-canopy",
+      };
+    case "signature-portal":
+      return {
+        cardWidth: PORTAL_CARD_WIDTH_CLASS,
+        skeletonWidth: "w-[min(340px,100%)] shrink-0",
+        focusRing:
+          "focus-visible:ring-2 focus-visible:ring-[#D3B46D]/55 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F2]",
+        arrow:
+          "border-[#142B42]/20 bg-[#F7F5F2]/95 text-[#142B42] hover:border-[#D3B46D] hover:text-[#142B42]",
+      };
+    default: {
+      const exhaustive: never = presentation;
+      return exhaustive;
+    }
+  }
+}
 
 /**
  * compact-property-card rail — free horizontal scroll, swipe on touch,
@@ -26,11 +59,14 @@ export function CompactPropertyCardRail({
   items,
   loading = false,
   label = "Related listings",
+  presentation = "default",
 }: {
   items: ListingCardData[];
   loading?: boolean;
   label?: string;
+  presentation?: CompactPropertyCardPresentation;
 }) {
+  const skin = railSkin(presentation);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
@@ -110,7 +146,8 @@ export function CompactPropertyCardRail({
         {Array.from({ length: 3 }).map((_, i) => (
           <CompactPropertyCardSkeleton
             key={i}
-            className="w-[min(340px,calc(100vw-4rem))] shrink-0 md:w-[min(340px,88vw)]"
+            presentation={presentation}
+            className={skin.skeletonWidth}
           />
         ))}
       </div>
@@ -148,16 +185,16 @@ export function CompactPropertyCardRail({
             "flex w-full min-w-0 gap-3 overflow-x-auto overscroll-x-contain pb-1",
             "scroll-smooth touch-pan-x touch-pan-y",
             "outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            "focus-visible:ring-2 focus-visible:ring-canopy/40 focus-visible:ring-offset-2 focus-visible:ring-offset-mist",
+            skin.focusRing,
           )}
           style={{ gap: GAP_PX, WebkitOverflowScrolling: "touch" }}
         >
           {items.map((listing) => (
             <div
               key={listing.mlsNumber}
-              className="w-[min(340px,calc(100vw-4rem))] shrink-0 grow-0 md:w-[min(340px,88vw)]"
+              className={skin.cardWidth}
             >
-              <CompactPropertyCard listing={listing} />
+              <CompactPropertyCard listing={listing} presentation={presentation} />
             </div>
           ))}
         </div>
@@ -170,10 +207,8 @@ export function CompactPropertyCardRail({
               disabled={!canPrev}
               onClick={() => scrollByDir(-1)}
               className={cn(
-                "absolute left-1 top-1/2 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-lg border border-line bg-surface/95 text-ink shadow-sm transition lg:flex",
-                canPrev
-                  ? "hover:border-canopy/40 hover:text-canopy"
-                  : "cursor-not-allowed opacity-30",
+                "absolute left-1 top-1/2 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-lg border shadow-sm transition lg:flex",
+                canPrev ? skin.arrow : "cursor-not-allowed border-line bg-surface/95 text-ink opacity-30",
               )}
             >
               <ChevronLeft className="size-5" aria-hidden />
@@ -184,10 +219,8 @@ export function CompactPropertyCardRail({
               disabled={!canNext}
               onClick={() => scrollByDir(1)}
               className={cn(
-                "absolute right-1 top-1/2 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-lg border border-line bg-surface/95 text-ink shadow-sm transition lg:flex",
-                canNext
-                  ? "hover:border-canopy/40 hover:text-canopy"
-                  : "cursor-not-allowed opacity-30",
+                "absolute right-1 top-1/2 z-10 hidden size-9 -translate-y-1/2 items-center justify-center rounded-lg border shadow-sm transition lg:flex",
+                canNext ? skin.arrow : "cursor-not-allowed border-line bg-surface/95 text-ink opacity-30",
               )}
             >
               <ChevronRight className="size-5" aria-hidden />

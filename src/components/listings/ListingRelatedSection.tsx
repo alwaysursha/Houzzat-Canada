@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CompactPropertyCardRail } from "@/components/listings/CompactPropertyCardRail";
-import { FreeSwipeRail } from "@/components/home/FreeSwipeRail";
-import { ListingCard } from "@/components/listings/ListingCard";
 import { useListingAccountChrome } from "@/components/listings/ListingAccountChromeProvider";
 import { ListingSection } from "@/components/listings/ListingSection";
 import { propertyTypeLabel } from "@/lib/listings/constants";
@@ -259,16 +257,11 @@ export function ListingRelatedSection({
                 ? "No active listings with these features in this area."
                 : "No other active listings in this area right now."}
           </p>
-        ) : portal ? (
-          <FreeSwipeRail label="Related homes">
-            {items.map((listing) => (
-              <ListingCard key={listing.mlsNumber} listing={listing} />
-            ))}
-          </FreeSwipeRail>
         ) : (
           <CompactPropertyCardRail
             items={items}
             loading={loading}
+            presentation={portal ? "signature-portal" : "default"}
             label={`${forSaleLabel} and ${recentClosedLabel}`}
           />
         )}
