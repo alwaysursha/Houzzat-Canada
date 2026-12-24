@@ -29,6 +29,7 @@ import {
 import { formatBedsPlusLabel, parseListingFacts } from "@/lib/listings/facts";
 import { listingPhotoSrc } from "@/lib/listings/photo-src";
 import { prisma } from "@/lib/prisma";
+import { cmaStatusAllowed, resolveCmaMlsAccess } from "@/lib/cma/mls-access";
 
 type ListingRow = {
   mlsNumber: string;
@@ -534,7 +535,9 @@ export type FindAdvancedCompsResult = {
 export async function findAdvancedComps(input: {
   subjectMls: string;
   excludeMls?: string[];
+  workspaceId: string;
 }): Promise<FindAdvancedCompsResult | { error: string }> {
+  const access = await resolveCmaMlsAccess(input.workspaceId);
   const listing = await prisma.listing.findUnique({
     where: { mlsNumber: input.subjectMls },
     include: {
@@ -545,10 +548,13 @@ export async function findAdvancedComps(input: {
       },
     },
   });
-  if (!listing) return { error: "Subject listing not found" };
+  if (!listing || !cmaStatusAllowed(listing.status, access)) {
+    return { error: "Subject listing not found" };
+  }
   return findAdvancedCompsFromSubject({
     subject: toSubjectSnapshot(listing as unknown as ListingRow),
     excludeMls: [input.subjectMls, ...(input.excludeMls ?? [])],
+    workspaceId: input.workspaceId,
   });
 }
 
@@ -557,7 +563,12 @@ export async function findAdvancedCompsFromSubject(input: {
   subject: CmaSubjectSnapshot;
   excludeMls?: string[];
   criteria?: StudioCriteria;
+  workspaceId: string;
 }): Promise<FindAdvancedCompsResult | { error: string }> {
+  const access = await resolveCmaMlsAccess(input.workspaceId);
+  if (!access.canReadActive && !access.canReadSold) {
+    return { error: "MLS inventory is not authorized for this workspace" };
+  }
   const subject = input.subject;
   if (!Number.isFinite(subject.lat) || !Number.isFinite(subject.lng)) {
     return { error: "Subject location is required" };
@@ -634,35 +645,39 @@ export async function findAdvancedCompsFromSubject(input: {
     // Each pass applies its own box and sold-date floor before the limit,
     // so recent distant sales cannot consume the local sold slots.
     const [soldRows, competitionRows] = await Promise.all([
-      prisma.listing.findMany({
-        where: saleWhere(box, "SOLD", {
-          soldPrice: { not: null, gt: 0 },
-          soldAt: { not: null, gte: bounds.soldSince },
-        }),
-        include: {
-          media: {
-            select: { url: true, isPrimary: true },
-            orderBy: { sortOrder: "asc" },
-            take: 1,
-          },
-        },
-        take: CMA_ENGINE_CONFIG.soldCandidateLimit,
-        orderBy: [{ soldAt: "desc" }],
-      }),
-      prisma.listing.findMany({
-        where: saleWhere(box, {
-          in: ["ACTIVE", "SOLD_CONDITIONAL"],
-        }),
-        include: {
-          media: {
-            select: { url: true, isPrimary: true },
-            orderBy: { sortOrder: "asc" },
-            take: 1,
-          },
-        },
-        take: CMA_ENGINE_CONFIG.competitionCandidateLimit,
-        orderBy: [{ updatedAtMls: "desc" }],
-      }),
+      access.canReadSold
+        ? prisma.listing.findMany({
+            where: saleWhere(box, "SOLD", {
+              soldPrice: { not: null, gt: 0 },
+              soldAt: { not: null, gte: bounds.soldSince },
+            }),
+            include: {
+              media: {
+                select: { url: true, isPrimary: true },
+                orderBy: { sortOrder: "asc" },
+                take: 1,
+              },
+            },
+            take: CMA_ENGINE_CONFIG.soldCandidateLimit,
+            orderBy: [{ soldAt: "desc" }],
+          })
+        : Promise.resolve([]),
+      access.canReadActive
+        ? prisma.listing.findMany({
+            where: saleWhere(box, {
+              in: ["ACTIVE", "SOLD_CONDITIONAL"],
+            }),
+            include: {
+              media: {
+                select: { url: true, isPrimary: true },
+                orderBy: { sortOrder: "asc" },
+                take: 1,
+              },
+            },
+            take: CMA_ENGINE_CONFIG.competitionCandidateLimit,
+            orderBy: [{ updatedAtMls: "desc" }],
+          })
+        : Promise.resolve([]),
     ]);
     const deduped = dedupeByCivicSold([
       ...(soldRows as unknown as ListingRow[]),

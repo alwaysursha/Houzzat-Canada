@@ -10,6 +10,7 @@ import {
   type ListingInventoryMode,
   parseListingInventoryMode,
 } from "@/lib/listings/demo/policy";
+import { resolveWorkspaceListingEntitlement } from "@/lib/tenancy/listing-entitlement/resolve";
 
 export { ListingInventoryActionError };
 
@@ -52,6 +53,19 @@ export async function setListingInventoryMode(input: {
   });
   if (!workspace) {
     throw new ListingInventoryActionError("Workspace was not found.", 404, "WORKSPACE_NOT_FOUND");
+  }
+  if (mode === "LIVE_MLS") {
+    const entitlement = await resolveWorkspaceListingEntitlement({
+      trustedWorkspaceId: input.workspaceId,
+      prisma: input.db,
+    });
+    if (entitlement.authorities.length === 0) {
+      throw new ListingInventoryActionError(
+        "Live MLS inventory requires verified membership, an active connection, and an authorized agreement.",
+        409,
+        "LIVE_MLS_NOT_AUTHORIZED",
+      );
+    }
   }
   await input.db.workspaceListingInventorySetting.upsert({
     where: { workspaceId: input.workspaceId },

@@ -5,6 +5,7 @@ export function evaluateLiveConnectionActivation(input: {
   errorCode: string | null;
   capabilityCount: number;
   membershipStatus: string | null;
+  idxAgreementActive?: boolean;
 }): { ok: true } | { ok: false; code: string; message: string } {
   if (!input.providerImplemented) {
     return {
@@ -41,6 +42,13 @@ export function evaluateLiveConnectionActivation(input: {
       message: "The board membership must be verified before live inventory can be enabled.",
     };
   }
+  if (input.idxAgreementActive === false) {
+    return {
+      ok: false,
+      code: "IDX_AGREEMENT_NOT_ACTIVE",
+      message: "An active IDX agreement is required before this workspace can use vendor MLS access.",
+    };
+  }
   return { ok: true };
 }
 
@@ -64,6 +72,7 @@ export function listingDataAuthorized(input: {
   errorCode: string | null;
   capabilityCount: number;
   membershipStatus: string | null;
+  idxAgreementActive?: boolean;
 }): boolean {
   return input.status === "ACTIVE"
     && input.providerImplemented
@@ -71,7 +80,8 @@ export function listingDataAuthorized(input: {
     && input.providerAuthenticated
     && input.errorCode == null
     && input.capabilityCount > 0
-    && input.membershipStatus === "VERIFIED";
+    && input.membershipStatus === "VERIFIED"
+    && input.idxAgreementActive !== false;
 }
 
 export function platformCredentialReplacementAllowed(

@@ -163,6 +163,7 @@ export async function POST(request: Request) {
 
     const found = await findAdvancedComps({
       subjectMls: parsed.data.subjectMls,
+      workspaceId: access.workspaceId,
     });
     if ("error" in found) {
       return NextResponse.json(

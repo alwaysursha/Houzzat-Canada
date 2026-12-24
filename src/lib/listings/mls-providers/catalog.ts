@@ -38,7 +38,7 @@ export const MLS_PROVIDER_CATALOG: readonly MlsProviderDefinition[] = [
     key: "proptx",
     label: "PropTx",
     implemented: true,
-    summary: "Implemented. Uses this workspace's own PropTx credentials and the existing entitlement resolver.",
+    summary: "Implemented. Uses either the platform vendor token or this workspace's own PropTx credentials, plus the existing entitlement resolver.",
     credentialFields: ["endpointUrl", "tokenId", "bearerToken"],
     supportsIdxVow: true,
   },

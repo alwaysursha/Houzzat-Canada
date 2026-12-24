@@ -113,11 +113,13 @@ export async function POST(request: Request, ctx: Ctx) {
           subject: snapshot,
           criteria,
           excludeMls: [...(subjectMls ? [subjectMls] : []), ...exclude],
+          workspaceId: access.workspaceId,
         })
       : subjectMls
         ? await findAdvancedComps({
             subjectMls,
             excludeMls: exclude,
+            workspaceId: access.workspaceId,
           })
         : { error: "Subject property could not be resolved" };
     if ("error" in found) {

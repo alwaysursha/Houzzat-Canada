@@ -260,6 +260,7 @@ export async function GET(request: Request) {
     entitlement.authorities.length === 0;
 
   if (
+    entitlement.authorities.length > 0 &&
     !highOctaneWithoutOwnEntitlement &&
     result.items.length === 0 &&
     q?.trim() &&

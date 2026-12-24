@@ -8,6 +8,7 @@ import { getMarketPulse } from "@/lib/market/pulse";
 import { findNearbyPois } from "@/lib/poi/nearby";
 import { prisma } from "@/lib/prisma";
 import {
+  entitlementHasCapability,
   evaluateWebListingDetailInventoryAccess,
   resolveListingEntitlementContextForRequest,
 } from "@/lib/tenancy/listing-entitlement";
@@ -141,7 +142,7 @@ export async function GET(request: Request, { params }: Params) {
       getMarketPulse({
         city: listing.city,
         community: listing.community,
-        includeSold: signedIn,
+        includeSold: signedIn && entitlementHasCapability(entitlement, "SOLD"),
         brandName,
       }),
     ]);

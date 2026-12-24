@@ -1,6 +1,7 @@
 /**
  * Master Admin MLS connection management.
- * Credentials are encrypted per workspace. Houzzat platform tokens are never read or copied.
+ * Vendor tokens stay in platform storage. Workspace secrets stay encrypted per workspace.
+ * Houzzat platform tokens are never copied into another workspace.
  * ACTIVE status still does not grant inventory until membership is verified and capabilities exist;
  * the entitlement resolver enforces that separately.
  */
@@ -20,6 +21,7 @@ import {
   isImplementedMlsProvider,
   mlsProviderDefinition,
 } from "@/lib/listings/mls-providers/catalog";
+import { getPropTxIdxConfig } from "@/lib/proptx/config";
 import {
   decryptConnectionCredentials,
   encryptConnectionCredentials,
@@ -27,6 +29,16 @@ import {
   workspaceSecretRef,
   type WorkspaceConnectionCredentials,
 } from "@/lib/tenancy/data-connection/secrets";
+import {
+  HOUZZAT_WORKSPACE_SLUG,
+  isPlatformVendorCredentialRef,
+  parseMlsCredentialMode,
+  platformVendorCredentialRef,
+  vendorAgreementRequired,
+  vendorCredentialsConfigured,
+  idxAgreementAllowsAccess,
+  type MlsCredentialMode,
+} from "@/lib/tenancy/vendor-credentials";
 
 const CAPABILITIES: readonly WorkspaceDataConnectionCapabilityKind[] = [
   "ACTIVE_LISTINGS",
@@ -45,6 +57,7 @@ export type ConnectionAdminView = {
   providerImplemented: boolean;
   status: string;
   credentialPresent: boolean;
+  credentialMode: MlsCredentialMode | null;
   capabilities: WorkspaceDataConnectionCapabilityKind[];
   idxAuthorized: boolean;
   vowAuthorized: boolean;
@@ -54,6 +67,12 @@ export type ConnectionAdminView = {
   lastSuccessfulAccessAt: string | null;
   lastErrorCode: string | null;
   membershipStatus: string | null;
+  membershipIdentifier: string | null;
+  agreementIdentifier: string | null;
+  vowAgreementIdentifier: string | null;
+  brokerageName: string | null;
+  idxAgreementStatus: string | null;
+  vowAgreementStatus: string | null;
 };
 
 type Policy = { idxAuthorized?: boolean; vowAuthorized?: boolean };
@@ -91,15 +110,36 @@ function parseCapabilities(value: unknown): WorkspaceDataConnectionCapabilityKin
 }
 
 async function assertWorkspace(db: PrismaClient, workspaceId: string) {
-  const workspace = await db.workspace.findUnique({ where: { id: workspaceId }, select: { id: true } });
+  const workspace = await db.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { id: true, slug: true },
+  });
   if (!workspace) {
     throw new DataConnectionActionError("Workspace was not found.", 404, "WORKSPACE_NOT_FOUND");
   }
+  return workspace;
+}
+
+function credentialModeOf(credentialRef: string | null | undefined): MlsCredentialMode | null {
+  if (isPlatformVendorCredentialRef(credentialRef)) return "vendor";
+  if (credentialRef?.startsWith("workspace-secret:")) return "workspace";
+  return credentialRef ? "workspace" : null;
+}
+
+function credentialPresentFor(input: {
+  credentialRef: string | null | undefined;
+  hasSecret: boolean;
+  providerKey: string;
+}): boolean {
+  if (isPlatformVendorCredentialRef(input.credentialRef)) {
+    return vendorCredentialsConfigured(input.providerKey);
+  }
+  return Boolean(input.credentialRef && input.hasSecret);
 }
 
 export async function listMlsConnectionAdmin(db: PrismaClient, workspaceId: string) {
-  await assertWorkspace(db, workspaceId);
-  const [organizations, connections] = await Promise.all([
+  const workspace = await assertWorkspace(db, workspaceId);
+  const [organizations, connections, memberships, agreements] = await Promise.all([
     db.realEstateOrganization.findMany({
       where: { active: true },
       select: { id: true, slug: true, name: true, supportStatus: true },
@@ -118,16 +158,34 @@ export async function listMlsConnectionAdmin(db: PrismaClient, workspaceId: stri
         lastErrorCode: true,
         providerPolicy: true,
         capabilities: { select: { capability: true } },
+        secret: { select: { connectionId: true } },
         organization: { select: { slug: true, name: true } },
       },
     }),
+    db.workspaceRealEstateOrganizationMembership.findMany({
+      where: { workspaceId },
+      select: { organizationId: true, status: true, membershipIdentifier: true },
+    }),
+    db.workspaceMlsAgreement.findMany({
+      where: { workspaceId },
+      select: {
+        organizationId: true,
+        providerKey: true,
+        agreementIdentifier: true,
+        vowAgreementIdentifier: true,
+        brokerageName: true,
+        idxStatus: true,
+        vowStatus: true,
+      },
+    }),
   ]);
-  const memberships = await db.workspaceRealEstateOrganizationMembership.findMany({
-    where: { workspaceId },
-    select: { organizationId: true, status: true },
-  });
-  const membershipByOrg = new Map(memberships.map((row) => [row.organizationId, row.status]));
+  const membershipByOrg = new Map(memberships.map((row) => [row.organizationId, row]));
+  const agreementByKey = new Map(
+    agreements.map((row) => [`${row.organizationId}:${row.providerKey}`, row]),
+  );
   return {
+    workspaceSlug: workspace.slug,
+    vendorCredentialsConfigured: vendorCredentialsConfigured("proptx"),
     providers: MLS_PROVIDER_CATALOG.map((provider) => ({
       key: provider.key,
       label: provider.label,
@@ -137,15 +195,42 @@ export async function listMlsConnectionAdmin(db: PrismaClient, workspaceId: stri
       supportsIdxVow: provider.supportsIdxVow,
     })),
     organizations,
+    memberships: memberships.map((row) => ({
+      organizationId: row.organizationId,
+      status: row.status,
+      membershipIdentifier: row.membershipIdentifier,
+    })),
+    agreements: agreements.map((row) => ({
+      organizationId: row.organizationId,
+      providerKey: row.providerKey,
+      agreementIdentifier: row.agreementIdentifier,
+      vowAgreementIdentifier: row.vowAgreementIdentifier,
+      brokerageName: row.brokerageName,
+      idxStatus: row.idxStatus,
+      vowStatus: row.vowStatus,
+    })),
     connections: connections.map((connection): ConnectionAdminView => {
       const policy = policyOf(connection.providerPolicy);
       const providerImplemented = isImplementedMlsProvider(connection.providerKey);
       const capabilities = connection.capabilities.map((row) => row.capability);
-      const membershipStatus = membershipByOrg.get(connection.organizationId) ?? null;
+      const membership = membershipByOrg.get(connection.organizationId);
+      const membershipStatus = membership?.status ?? null;
+      const agreement = agreementByKey.get(`${connection.organizationId}:${connection.providerKey}`);
       const providerAuthenticated = providerAuthenticationSucceeded({
         authenticatedAt: connection.lastVerifiedAt,
         errorCode: connection.lastErrorCode,
       });
+      const credentialPresent = credentialPresentFor({
+        credentialRef: connection.credentialRef,
+        hasSecret: Boolean(connection.secret),
+        providerKey: connection.providerKey,
+      });
+      const idxAgreementActive = vendorAgreementRequired({
+        workspaceSlug: workspace.slug,
+        credentialRef: connection.credentialRef,
+      })
+        ? idxAgreementAllowsAccess(agreement?.idxStatus)
+        : undefined;
       return {
         id: connection.id,
         organizationId: connection.organizationId,
@@ -154,24 +239,33 @@ export async function listMlsConnectionAdmin(db: PrismaClient, workspaceId: stri
         providerKey: connection.providerKey,
         providerImplemented,
         status: connection.status,
-        credentialPresent: Boolean(connection.credentialRef),
+        credentialPresent,
+        credentialMode: credentialModeOf(connection.credentialRef),
         capabilities,
         idxAuthorized: policy.idxAuthorized === true,
-        vowAuthorized: policy.vowAuthorized === true,
+        vowAuthorized: policy.vowAuthorized === true
+          && (credentialModeOf(connection.credentialRef) !== "vendor" || agreement?.vowStatus === "ACTIVE"),
         lastVerifiedAt: connection.lastVerifiedAt?.toISOString() ?? null,
         providerAuthenticated,
         listingDataAuthorized: listingDataAuthorized({
           providerImplemented,
           status: connection.status,
-          credentialPresent: Boolean(connection.credentialRef),
+          credentialPresent,
           providerAuthenticated,
           errorCode: connection.lastErrorCode,
           capabilityCount: capabilities.length,
           membershipStatus,
+          idxAgreementActive,
         }),
         lastSuccessfulAccessAt: connection.lastSuccessfulAccessAt?.toISOString() ?? null,
         lastErrorCode: connection.lastErrorCode,
         membershipStatus,
+        membershipIdentifier: membership?.membershipIdentifier ?? null,
+        agreementIdentifier: agreement?.agreementIdentifier ?? null,
+        vowAgreementIdentifier: agreement?.vowAgreementIdentifier ?? null,
+        brokerageName: agreement?.brokerageName ?? null,
+        idxAgreementStatus: agreement?.idxStatus ?? null,
+        vowAgreementStatus: agreement?.vowStatus ?? null,
       };
     }),
   };
@@ -186,10 +280,18 @@ export async function saveMlsConnection(input: {
   capabilities: unknown;
   idxAuthorized: boolean;
   vowAuthorized: boolean;
+  credentialMode?: unknown;
   credentials?: WorkspaceConnectionCredentials;
   encryptionKey?: Buffer;
 }): Promise<ConnectionAdminView> {
-  await assertWorkspace(input.db, input.workspaceId);
+  const workspace = await assertWorkspace(input.db, input.workspaceId);
+  if (workspace.slug === HOUZZAT_WORKSPACE_SLUG) {
+    throw new DataConnectionActionError(
+      "Houzzat.com keeps its existing MLS integration. This connection was left unchanged.",
+      409,
+      "HOUZZAT_INTEGRATION_PROTECTED",
+    );
+  }
   const provider = mlsProviderDefinition(input.providerKey);
   if (!provider) {
     throw new DataConnectionActionError("That MLS provider is not in the catalog.", 400, "UNKNOWN_PROVIDER");
@@ -202,12 +304,18 @@ export async function saveMlsConnection(input: {
     throw new DataConnectionActionError("That real estate board was not found.", 404, "ORGANIZATION_NOT_FOUND");
   }
   const capabilities = parseCapabilities(input.capabilities);
-  const policy: Policy = {
-    idxAuthorized: input.idxAuthorized === true,
-    vowAuthorized: input.vowAuthorized === true,
-  };
+  const agreement = await input.db.workspaceMlsAgreement.findUnique({
+    where: {
+      workspaceId_organizationId_providerKey: {
+        workspaceId: input.workspaceId,
+        organizationId: input.organizationId,
+        providerKey: input.providerKey,
+      },
+    },
+    select: { idxStatus: true, vowStatus: true },
+  });
   const supplied = credentialsFromBody(input.credentials);
-  const hasSecret = Object.keys(supplied).length > 0;
+  const hasSecret = Object.values(supplied).some((value) => typeof value === "string" && value.trim().length > 0);
   const existing = await input.db.workspaceDataConnection.findUnique({
     where: {
       workspaceId_organizationId_providerKey: {
@@ -218,7 +326,44 @@ export async function saveMlsConnection(input: {
     },
     select: { id: true, status: true, credentialRef: true },
   });
-  if (!platformCredentialReplacementAllowed(existing?.credentialRef, hasSecret)) {
+  const credentialMode = parseMlsCredentialMode(input.credentialMode)
+    ?? credentialModeOf(existing?.credentialRef)
+    ?? "workspace";
+  if (
+    credentialMode === "vendor"
+    && (capabilities.includes("SOLD") || capabilities.includes("HISTORY"))
+    && agreement?.vowStatus !== "ACTIVE"
+  ) {
+    throw new DataConnectionActionError(
+      "SOLD and HISTORY require an independently active VOW agreement.",
+      409,
+      "VOW_AGREEMENT_NOT_ACTIVE",
+    );
+  }
+  const policy: Policy = {
+    idxAuthorized: credentialMode === "vendor"
+      ? agreement?.idxStatus === "ACTIVE"
+      : input.idxAuthorized === true,
+    vowAuthorized: input.vowAuthorized === true
+      && (credentialMode !== "vendor" || agreement?.vowStatus === "ACTIVE"),
+  };
+  if (credentialMode === "vendor") {
+    const vendorRef = platformVendorCredentialRef(input.providerKey);
+    if (!vendorRef || !vendorCredentialsConfigured(input.providerKey)) {
+      throw new DataConnectionActionError(
+        "Platform vendor credentials are not configured for this provider.",
+        409,
+        "VENDOR_CREDENTIALS_UNAVAILABLE",
+      );
+    }
+    if (hasSecret) {
+      throw new DataConnectionActionError(
+        "Vendor credentials stay in platform storage and are not copied into this workspace.",
+        409,
+        "VENDOR_CREDENTIALS_NOT_COPIED",
+      );
+    }
+  } else if (!platformCredentialReplacementAllowed(existing?.credentialRef, hasSecret)) {
     throw new DataConnectionActionError(
       "This connection uses the platform credential reference. It was left unchanged.",
       409,
@@ -274,7 +419,13 @@ export async function saveMlsConnection(input: {
       },
     });
   }
-  if (hasSecret) {
+  if (credentialMode === "vendor") {
+    const vendorRef = platformVendorCredentialRef(input.providerKey);
+    await input.db.workspaceDataConnection.update({
+      where: { id: connection.id },
+      data: { credentialRef: vendorRef },
+    });
+  } else if (hasSecret) {
     const key = input.encryptionKey ?? requireConnectionEncryptionKey();
     const ciphertext = encryptConnectionCredentials(supplied, key);
     await input.db.workspaceDataConnectionSecret.upsert({
@@ -300,7 +451,7 @@ export async function saveMlsConnection(input: {
         organizationId: input.organizationId,
         providerKey: input.providerKey,
         implemented: provider.implemented,
-        credentialPresent: hasSecret,
+        credentialPresent: credentialMode === "vendor" || hasSecret,
         capabilities,
       }),
     },
@@ -344,12 +495,13 @@ export async function testMlsConnection(input: {
   encryptionKey?: Buffer;
   fetchImpl?: typeof fetch;
 }) {
+  const workspace = await assertWorkspace(input.db, input.workspaceId);
   const connection = await connectionForWorkspace(input.db, input.workspaceId, input.connectionId);
-  if (connection.credentialRef?.startsWith("platform-env:") && !connection.secret) {
+  if (workspace.slug === HOUZZAT_WORKSPACE_SLUG) {
     throw new DataConnectionActionError(
-      "This connection uses the platform credential reference. It was left unchanged.",
+      "Houzzat.com keeps its existing MLS integration. This connection was left unchanged.",
       409,
-      "PLATFORM_CREDENTIAL_PROTECTED",
+      "HOUZZAT_INTEGRATION_PROTECTED",
     );
   }
   if (!isImplementedMlsProvider(connection.providerKey)) {
@@ -363,28 +515,44 @@ export async function testMlsConnection(input: {
       "PROVIDER_NOT_IMPLEMENTED",
     );
   }
-  if (!connection.secret) {
-    throw new DataConnectionActionError("Save credentials before testing the connection.", 409, "MISSING_CREDENTIALS");
-  }
-  let key: Buffer;
-  try {
-    key = input.encryptionKey ?? requireConnectionEncryptionKey();
-  } catch {
-    throw new DataConnectionActionError(
-      "Workspace credential storage is not configured. The existing connection was left unchanged.",
-      503,
-      "CREDENTIAL_KEY_UNAVAILABLE",
-    );
-  }
-  let credentials: ReturnType<typeof decryptConnectionCredentials>;
-  try {
-    credentials = decryptConnectionCredentials(connection.secret.ciphertext, key);
-  } catch {
-    throw new DataConnectionActionError(
-      "The stored workspace credential could not be read. The connection status was left unchanged.",
-      409,
-      "CREDENTIAL_UNREADABLE",
-    );
+  let credentials: WorkspaceConnectionCredentials;
+  if (isPlatformVendorCredentialRef(connection.credentialRef)) {
+    const vendor = connection.providerKey === "proptx" ? getPropTxIdxConfig() : null;
+    if (!vendor) {
+      throw new DataConnectionActionError(
+        "Platform vendor credentials are not configured for this provider.",
+        409,
+        "VENDOR_CREDENTIALS_UNAVAILABLE",
+      );
+    }
+    credentials = {
+      endpointUrl: vendor.endpointUrl,
+      tokenId: vendor.tokenId,
+      bearerToken: vendor.bearerToken,
+    };
+  } else {
+    if (!connection.secret) {
+      throw new DataConnectionActionError("Save credentials before testing the connection.", 409, "MISSING_CREDENTIALS");
+    }
+    let key: Buffer;
+    try {
+      key = input.encryptionKey ?? requireConnectionEncryptionKey();
+    } catch {
+      throw new DataConnectionActionError(
+        "Workspace credential storage is not configured. The existing connection was left unchanged.",
+        503,
+        "CREDENTIAL_KEY_UNAVAILABLE",
+      );
+    }
+    try {
+      credentials = decryptConnectionCredentials(connection.secret.ciphertext, key);
+    } catch {
+      throw new DataConnectionActionError(
+        "The stored workspace credential could not be read. The connection status was left unchanged.",
+        409,
+        "CREDENTIAL_UNREADABLE",
+      );
+    }
   }
   const result = connection.providerKey === "proptx"
     ? await testPropTxConnection(credentials, input.fetchImpl)
@@ -442,6 +610,14 @@ export async function activateMlsConnection(input: {
   workspaceId: string;
   connectionId: string;
 }) {
+  const workspace = await assertWorkspace(input.db, input.workspaceId);
+  if (workspace.slug === HOUZZAT_WORKSPACE_SLUG) {
+    throw new DataConnectionActionError(
+      "Houzzat.com keeps its existing MLS integration. This connection was left unchanged.",
+      409,
+      "HOUZZAT_INTEGRATION_PROTECTED",
+    );
+  }
   const connection = await connectionForWorkspace(input.db, input.workspaceId, input.connectionId);
   const membership = await input.db.workspaceRealEstateOrganizationMembership.findUnique({
     where: {
@@ -452,13 +628,33 @@ export async function activateMlsConnection(input: {
     },
     select: { status: true },
   });
+  const agreement = await input.db.workspaceMlsAgreement.findUnique({
+    where: {
+      workspaceId_organizationId_providerKey: {
+        workspaceId: input.workspaceId,
+        organizationId: connection.organizationId,
+        providerKey: connection.providerKey,
+      },
+    },
+    select: { idxStatus: true },
+  });
   const decision = evaluateLiveConnectionActivation({
     providerImplemented: isImplementedMlsProvider(connection.providerKey),
-    credentialPresent: Boolean(connection.credentialRef && connection.secret),
+    credentialPresent: credentialPresentFor({
+      credentialRef: connection.credentialRef,
+      hasSecret: Boolean(connection.secret),
+      providerKey: connection.providerKey,
+    }),
     verified: Boolean(connection.lastVerifiedAt),
     errorCode: connection.lastErrorCode,
     capabilityCount: connection.capabilities.length,
     membershipStatus: membership?.status ?? null,
+    idxAgreementActive: vendorAgreementRequired({
+      workspaceSlug: workspace.slug,
+      credentialRef: connection.credentialRef,
+    })
+      ? idxAgreementAllowsAccess(agreement?.idxStatus)
+      : undefined,
   });
   if (!decision.ok) {
     throw new DataConnectionActionError(decision.message, 409, decision.code);
@@ -489,6 +685,14 @@ export async function setMlsConnectionStatus(input: {
   connectionId: string;
   status: "SUSPENDED" | "DISCONNECTED";
 }) {
+  const workspace = await assertWorkspace(input.db, input.workspaceId);
+  if (workspace.slug === HOUZZAT_WORKSPACE_SLUG) {
+    throw new DataConnectionActionError(
+      "Houzzat.com keeps its existing MLS integration. This connection was left unchanged.",
+      409,
+      "HOUZZAT_INTEGRATION_PROTECTED",
+    );
+  }
   const connection = await connectionForWorkspace(input.db, input.workspaceId, input.connectionId);
   await input.db.workspaceDataConnection.update({
     where: { id: connection.id },

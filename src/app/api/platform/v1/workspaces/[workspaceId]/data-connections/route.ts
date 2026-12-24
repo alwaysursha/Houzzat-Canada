@@ -23,6 +23,7 @@ export async function POST(request: Request, context: RouteContext) {
       capabilities?: unknown;
       idxAuthorized?: unknown;
       vowAuthorized?: unknown;
+      credentialMode?: unknown;
       credentials?: WorkspaceConnectionCredentials;
     }>(request);
     if (typeof body.organizationId !== "string" || typeof body.providerKey !== "string") {
@@ -37,6 +38,7 @@ export async function POST(request: Request, context: RouteContext) {
       capabilities: body.capabilities,
       idxAuthorized: body.idxAuthorized === true,
       vowAuthorized: body.vowAuthorized === true,
+      credentialMode: body.credentialMode,
       credentials: body.credentials,
     });
   });

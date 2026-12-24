@@ -63,6 +63,16 @@ type ConnRow = {
 
 function createFakePrisma(state: { memberships: MemRow[]; connections: ConnRow[] }) {
   return {
+    workspace: {
+      async findUnique() {
+        return { slug: "other-workspace" };
+      },
+    },
+    workspaceMlsAgreement: {
+      async findMany() {
+        return [];
+      },
+    },
     workspaceRealEstateOrganizationMembership: {
       async findMany({
         where,
@@ -99,6 +109,7 @@ function createFakePrisma(state: { memberships: MemRow[]; connections: ConnRow[]
           .map((c) => ({
             organizationId: c.organizationId,
             providerKey: c.providerKey,
+            credentialRef: null,
             capabilities: c.capabilities.map((capability) => ({ capability })),
           }));
       },
@@ -191,6 +202,8 @@ async function main() {
   {
     let resolveCount = 0;
     const countingPrisma = {
+      workspace: prisma.workspace,
+      workspaceMlsAgreement: prisma.workspaceMlsAgreement,
       workspaceRealEstateOrganizationMembership: {
         findMany: async (...args: unknown[]) => {
           resolveCount += 1;

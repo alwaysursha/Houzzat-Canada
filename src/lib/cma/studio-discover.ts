@@ -9,6 +9,7 @@ import { listingPhotoSrc } from "@/lib/listings/photo-src";
 import { prisma } from "@/lib/prisma";
 import { excludeStagingSnapshotWhere } from "@/lib/tenancy/templates/high-octane-staging-snapshot";
 import { STUDIO_PROPERTY_TYPES, type StudioPropertyType } from "@/lib/cma/studio-subject";
+import { cmaStatusAllowed, resolveCmaMlsAccess } from "@/lib/cma/mls-access";
 
 const STATUS_RANK: Record<string, number> = {
   ACTIVE: 0,
@@ -501,9 +502,11 @@ function toCandidate(row: DiscoveryRow): DiscoveryCandidate {
 export async function discoverStudioSubject(input: {
   query?: string | null;
   mlsNumber?: string | null;
+  workspaceId: string;
 }): Promise<DiscoveryResult> {
   const query = (input.mlsNumber ?? input.query ?? "").trim();
   if (query.length < 3) return { subject: null, candidates: [], ambiguous: false };
+  const access = await resolveCmaMlsAccess(input.workspaceId);
 
   const civic = civicOf(query);
   const tokens = streetTokens(query).slice(0, 3);
@@ -560,7 +563,14 @@ export async function discoverStudioSubject(input: {
     },
   });
 
-  const selected = selectDiscoveryRows(query, rows);
+  const entitledRows = rows
+    .filter((row) => cmaStatusAllowed(row.status, access))
+    .map((row) => ({
+      ...row,
+      soldPrice: access.canReadSold ? row.soldPrice : null,
+      soldAt: access.canReadSold ? row.soldAt : null,
+    }));
+  const selected = selectDiscoveryRows(query, entitledRows);
   if (selected.ambiguous) {
     return {
       subject: null,
@@ -584,7 +594,11 @@ export async function discoverStudioSubject(input: {
     .map((item) => listingPhotoSrc(item.url))
     .filter((url): url is string => Boolean(url));
   return {
-    subject: subjectFromRow(selected.subject, selected.history, photos),
+    subject: subjectFromRow(
+      selected.subject,
+      access.canReadHistory ? selected.history : [selected.subject],
+      photos,
+    ),
     candidates: [],
     ambiguous: false,
   };
