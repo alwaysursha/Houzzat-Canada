@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findComps, summarizeCma } from "@/lib/market/cma";
-import { requireAgentUser } from "@/lib/agent";
+import { requireAgentContextForRequest, requireAgentUser } from "@/lib/agent";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/constants";
+import { cmaStatusAllowed, resolveCmaMlsAccess } from "@/lib/cma/mls-access";
 
 const schema = z.object({
   listingMls: z.string().optional(),
@@ -17,9 +18,13 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const agent = await requireAgentUser();
-  if (!agent) {
+  const agent = await requireAgentContextForRequest(request);
+  if (!agent?.workspaceId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const mlsAccess = await resolveCmaMlsAccess(agent.workspaceId);
+  if (!mlsAccess.canReadActive && !mlsAccess.canReadSold) {
+    return NextResponse.json({ error: "MLS inventory is not authorized for this workspace" }, { status: 403 });
   }
 
   const parsed = schema.safeParse(await request.json());
@@ -41,7 +46,7 @@ export async function POST(request: Request) {
     const listing = await prisma.listing.findUnique({
       where: { mlsNumber: listingMls },
     });
-    if (!listing) {
+    if (!listing || !cmaStatusAllowed(listing.status, mlsAccess)) {
       return NextResponse.json({ error: "Listing not found" }, { status: 404 });
     }
     address = listing.addressLine;
@@ -58,7 +63,7 @@ export async function POST(request: Request) {
     lng,
     beds,
     city,
-    includeSold: true,
+    includeSold: mlsAccess.canReadSold,
     limit: 8,
   });
 
@@ -79,7 +84,7 @@ export async function POST(request: Request) {
       lng,
       summary,
       comps: filtered,
-      agentId: agent.id,
+      agentId: agent.user.id,
     },
   });
 

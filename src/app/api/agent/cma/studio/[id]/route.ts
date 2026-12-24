@@ -234,9 +234,10 @@ export async function POST(request: Request, ctx: Ctx) {
         subject: snapshot,
         criteria,
         excludeMls: [...(subjectMls ? [subjectMls] : []), ...agentIds],
+        workspaceId: loaded.agent.workspaceId!,
       })
     : subjectMls
-      ? await findAdvancedComps({ subjectMls })
+      ? await findAdvancedComps({ subjectMls, workspaceId: loaded.agent.workspaceId! })
       : { error: "Subject property could not be resolved" };
   if ("error" in found) {
     return NextResponse.json({ error: found.error }, { status: 404 });

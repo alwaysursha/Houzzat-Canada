@@ -570,6 +570,17 @@ enum WorkspaceReoMembershipStatus {
 }
 
 /**
+ * Independent IDX/VOW agreement attached to a workspace.
+ * Vendor credentials stay platform-managed; this record is the tenant grant.
+ */
+enum WorkspaceMlsAgreementFeedStatus {
+  NOT_CONFIRMED
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
+/**
  * Stage 6.11G.4 — Workspace listing-data connection lifecycle.
  * Only ACTIVE may eventually contribute MLS inventory (fail closed otherwise).
  * Connection ≠ membership ≠ listing entitlement resolver (not built yet).
@@ -777,6 +788,11 @@ model Workspace {
    * Stage 6.11G.3 — declared/verified org membership(s). NOT listing entitlement.
    */
   realEstateOrganizationMemberships WorkspaceRealEstateOrganizationMembership[]
+  /**
+   * Independent PropTx/IDX/VOW agreement evidence for this workspace.
+   * Does not store vendor bearer tokens.
+   */
+  mlsAgreements                     WorkspaceMlsAgreement[]
   /**
    * Stage 6.11G.4 — authorized listing-data connection(s). NOT membership.
    * Only ACTIVE + capabilities eventually feed entitlement (resolver not built).
@@ -2435,6 +2451,7 @@ model RealEstateOrganization {
   updatedAt     DateTime                            @updatedAt
 
   workspaceMemberships WorkspaceRealEstateOrganizationMembership[]
+  mlsAgreements        WorkspaceMlsAgreement[]
   dataConnections      WorkspaceDataConnection[]
   /**
    * Stage 6.11G.5 — primary listing provenance pointer (nullable until attributed).
@@ -2591,6 +2608,34 @@ model WorkspaceDataConnectionSecret {
   updatedAt    DateTime @updatedAt
 
   connection WorkspaceDataConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+}
+
+/**
+ * Independent tenant agreement attached to the vendor-level PropTx token
+ * or to a workspace's own credentials. Never stores bearer tokens.
+ */
+model WorkspaceMlsAgreement {
+  id                    String                           @id @default(cuid())
+  workspaceId           String
+  organizationId        String
+  providerKey           String
+  agreementIdentifier   String
+  vowAgreementIdentifier String?
+  brokerageName         String
+  idxStatus             WorkspaceMlsAgreementFeedStatus  @default(NOT_CONFIRMED)
+  vowStatus             WorkspaceMlsAgreementFeedStatus  @default(NOT_CONFIRMED)
+  evidenceNote          String?
+  verifiedAt            DateTime?
+  verifiedByOperatorId  String?
+  createdAt             DateTime                         @default(now())
+  updatedAt             DateTime                         @updatedAt
+
+  workspace    Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  organization RealEstateOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, organizationId, providerKey])
+  @@index([workspaceId, idxStatus])
+  @@index([organizationId, idxStatus])
 }
 
 model MlsSyncCursor {

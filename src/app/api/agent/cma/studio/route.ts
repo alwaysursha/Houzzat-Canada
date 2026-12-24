@@ -20,6 +20,7 @@ import {
   buildStudioSubject,
 } from "@/lib/cma/studio-subject";
 import { prisma } from "@/lib/prisma";
+import { cmaStatusAllowed, resolveCmaMlsAccess } from "@/lib/cma/mls-access";
 
 export const runtime = "nodejs";
 
@@ -155,6 +156,10 @@ export async function GET(request: Request) {
   if (q.length < 3) {
     return NextResponse.json({ items: [] });
   }
+  const access = await resolveCmaMlsAccess(agent.workspaceId);
+  if (!access.canReadActive && !access.canReadSold && !access.canReadHistory) {
+    return NextResponse.json({ items: [] });
+  }
   const rows = await prisma.listing.findMany({
     where: {
       dataSource: "mls",
@@ -188,10 +193,13 @@ export async function GET(request: Request) {
     },
   });
   return NextResponse.json({
-    items: rows.map((row) => ({
-      ...row,
-      soldAt: row.soldAt?.toISOString() ?? null,
-    })),
+    items: rows
+      .filter((row) => cmaStatusAllowed(row.status, access))
+      .map((row) => ({
+        ...row,
+        soldPrice: access.canReadSold ? row.soldPrice : null,
+        soldAt: access.canReadSold ? row.soldAt?.toISOString() ?? null : null,
+      })),
   });
 }
 

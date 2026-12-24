@@ -27,7 +27,10 @@ import {
 import type { MarketPulse } from "@/lib/market/pulse";
 import type { NearbyPoi } from "@/lib/poi/nearby";
 import { prisma } from "@/lib/prisma";
-import type { WorkspaceListingEntitlement } from "@/lib/tenancy/listing-entitlement";
+import {
+  entitlementHasCapability,
+  type WorkspaceListingEntitlement,
+} from "@/lib/tenancy/listing-entitlement";
 
 export type InsightTemperature = {
   label: "Buyer-friendly" | "Balanced" | "Competitive";
@@ -546,18 +549,23 @@ export async function buildListingInsights(opts: {
     soldRestricted: !signedIn,
   });
 
-  const compsRaw = await findComps({
-    lat: listing.lat,
-    lng: listing.lng,
-    beds: listing.beds,
-    propertyType: listing.propertyType,
-    city: listing.city,
-    limit: 6,
-    includeSold: true,
-    soldOnly: true,
-    maxDistanceKm: null,
-    preferRecentSold: true,
-  });
+  const canReadSold = entitlement
+    ? entitlementHasCapability(entitlement, "SOLD")
+    : false;
+  const compsRaw = canReadSold
+    ? await findComps({
+        lat: listing.lat,
+        lng: listing.lng,
+        beds: listing.beds,
+        propertyType: listing.propertyType,
+        city: listing.city,
+        limit: 6,
+        includeSold: true,
+        soldOnly: true,
+        maxDistanceKm: null,
+        preferRecentSold: true,
+      })
+    : [];
 
   const soldComps = compsRaw.filter(
     (c) => c.status === "SOLD" && c.soldPrice != null && c.mlsNumber !== listing.mlsNumber,

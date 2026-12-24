@@ -381,6 +381,7 @@
     "stage-6.11g9b-typesense-provenance:selftest": "node --import tsx scripts/stage-6.11g9b-typesense-provenance-selftest.ts",
     "stage-6.11g9b2-typesense-mls-write-gate:selftest": "node --import tsx scripts/stage-6.11g9b2-typesense-mls-write-gate-selftest.ts",
     "stage-6.11g10a-listing-entitlement:selftest": "node --import tsx scripts/stage-6.11g10a-listing-entitlement-selftest.ts",
+    "vendor-mls-agreement:selftest": "node --import tsx scripts/vendor-mls-agreement-selftest.ts",
     "stage-6.11g10b1-search-entitlement:selftest": "node --import tsx scripts/stage-6.11g10b1-search-entitlement-selftest.ts",
     "stage-6.11g10b2-request-entitlement:selftest": "node --import tsx scripts/stage-6.11g10b2-request-entitlement-selftest.ts",
     "stage-6.11g10b2h-home-rails-entitlement:selftest": "node --import tsx scripts/stage-6.11g10b2h-home-rails-entitlement-selftest.ts",

@@ -12,7 +12,9 @@
  *   inventory to resolveWorkspaceListingEntitlement (not built).
  *   Multiple ACTIVE connections → UNION of permitted inventory.
  *   No eligible connections → NO MLS inventory (fail closed).
- *   Never fall back to Houzzat/platform TRREB credentials for other tenants.
+ *   Other tenants may reference the platform vendor credential only through
+ *   an opaque platform-env credentialRef plus that workspace's own ACTIVE
+ *   IDX agreement. Tokens are never copied into the workspace.
  *
  * Organization vs provider:
  *   RealEstateOrganization = board/MLS/association directory row

@@ -20,6 +20,7 @@ export async function GET(request: Request) {
   const result = await discoverStudioSubject({
     query: url.searchParams.get("q"),
     mlsNumber: url.searchParams.get("mls"),
+    workspaceId: access.workspaceId,
   });
   return NextResponse.json({ ok: true, data: result });
 }

@@ -22,6 +22,12 @@ import {
 } from "@/lib/tenancy/data-connection";
 import { buildListingSourceAuthorityKey } from "@/lib/typesense/listing-document";
 import { prisma as defaultPrisma } from "@/lib/prisma";
+import {
+  idxAgreementAllowsAccess,
+  vendorAgreementRequired,
+  vowAgreementAllowsAccess,
+  VOW_LISTING_CAPABILITIES,
+} from "@/lib/tenancy/vendor-credentials";
 import { normalizeRecognizedListingProviderKey } from "./provider-key";
 import type {
   ListingDataCapability,
@@ -89,6 +95,14 @@ export async function resolveWorkspaceListingEntitlement(
     ...new Set(memberships.map((m) => m.organizationId)),
   ];
 
+  const workspace = await db.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { slug: true },
+  });
+  if (!workspace) {
+    return { workspaceId, authorities: [] };
+  }
+
   const connections = await db.workspaceDataConnection.findMany({
     where: {
       workspaceId,
@@ -98,11 +112,25 @@ export async function resolveWorkspaceListingEntitlement(
     select: {
       organizationId: true,
       providerKey: true,
+      credentialRef: true,
       capabilities: {
         select: { capability: true },
       },
     },
   });
+
+  const agreements = await db.workspaceMlsAgreement.findMany({
+    where: { workspaceId },
+    select: {
+      organizationId: true,
+      providerKey: true,
+      idxStatus: true,
+      vowStatus: true,
+    },
+  });
+  const agreementByKey = new Map(
+    agreements.map((row) => [`${row.organizationId}:${row.providerKey}`, row]),
+  );
 
   const normalizeProvider =
     input.normalizeProviderKey ?? normalizeRecognizedListingProviderKey;
@@ -110,6 +138,14 @@ export async function resolveWorkspaceListingEntitlement(
   const authorities: ListingSourceAuthority[] = [];
 
   for (const connection of connections) {
+    const agreement = agreementByKey.get(`${connection.organizationId}:${connection.providerKey}`);
+    const vendorManaged = vendorAgreementRequired({
+      workspaceSlug: workspace.slug,
+      credentialRef: connection.credentialRef,
+    });
+    if (vendorManaged && !idxAgreementAllowsAccess(agreement?.idxStatus)) {
+      continue;
+    }
     const providerKey = normalizeProvider(connection.providerKey);
     if (!providerKey) continue;
 
@@ -125,7 +161,12 @@ export async function resolveWorkspaceListingEntitlement(
           (c) => c.capability as WorkspaceDataConnectionCapabilityKind,
         ),
       ),
-    ];
+    ].filter((capability) => {
+      if (!vendorManaged) return true;
+      if (!(VOW_LISTING_CAPABILITIES as readonly string[]).includes(capability)) return true;
+      return vowAgreementAllowsAccess(agreement?.vowStatus);
+    });
+    if (capabilities.length === 0) continue;
 
     if (input.requiredCapability) {
       if (!capabilities.includes(input.requiredCapability)) continue;

@@ -50,11 +50,42 @@ type ConnRow = {
   organizationId: string;
   providerKey: string;
   status: string;
+  credentialRef?: string | null;
   capabilities: ListingDataCapability[];
 };
 
-function createFakePrisma(state: { memberships: MemRow[]; connections: ConnRow[] }) {
+type AgreementRow = {
+  workspaceId: string;
+  organizationId: string;
+  providerKey: string;
+  idxStatus: string;
+  vowStatus?: string;
+};
+
+function createFakePrisma(state: {
+  memberships: MemRow[];
+  connections: ConnRow[];
+  agreements?: AgreementRow[];
+  slugByWorkspaceId?: Record<string, string>;
+}) {
   return {
+    workspace: {
+      async findUnique({ where }: { where: { id: string } }) {
+        return { slug: state.slugByWorkspaceId?.[where.id] ?? "other-workspace" };
+      },
+    },
+    workspaceMlsAgreement: {
+      async findMany({ where }: { where: { workspaceId: string } }) {
+        return (state.agreements ?? [])
+          .filter((row) => row.workspaceId === where.workspaceId)
+          .map((row) => ({
+            organizationId: row.organizationId,
+            providerKey: row.providerKey,
+            idxStatus: row.idxStatus,
+            vowStatus: row.vowStatus ?? "NOT_CONFIRMED",
+          }));
+      },
+    },
     workspaceRealEstateOrganizationMembership: {
       async findMany({
         where,
@@ -91,6 +122,7 @@ function createFakePrisma(state: { memberships: MemRow[]; connections: ConnRow[]
           .map((c) => ({
             organizationId: c.organizationId,
             providerKey: c.providerKey,
+            credentialRef: c.credentialRef ?? null,
             capabilities: c.capabilities.map((capability) => ({ capability })),
           }));
       },
@@ -804,9 +836,8 @@ async function main() {
       trustedWorkspaceId: WS_HOUZZAT,
       prisma: prisma as never,
     });
-    // Current contract: authority may exist with empty capabilities
-    assert.equal(ent.authorities.length, 1);
-    assert.deepEqual([...ent.authorities[0]!.capabilities], []);
+    // Empty-capability connections grant no authority.
+    assert.equal(ent.authorities.length, 0);
     assert.equal(entitlementHasCapability(ent, "ACTIVE_LISTINGS"), false);
     assert.equal(
       entitlementAllowsProvenance(
