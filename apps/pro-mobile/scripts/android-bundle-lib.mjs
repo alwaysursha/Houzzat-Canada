@@ -166,6 +166,7 @@ export function collectBundleInputFiles(mobileRoot) {
     path.join(mobileRoot, "package.json"),
     path.join(repoRoot, "package.json"),
     path.join(repoRoot, "pnpm-lock.yaml"),
+    path.join(mobileRoot, "src/lib/cma-studio-dev-api.production.ts"),
   ];
   for (const filePath of explicit) {
     if (!fs.existsSync(filePath)) {
@@ -284,6 +285,14 @@ export function verifyBundleState({
     }
     const text = bundleBuffer.toString("utf8");
     failures.push(...assessBundleText(text));
+    if (
+      flavor === "production" &&
+      text.includes(
+        "CMA Studio is not on the production API. Use an isolated test server that contains this feature branch.",
+      )
+    ) {
+      failures.push("production bundle contains the retired CMA production refusal");
+    }
     if (gradleText) failures.push(...packagingAllowed(gradleText, digest, flavor).failures);
   }
   if (manifest && fingerprint && manifest.sourceFingerprint !== fingerprint) {
@@ -299,13 +308,14 @@ export function verifyBundleState({
   return { ok: failures.length === 0, failures };
 }
 
-export function buildManifest({ bundleBuffer, fingerprint, gitCommit }) {
+export function buildManifest({ bundleBuffer, fingerprint, gitCommit, flavor }) {
   return {
     schema: 1,
     bundleSha256: sha256(bundleBuffer),
     bundleBytes: bundleBuffer.length,
     sourceFingerprint: fingerprint,
     gitCommit: gitCommit ?? null,
+    flavor: flavor ?? "",
     settings: { ...BUNDLE_SETTINGS },
     invocation: { maxWorkers: 1, resetCache: true },
   };

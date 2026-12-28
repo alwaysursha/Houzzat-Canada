@@ -48,13 +48,14 @@ function readExisting(paths) {
   }
 }
 
-function sameFingerprint(existing, fingerprint) {
+function sameFingerprint(existing, fingerprint, flavor) {
   if (!existing) return false;
+  if ((existing.manifest.flavor ?? "") !== (flavor ?? "")) return false;
   if (existing.manifest.sourceFingerprint !== fingerprint) return false;
   return sha256(existing.bundleBuffer) === existing.manifest.bundleSha256;
 }
 
-function runMetro(paths) {
+function runMetro(paths, flavor) {
   fs.mkdirSync(paths.dir, { recursive: true });
   fs.rmSync(paths.metroRes, { recursive: true, force: true });
   fs.mkdirSync(paths.metroRes, { recursive: true });
@@ -84,7 +85,11 @@ function runMetro(paths) {
     {
       cwd: mobileRoot,
       stdio: "inherit",
-      env: { ...process.env, COPYFILE_DISABLE: "1" },
+      env: {
+        ...process.env,
+        COPYFILE_DISABLE: "1",
+        ...(flavor ? { HOUZZAT_BUNDLE_FLAVOR: flavor } : {}),
+      },
     },
   );
 }
@@ -96,7 +101,7 @@ function main() {
   const gradleText = fs.readFileSync(path.join(mobileRoot, "android", "app", "build.gradle"), "utf8");
   const fingerprint = sourceFingerprint(mobileRoot);
   const existing = readExisting(paths);
-  if (sameFingerprint(existing, fingerprint)) {
+  if (sameFingerprint(existing, fingerprint, flavor)) {
     if (!inspectOnly) {
       const allowed = packagingAllowed(gradleText, existing.manifest.bundleSha256, flavor);
       if (!allowed.ok) fail(allowed.failures.join("\n"));
@@ -113,7 +118,7 @@ function main() {
     return;
   }
 
-  runMetro(paths);
+  runMetro(paths, flavor);
   const missing = missingPackagedDrawables(
     paths.metroRes,
     path.join(mobileRoot, "android", "app", "src", "main", "res"),
@@ -129,6 +134,7 @@ function main() {
     bundleBuffer,
     fingerprint,
     gitCommit: readGitHead(repoRoot),
+    flavor,
   });
   fs.writeFileSync(paths.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
   const verified = verifyBundleState({

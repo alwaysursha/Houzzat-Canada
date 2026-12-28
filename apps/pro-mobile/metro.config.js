@@ -29,6 +29,17 @@ const config = {
     useWatchman: false,
     sourceExts: [...defaultConfig.resolver.sourceExts, 'cjs', 'mjs'],
     nodeModulesPaths: [appNodeModules, rootNodeModules],
+    resolveRequest(context, moduleName, platform) {
+      const spec = String(moduleName).replaceAll('\\', '/');
+      const productionStub =
+        process.env.HOUZZAT_BUNDLE_FLAVOR === 'production' &&
+        (spec === './cma-studio-dev-api' || spec.endsWith('/cma-studio-dev-api'));
+      return context.resolveRequest(
+        context,
+        productionStub ? `${spec}.production` : moduleName,
+        platform,
+      );
+    },
   },
   server: {
     enhanceMiddleware: (middleware) => middleware,
