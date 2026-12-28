@@ -871,6 +871,18 @@ async function main() {
     assert.equal(replacedSold?.price, 910000);
     assert.equal(replacedSold?.lastUpdatedAt?.toISOString(), "2026-07-20T00:00:00.000Z");
 
+    const bareDb = memoryReconcileDb();
+    bareDb.history.push({
+      id: "kept-sale",
+      listingId: "BARE",
+      event: "Sold",
+      price: 900000,
+      originalPrice: null,
+      contractDate: new Date("2026-06-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-06-15T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Sold",
+    });
     const undated = await commitReconciledListingStatus(
       listing("BARE"),
       {
@@ -882,9 +894,13 @@ async function main() {
         updatedAtMls: null,
       },
       property("BARE", { StandardStatus: "Closed" }),
-      memoryReconcileDb(),
+      bareDb,
     );
-    assert.equal(undated, "write_failed");
+    assert.equal(undated, "unresolved_missing_history");
+    assert.equal(bareDb.listings.size, 0);
+    assert.equal(bareDb.history.length, 1);
+    assert.equal(bareDb.history[0]?.contractDate.toISOString(), "2026-06-01T00:00:00.000Z");
+    assert.equal(bareDb.history[0]?.lastUpdatedAt?.toISOString(), "2026-06-15T00:00:00.000Z");
 
     const failedUpdate = memoryReconcileDb({ fail: "listing" });
     const updateResult = await commitReconciledListingStatus(
@@ -975,6 +991,132 @@ async function main() {
     assert.equal(secondPass.fetched.includes("ONCE"), false);
 
     console.log("[18] Authoritative transitions record one history row and roll back failed writes... PASS");
+  }
+
+  {
+    const bareFeed = property("C13076944", { StandardStatus: "Closed" });
+    const kept = listing("C13076944", { soldAt: new Date("2026-06-01T00:00:00.000Z"), soldPrice: 900000 });
+    const missingDb = memoryReconcileDb();
+    missingDb.history.push({
+      id: "kept-sale",
+      listingId: kept.id,
+      event: "Sold",
+      price: 900000,
+      originalPrice: null,
+      contractDate: new Date("2026-06-01T00:00:00.000Z"),
+      lastUpdatedAt: new Date("2026-06-15T00:00:00.000Z"),
+      visibility: "restricted",
+      note: "synthetic:Sold",
+    });
+    const missing = await rotateOne(kept, { ok: true, row: bareFeed }, {
+      applyStatus: (row, update, feed) =>
+        commitReconciledListingStatus(row, update, feed, missingDb),
+    });
+    assert.equal(missing.stats.unresolved, 1);
+    assert.equal(missing.stats.transient, 0);
+    assert.equal(missing.stats.rotationChecked, 1);
+    assert.equal(missing.stats.sold, 0);
+    assert.deepEqual(missing.stats.unresolvedListings, [
+      { listingKey: "C13076944", reason: "missing_history" },
+    ]);
+    assert.equal(missing.cursors.get(ON_MARKET_ROTATE_CURSOR), "C13076944");
+    assert.equal(missingDb.listings.size, 0);
+    assert.equal(missingDb.history.length, 1);
+    assert.equal(missingDb.history[0]?.contractDate.toISOString(), "2026-06-01T00:00:00.000Z");
+    assert.equal(kept.status, "ACTIVE");
+    assert.equal(kept.soldAt?.toISOString(), "2026-06-01T00:00:00.000Z");
+    assert.equal(kept.soldPrice, 900000);
+
+    const expiredFeed = property("DB", {
+      StandardStatus: "Expired",
+      ListPrice: 800000,
+      ListingContractDate: "2026-08-01T00:00:00.000Z",
+      ModificationTimestamp: "2026-09-01T00:00:00.000Z",
+    });
+    const failedDb = memoryReconcileDb({ fail: "listing" });
+    const failedRow = listing("DB");
+    const failed = await rotateOne(failedRow, { ok: true, row: expiredFeed }, {
+      applyStatus: (row, update, feed) =>
+        commitReconciledListingStatus(row, update, feed, failedDb),
+    });
+    assert.equal(failed.stats.transient, 1);
+    assert.equal(failed.stats.unresolved, 0);
+    assert.equal(failed.stats.rotationChecked, 0);
+    assert.equal(failed.stats.unresolvedListings.length, 0);
+    assert.equal(failed.cursors.get(ON_MARKET_ROTATE_CURSOR), undefined);
+    assert.equal(failedDb.listings.size, 0);
+    assert.equal(failedDb.history.length, 0);
+    assert.equal(failedRow.status, "ACTIVE");
+    assert.equal(failed.stats.discoveryComplete, false);
+
+    const advanced = await rotateOne(listing("OK"), {
+      ok: true,
+      row: property("OK", {
+        StandardStatus: "Expired",
+        ListPrice: 800000,
+        ListingContractDate: "2026-08-01T00:00:00.000Z",
+        ModificationTimestamp: "2026-09-01T00:00:00.000Z",
+      }),
+    });
+    assert.equal(advanced.stats.expired, 1);
+    assert.equal(advanced.stats.transient, 0);
+    assert.equal(advanced.cursors.get(ON_MARKET_ROTATE_CURSOR), "OK");
+    assert.equal(advanced.applied.length, 1);
+
+    for (const kind of ["rate_limited", "timeout", "server"] as const) {
+      const stopped = await rotateOne(listing(`STOP-${kind}`), { ok: false, kind });
+      assert.equal(stopped.cursors.get(ON_MARKET_ROTATE_CURSOR), undefined, kind);
+      assert.equal(stopped.stats.rotationChecked, 0, kind);
+      assert.equal(stopped.applied.length, 0, kind);
+      if (kind === "rate_limited") assert.equal(stopped.stats.rateLimited, 1);
+      else assert.equal(stopped.stats.transient, 1, kind);
+    }
+
+    const first = listing("A");
+    const second = listing("B");
+    const shared = memoryReconcileDb();
+    const wrapped = harness({
+      rows: [first, second],
+      count: 2,
+      fetch: (listingKey) =>
+        listingKey === "A"
+          ? { ok: true, row: property("A", { StandardStatus: "Closed" }) }
+          : { ok: true, row: property("B", { StandardStatus: "Active" }) },
+      applyStatus: (row, update, feed) =>
+        commitReconciledListingStatus(row, update, feed, shared),
+      discover: () => ({ ok: true, listingKeys: ["DISC"], nextPath: null }),
+      byKey: [],
+    });
+    wrapped.cursors.set(ON_MARKET_DISCOVER_CURSOR, "2026-09-20T00:00:00Z");
+    const firstPass = await runOnMarketReconciliation(wrapped.deps, {
+      mode: "full",
+      maxDiscoverPages: 5,
+      rotationDays: 7,
+      rotationBudgetOverride: 2,
+      allowlist: ["Toronto"],
+    });
+    assert.equal(firstPass.unresolved, 1);
+    assert.equal(firstPass.transient, 0);
+    assert.equal(firstPass.discoveryComplete, true);
+    assert.equal(wrapped.discoverCalls.length, 1);
+    assert.equal(wrapped.cursors.get(ON_MARKET_ROTATE_CURSOR), "B");
+    assert.equal(shared.listings.size, 0);
+    assert.equal(shared.history.length, 0);
+    assert.equal(first.status, "ACTIVE");
+
+    const secondPass = await runOnMarketReconciliation(wrapped.deps, {
+      mode: "full",
+      maxDiscoverPages: 5,
+      rotationDays: 7,
+      rotationBudgetOverride: 1,
+      allowlist: ["Toronto"],
+    });
+    assert.equal(secondPass.unresolved, 1);
+    assert.equal(secondPass.rotationChecked, 1);
+    assert.deepEqual(wrapped.fetched.filter((key) => key === "A"), ["A", "A"]);
+    assert.equal(secondPass.transient, 0);
+
+    console.log("[19] Missing history advances; a database failure still stops rotation... PASS");
   }
 
   {
