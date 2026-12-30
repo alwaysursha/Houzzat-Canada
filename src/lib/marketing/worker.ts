@@ -9,6 +9,9 @@ import { exitMarketingEnrollment } from "@/lib/marketing/enrollments";
 import { recordMarketingHistory } from "@/lib/marketing/history";
 import { readMarketingGlobalControl } from "@/lib/marketing/control";
 import { sendMarketingEmail, sendMarketingSms } from "@/lib/marketing/send";
+import { outreachMustStop, quietHoursDelayMinutes } from "@/lib/marketing/policy";
+import { sweepPipelineEnrollments } from "@/lib/marketing/pipeline";
+import { ensurePlatformMarketingLibrary } from "@/lib/marketing/library";
 import {
   deliveryAlreadySettled,
   deliveryMustNotResend,
@@ -24,8 +27,12 @@ const leadContactSelect = {
   id: true,
   workspaceId: true,
   organizationId: true,
+  assignedAgentId: true,
   status: true,
+  intent: true,
+  source: true,
   contactConsentAt: true,
+  prospectName: true,
   prospectEmail: true,
   prospectPhone: true,
   prospectPhoneE164: true,
@@ -83,6 +90,12 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
     result.paused = true;
     return result;
   }
+  try {
+    await ensurePlatformMarketingLibrary();
+    await sweepPipelineEnrollments();
+  } catch (error) {
+    console.error("[marketing:pipeline]", error);
+  }
 
   const due = await prisma.marketingEnrollment.findMany({
     where: {
@@ -129,8 +142,82 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
       result.skipped += 1;
       continue;
     }
+    const quietDelay = quietHoursDelayMinutes({
+      now: new Date(),
+      start: enrollment.workspace.marketingControl?.quietHoursStart,
+      end: enrollment.workspace.marketingControl?.quietHoursEnd,
+      timeZone: enrollment.workspace.marketingControl?.timeZone,
+    });
+    if (quietDelay) {
+      await prisma.marketingEnrollment.update({
+        where: { id: enrollment.id },
+        data: { nextRunAt: new Date(Date.now() + quietDelay * 60_000) },
+      });
+      result.skipped += 1;
+      continue;
+    }
+    const sentToday = await prisma.marketingDelivery.count({
+      where: {
+        leadId: enrollment.leadId,
+        workspaceId,
+        status: "SENT",
+        sentAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) },
+        channel: { in: ["EMAIL", "SMS"] },
+      },
+    });
+    const dailyCap = enrollment.workspace.marketingControl?.maxPerLeadPerDay ?? 3;
+    if (sentToday >= dailyCap) {
+      await prisma.marketingEnrollment.update({
+        where: { id: enrollment.id },
+        data: { nextRunAt: new Date(Date.now() + 60 * 60_000) },
+      });
+      result.skipped += 1;
+      continue;
+    }
+    if (
+      outreachMustStop({
+        leadStatus: enrollment.lead.status,
+        outreachClass: enrollment.campaign.outreachClass,
+      })
+    ) {
+      await exitMarketingEnrollment({
+        workspaceId,
+        enrollmentId: enrollment.id,
+        reason:
+          enrollment.lead.status === "UNSUBSCRIBED"
+            ? "unsubscribed"
+            : "contacted_policy",
+      });
+      result.skipped += 1;
+      continue;
+    }
+    if (
+      enrollment.campaign.pipelineStage &&
+      enrollment.lead.status !== enrollment.campaign.pipelineStage
+    ) {
+      await exitMarketingEnrollment({
+        workspaceId,
+        enrollmentId: enrollment.id,
+        reason: "left_stage",
+      });
+      result.skipped += 1;
+      continue;
+    }
+    if (
+      enrollment.campaign.triggerKind === "EVENT" &&
+      enrollment.campaign.triggerEvent &&
+      enrollment.lead.source !== enrollment.campaign.triggerEvent
+    ) {
+      result.skipped += 1;
+      continue;
+    }
 
-    const step = enrollment.campaign.steps.find(
+    const versionedSteps = enrollment.campaign.steps.filter(
+      (row) => row.version === enrollment.campaignVersion,
+    );
+    const steps =
+      versionedSteps.length > 0 ? versionedSteps : enrollment.campaign.steps;
+    const step = steps.find(
       (row) => row.position === enrollment.currentStepPosition,
     );
     if (!step) {
@@ -173,7 +260,7 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
       continue;
     }
     if (deliveryAlreadySettled(delivery.status)) {
-      const next = enrollment.campaign.steps.find(
+      const next = steps.find(
         (row) => row.position === enrollment.currentStepPosition + 1,
       );
       await advanceEnrollment({
@@ -204,6 +291,105 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
     const lead = enrollment.lead as MarketingLeadContact & {
       organizationId: string | null;
     };
+    if (step.channel === "TASK") {
+      const assigneeId = enrollment.lead.assignedAgentId;
+      const organizationId = enrollment.lead.organizationId;
+      if (assigneeId && organizationId) {
+        await prisma.agentTask.create({
+          data: {
+            organizationId,
+            workspaceId,
+            leadId: enrollment.leadId,
+            assigneeId,
+            title: step.subject?.trim() || "Marketing follow-up",
+            body: step.body,
+            dueAt: new Date(),
+          },
+        });
+      }
+      await prisma.marketingDelivery.update({
+        where: { id: delivery.id },
+        data: { status: "SENT", sentAt: new Date() },
+      });
+      const nextTask = steps.find(
+        (row) => row.position === enrollment.currentStepPosition + 1,
+      );
+      await advanceEnrollment({
+        enrollmentId: enrollment.id,
+        workspaceId,
+        campaignId: enrollment.campaignId,
+        leadId: enrollment.leadId,
+        nextPosition: enrollment.currentStepPosition + 1,
+        nextDelayMinutes: nextTask ? nextTask.delayMinutes : null,
+      });
+      result.sent += 1;
+      continue;
+    }
+
+    if (
+      enrollment.campaign.outreachClass === "INTRODUCTORY" &&
+      step.position === 0 &&
+      step.channel === "EMAIL"
+    ) {
+      const welcome = await prisma.leadEmailLog.findFirst({
+        where: { leadId: enrollment.leadId, kind: "welcome" },
+        select: { id: true },
+      });
+      if (welcome) {
+        await prisma.marketingDelivery.update({
+          where: { id: delivery.id },
+          data: { status: "SKIPPED", skipReason: "welcome_already_sent" },
+        });
+        const next = steps.find(
+          (row) => row.position === enrollment.currentStepPosition + 1,
+        );
+        await advanceEnrollment({
+          enrollmentId: enrollment.id,
+          workspaceId,
+          campaignId: enrollment.campaignId,
+          leadId: enrollment.leadId,
+          nextPosition: enrollment.currentStepPosition + 1,
+          nextDelayMinutes: next ? next.delayMinutes : null,
+        });
+        result.skipped += 1;
+        continue;
+      }
+    }
+
+    if (
+      enrollment.campaign.outreachClass === "INTRODUCTORY" &&
+      step.channel === "SMS"
+    ) {
+      const introSms = await prisma.smsAutomationDispatch.findFirst({
+        where: {
+          workspaceId,
+          leadId: enrollment.leadId,
+          automationKey: "lead.welcome_new_signup",
+          status: "SENT",
+        },
+        select: { id: true },
+      });
+      if (introSms) {
+        await prisma.marketingDelivery.update({
+          where: { id: delivery.id },
+          data: { status: "SKIPPED", skipReason: "introduction_sms_already_sent" },
+        });
+        const next = steps.find(
+          (row) => row.position === enrollment.currentStepPosition + 1,
+        );
+        await advanceEnrollment({
+          enrollmentId: enrollment.id,
+          workspaceId,
+          campaignId: enrollment.campaignId,
+          leadId: enrollment.leadId,
+          nextPosition: enrollment.currentStepPosition + 1,
+          nextDelayMinutes: next ? next.delayMinutes : null,
+        });
+        result.skipped += 1;
+        continue;
+      }
+    }
+
     const decision =
       step.channel === "EMAIL"
         ? await evaluateMarketingEmailSend({ workspaceId, lead })
@@ -235,7 +421,7 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
           reason: decision.reason,
         });
       } else {
-        const next = enrollment.campaign.steps.find(
+        const next = steps.find(
           (row) => row.position === enrollment.currentStepPosition + 1,
         );
         await advanceEnrollment({
@@ -327,7 +513,7 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
         meta: { campaignId: enrollment.campaignId, marketing: true },
       });
     }
-    const next = enrollment.campaign.steps.find(
+    const next = steps.find(
       (row) => row.position === enrollment.currentStepPosition + 1,
     );
     await advanceEnrollment({

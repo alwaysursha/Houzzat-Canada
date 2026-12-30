@@ -25,6 +25,7 @@ import {
   onLeadAttemptedContactHttpSafe,
 } from "@/lib/mobile/v2/lead-write-effects";
 import { suppressOptionalEmailForLead } from "@/lib/crm/unsubscribe-lead";
+import { applyPipelineAutomationOnStatusChange } from "@/lib/marketing/pipeline";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -176,6 +177,19 @@ export async function PATCH(
         lead.id,
         CALL_NEW_LEAD_TASK_TITLE,
       );
+    }
+
+    if (lead.workspaceId) {
+      try {
+        await applyPipelineAutomationOnStatusChange({
+          workspaceId: lead.workspaceId,
+          leadId: lead.id,
+          previousStatus: prevStatus,
+          nextStatus,
+        });
+      } catch (error) {
+        console.error("[marketing:pipeline]", error);
+      }
     }
 
     return NextResponse.json({

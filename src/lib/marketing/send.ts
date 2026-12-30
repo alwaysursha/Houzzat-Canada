@@ -13,6 +13,40 @@ import {
   resolveLeadMarketingEmail,
   resolveLeadMarketingPhone,
 } from "@/lib/marketing/consent";
+import {
+  firstNameFromLead,
+  renderMarketingTemplate,
+} from "@/lib/marketing/render";
+import { resolveWorkspaceConsumerOrigin } from "@/lib/tenancy/canonical-public-origin";
+import { prisma } from "@/lib/prisma";
+
+async function loadMarketingTemplateVars(
+  workspaceId: string,
+  lead: MarketingLeadContact,
+) {
+  const [workspace, origin, agent] = await Promise.all([
+    prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { name: true },
+    }),
+    resolveWorkspaceConsumerOrigin(workspaceId).catch(() => ""),
+    lead.assignedAgentId
+      ? prisma.user.findUnique({
+          where: { id: lead.assignedAgentId },
+          select: { name: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  return {
+    firstName: firstNameFromLead({
+      customerName: lead.customer?.name,
+      prospectName: lead.prospectName,
+    }),
+    agentName: agent?.name?.trim() || workspace?.name?.trim() || "your agent",
+    businessName: workspace?.name?.trim() || "your real estate team",
+    websiteUrl: origin || "",
+  };
+}
 
 export async function sendMarketingEmail(input: {
   workspaceId: string;
@@ -24,6 +58,9 @@ export async function sendMarketingEmail(input: {
 }): Promise<{ ok: true; providerId: string | null } | { ok: false; reason: string }> {
   const to = resolveLeadMarketingEmail(input.lead);
   if (!to) return { ok: false, reason: "missing_email" };
+  const vars = await loadMarketingTemplateVars(input.workspaceId, input.lead);
+  const subject = renderMarketingTemplate(input.subject, vars);
+  const body = renderMarketingTemplate(input.body, vars);
   const chrome =
     input.lead.customer?.id
       ? await buildCustomerPreferenceEmailChrome({
@@ -40,8 +77,8 @@ export async function sendMarketingEmail(input: {
   const rendered = {
     ...renderAgentMessageEmail({
       name: input.lead.customer?.name ?? null,
-      subject: input.subject,
-      body: input.body,
+      subject,
+      body,
       ...preferenceFooterFields(chrome),
       ...(leadMail?.chrome ?? {}),
     }),
@@ -77,9 +114,11 @@ export async function sendMarketingSms(input: {
 }): Promise<{ ok: true; providerId: string } | { ok: false; reason: string }> {
   const to = resolveLeadMarketingPhone(input.lead);
   if (!to) return { ok: false, reason: "missing_phone" };
+  const vars = await loadMarketingTemplateVars(input.workspaceId, input.lead);
+  const body = renderMarketingTemplate(input.body, vars);
   const sent = await sendSms({
     to,
-    body: input.body,
+    body,
     workspaceId: input.workspaceId,
     smsClass: "marketing",
   });
@@ -90,7 +129,7 @@ export async function sendMarketingSms(input: {
     category: "AUTOMATION",
     recipientType: "LEAD",
     twilioMessageSid: sent.sid,
-    body: input.body,
+    body,
     segmentCount: sent.numSegments ?? null,
     segmentCountSource: sent.numSegments ? "PROVIDER" : "ESTIMATED",
   });
@@ -98,7 +137,7 @@ export async function sendMarketingSms(input: {
     await recordLeadActivityOnce({
       leadId: input.lead.id,
       type: "SMS",
-      body: input.body,
+      body,
       dedupeKey: `marketing-sms:${sent.sid}`,
       meta: { twilioMessageSid: sent.sid, marketing: true },
     });

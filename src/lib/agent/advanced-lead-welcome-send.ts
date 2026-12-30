@@ -16,6 +16,7 @@ import { prismaEmailSuppressionStore } from "@/lib/communications/stores";
 import { sendAndLogClientEmail } from "@/lib/email/client-send";
 import { resolveLeadCustomerEmailChrome } from "@/lib/email/tenant-email-brand";
 import { prisma } from "@/lib/prisma";
+import { isContactedOrLater } from "@/lib/marketing/policy";
 import {
   joinTenantOrigin,
   resolveWorkspaceConsumerOrigin,
@@ -35,6 +36,11 @@ export async function sendAdvancedLeadWelcomeEmail(input: {
 }): Promise<WelcomeEmailStatus> {
   if (!input.requested) return "skipped";
   if (!input.email.trim() || !input.customerId.trim()) return "skipped";
+  const lead = await prisma.lead.findFirst({
+    where: { id: input.leadId, workspaceId: input.workspaceId },
+    select: { status: true },
+  });
+  if (isContactedOrLater(lead?.status)) return "skipped";
   try {
     const [user, suppression, existing, origin, chrome, workspace] =
       await Promise.all([

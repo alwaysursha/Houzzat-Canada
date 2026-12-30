@@ -61,7 +61,42 @@ export async function readMarketingWorkspaceControl(workspaceId: string) {
     paused: control?.paused ?? false,
     pausedAt: control?.pausedAt ?? null,
     globalPaused: global.paused,
+    quietHoursStart: control?.quietHoursStart ?? null,
+    quietHoursEnd: control?.quietHoursEnd ?? null,
+    timeZone: control?.timeZone ?? "America/Toronto",
+    maxPerLeadPerDay: control?.maxPerLeadPerDay ?? 3,
   };
+}
+
+export async function saveMarketingWorkspaceSettings(input: {
+  workspaceId: string;
+  quietHoursStart?: number | null;
+  quietHoursEnd?: number | null;
+  timeZone?: string;
+  maxPerLeadPerDay?: number;
+}) {
+  return prisma.marketingWorkspaceControl.upsert({
+    where: { workspaceId: input.workspaceId },
+    create: {
+      workspaceId: input.workspaceId,
+      quietHoursStart: input.quietHoursStart ?? null,
+      quietHoursEnd: input.quietHoursEnd ?? null,
+      timeZone: input.timeZone?.trim() || "America/Toronto",
+      maxPerLeadPerDay: input.maxPerLeadPerDay ?? 3,
+    },
+    update: {
+      ...(input.quietHoursStart !== undefined
+        ? { quietHoursStart: input.quietHoursStart }
+        : {}),
+      ...(input.quietHoursEnd !== undefined
+        ? { quietHoursEnd: input.quietHoursEnd }
+        : {}),
+      ...(input.timeZone ? { timeZone: input.timeZone.trim() } : {}),
+      ...(input.maxPerLeadPerDay !== undefined
+        ? { maxPerLeadPerDay: input.maxPerLeadPerDay }
+        : {}),
+    },
+  });
 }
 
 export async function setMarketingWorkspaceControl(input: {

@@ -16,9 +16,11 @@ export type MarketingLeadContact = {
   workspaceId: string | null;
   status: string;
   contactConsentAt: Date | null;
+  prospectName?: string | null;
   prospectEmail: string | null;
   prospectPhone: string | null;
   prospectPhoneE164: string | null;
+  assignedAgentId?: string | null;
   customer: {
     id: string;
     email: string | null;

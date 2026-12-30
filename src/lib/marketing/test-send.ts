@@ -18,6 +18,13 @@ export async function sendMarketingTestStep(input: {
   if (!step) {
     throw new MarketingActionError("Step not found", 404, "STEP_NOT_FOUND");
   }
+  if (step.channel === "TASK") {
+    throw new MarketingActionError(
+      "Internal task steps cannot be test-sent",
+      400,
+      "TASK_STEP",
+    );
+  }
   if (step.channel === "EMAIL") {
     const to = designatedMarketingTestEmail();
     if (!to) {

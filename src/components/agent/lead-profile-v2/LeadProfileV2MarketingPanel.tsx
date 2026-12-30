@@ -5,7 +5,23 @@ import { useEffect, useState } from "react";
 type Enrollment = {
   id: string;
   status: string;
+  campaignVersion: number;
+  enrollReason: string | null;
+  enrolledAt: string;
+  nextRunAt: string | null;
+  currentStepPosition: number;
+  exitReason: string | null;
   campaign: { id: string; name: string; status: string; channel: string };
+  currentStep?: { position: number; channel: string; subject: string | null } | null;
+  nextStep?: { position: number; channel: string } | null;
+  deliveries?: Array<{
+    id: string;
+    status: string;
+    channel: string;
+    skipReason: string | null;
+    sentAt: string | null;
+    step: { position: number; subject: string | null; body: string };
+  }>;
 };
 
 type HistoryEvent = {
@@ -24,6 +40,7 @@ export function LeadProfileV2MarketingPanel({ leadId }: { leadId: string }) {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [history, setHistory] = useState<HistoryEvent[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
+  const [leadStatus, setLeadStatus] = useState<string | null>(null);
   const [campaignId, setCampaignId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,6 +51,7 @@ export function LeadProfileV2MarketingPanel({ leadId }: { leadId: string }) {
       fetch("/api/agent/marketing/campaigns"),
     ]);
     const leadBody = (await leadRes.json()) as {
+      lead?: { status: string };
       enrollments?: Enrollment[];
       history?: HistoryEvent[];
       error?: string;
@@ -45,6 +63,7 @@ export function LeadProfileV2MarketingPanel({ leadId }: { leadId: string }) {
       setError(leadBody.error ?? "Unable to load marketing history");
       return;
     }
+    setLeadStatus(leadBody.lead?.status ?? null);
     setEnrollments(leadBody.enrollments ?? []);
     setHistory(leadBody.history ?? []);
     setCampaigns(
@@ -79,21 +98,25 @@ export function LeadProfileV2MarketingPanel({ leadId }: { leadId: string }) {
     await load();
   }
 
-  async function exitEnrollment(enrollmentId: string) {
+  async function postEnrollment(enrollmentId: string, action: "pause" | "resume" | "exit") {
     setBusy(true);
     setError(null);
     const response = await fetch(
-      `/api/agent/marketing/enrollments/${encodeURIComponent(enrollmentId)}/exit`,
+      `/api/agent/marketing/enrollments/${encodeURIComponent(enrollmentId)}/${action}`,
       { method: "POST" },
     );
     setBusy(false);
     if (!response.ok) {
       const body = (await response.json()) as { error?: string };
-      setError(body.error ?? "Unable to exit campaign");
+      setError(body.error ?? "Unable to update campaign");
       return;
     }
     await load();
   }
+
+  const active = enrollments.find(
+    (enrollment) => enrollment.status === "ACTIVE" || enrollment.status === "PAUSED",
+  );
 
   return (
     <section className="rounded-lg border border-[#e2e8f0] bg-white px-4 py-3">
@@ -101,6 +124,12 @@ export function LeadProfileV2MarketingPanel({ leadId }: { leadId: string }) {
         Marketing automation
       </h3>
       {error ? <p className="mb-2 text-[13px] text-[#94a3b8]">{error}</p> : null}
+      <p className="mb-3 text-[12px] text-[#64748b]">
+        Pipeline: {leadStatus ?? "Unknown"}
+        {active
+          ? ` · ${active.campaign.name} v${active.campaignVersion} · ${active.status}`
+          : " · No active campaign"}
+      </p>
       {campaigns.length > 0 ? (
         <div className="mb-3 flex flex-wrap gap-2">
           <select
@@ -128,22 +157,69 @@ export function LeadProfileV2MarketingPanel({ leadId }: { leadId: string }) {
       {enrollments.length === 0 ? (
         <p className="text-[13px] text-[#475569]">No campaign enrollments</p>
       ) : (
-        <ul className="space-y-1 text-[13px] text-[#475569]">
+        <ul className="space-y-3 text-[13px] text-[#475569]">
           {enrollments.map((enrollment) => (
-            <li key={enrollment.id} className="flex items-center justify-between gap-2">
-              <span>
-                {enrollment.campaign.name} · {enrollment.status} ·{" "}
-                {enrollment.campaign.channel}
-              </span>
-              {enrollment.status === "ACTIVE" || enrollment.status === "PAUSED" ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void exitEnrollment(enrollment.id)}
-                  className="text-[12px] font-semibold text-[#2b6cb0]"
-                >
-                  Exit
-                </button>
+            <li key={enrollment.id} className="rounded-md border border-[#e2e8f0] p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  {enrollment.campaign.name} · {enrollment.status} · v
+                  {enrollment.campaignVersion}
+                </span>
+                <span className="flex gap-2">
+                  {enrollment.status === "ACTIVE" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void postEnrollment(enrollment.id, "pause")}
+                      className="text-[12px] font-semibold text-[#2b6cb0]"
+                    >
+                      Pause
+                    </button>
+                  ) : null}
+                  {enrollment.status === "PAUSED" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void postEnrollment(enrollment.id, "resume")}
+                      className="text-[12px] font-semibold text-[#2b6cb0]"
+                    >
+                      Resume
+                    </button>
+                  ) : null}
+                  {enrollment.status === "ACTIVE" || enrollment.status === "PAUSED" ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void postEnrollment(enrollment.id, "exit")}
+                      className="text-[12px] font-semibold text-[#2b6cb0]"
+                    >
+                      Exit
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+              <p className="mt-1 text-[12px] text-[#64748b]">
+                Enrolled {new Date(enrollment.enrolledAt).toLocaleString()}
+                {enrollment.enrollReason ? ` · ${enrollment.enrollReason}` : ""}
+                {enrollment.currentStep
+                  ? ` · current step ${enrollment.currentStep.position + 1}`
+                  : ""}
+                {enrollment.nextRunAt
+                  ? ` · next ${new Date(enrollment.nextRunAt).toLocaleString()}`
+                  : ""}
+                {enrollment.exitReason ? ` · exit ${enrollment.exitReason}` : ""}
+              </p>
+              {(enrollment.deliveries ?? []).length > 0 ? (
+                <ul className="mt-2 space-y-1 text-[12px] text-[#64748b]">
+                  {enrollment.deliveries?.map((delivery) => (
+                    <li key={delivery.id}>
+                      {delivery.channel === "EMAIL" ? "AUTO EMAIL" : delivery.channel === "SMS" ? "AUTO TEXT" : "TASK"}{" "}
+                      · step {delivery.step.position + 1} · {delivery.status}
+                      {delivery.skipReason ? ` · ${delivery.skipReason}` : ""}
+                      {delivery.step.subject ? ` · ${delivery.step.subject}` : ""}
+                    </li>
+                  ))}
+                </ul>
               ) : null}
             </li>
           ))}
