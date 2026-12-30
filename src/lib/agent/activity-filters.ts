@@ -53,6 +53,8 @@ export const ACTIVITY_FILTER_GROUPS: ActivityFilterGroup[] = [
           "shortlist_emailed",
           "SHORTLIST_EMAILED",
           "AGENT_MESSAGE",
+          "MARKETING_ENROLLED",
+          "MARKETING_EXITED",
           "EMAIL_OPENED",
           "EMAIL_CLICKED",
           "email_opened",
