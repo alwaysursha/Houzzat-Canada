@@ -18,20 +18,49 @@ type Payload = {
   }>;
 };
 
+type LibraryPayload = {
+  library: Array<{
+    libraryKey: string;
+    name: string;
+    status: string;
+    version: number;
+    publishedVersion: number | null;
+    triggerActive: boolean;
+    pipelineStage: string | null;
+    outreachClass: string;
+    steps: Array<{ position: number; channel: string; subject: string | null; body: string }>;
+  }>;
+  copies: Array<{ libraryKey: string | null; status: string; _count: { _all: number } }>;
+  enrollments: Array<{ status: string; _count: { _all: number } }>;
+  deliveries: Array<{ channel: string; status: string; _count: { _all: number } }>;
+  audit: Array<{ id: string; summary: string; createdAt: string }>;
+};
+
 export function PlatformMarketingAdmin() {
   const [payload, setPayload] = useState<Payload | null>(null);
+  const [library, setLibrary] = useState<LibraryPayload | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function load() {
-    const response = await fetch("/api/platform/v1/marketing");
-    const body = (await response.json()) as {
+    const [controlRes, libraryRes] = await Promise.all([
+      fetch("/api/platform/v1/marketing"),
+      fetch("/api/platform/v1/marketing/library"),
+    ]);
+    const body = (await controlRes.json()) as {
       ok?: boolean;
       data?: Payload;
       message?: string;
     };
+    const libraryBody = (await libraryRes.json()) as {
+      ok?: boolean;
+      data?: LibraryPayload;
+      message?: string;
+    };
     if (body.ok && body.data) setPayload(body.data);
     else setError(body.message ?? "Unable to load marketing controls");
+    if (libraryBody.ok && libraryBody.data) setLibrary(libraryBody.data);
   }
 
   useEffect(() => {
@@ -53,11 +82,35 @@ export function PlatformMarketingAdmin() {
     await load();
   }
 
+  async function setLibraryStatus(
+    libraryKey: string,
+    status: "DRAFT" | "PUBLISHED" | "RETIRED",
+  ) {
+    setPending(true);
+    const response = await fetch(
+      `/api/platform/v1/marketing/library/${encodeURIComponent(libraryKey)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      },
+    );
+    setPending(false);
+    if (!response.ok) {
+      setError("Unable to update library campaign");
+      return;
+    }
+    await load();
+  }
+
+  const preview =
+    library?.library.find((item) => item.libraryKey === previewKey) ?? null;
+
   return (
     <>
       <PlatformPageHeader
         title="Marketing Centre"
-        description="Global emergency pause and workspace availability. Campaigns remain inactive until agents activate them."
+        description="Default campaign library, global emergency pause, and workspace availability. Tenant copies stay independent after customization."
       />
       {error ? <p className="mb-4 text-sm text-rose-300">{error}</p> : null}
       <PlatformPanel title="Global pause">
@@ -74,6 +127,83 @@ export function PlatformMarketingAdmin() {
         </button>
       </PlatformPanel>
       <div className="mt-6">
+        <PlatformPanel title="Default campaign library">
+          <ul className="space-y-2 text-sm text-slate-200">
+            {(library?.library ?? []).map((item) => (
+              <li key={item.libraryKey} className="rounded-lg border border-slate-700 p-3">
+                <button
+                  type="button"
+                  onClick={() => setPreviewKey(item.libraryKey)}
+                  className="text-left"
+                >
+                  {item.name} · {item.status} · v{item.version} ·{" "}
+                  {item.triggerActive ? "trigger on" : "template only"}
+                </button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void setLibraryStatus(item.libraryKey, "PUBLISHED")}
+                    className="rounded bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-900"
+                  >
+                    Publish
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void setLibraryStatus(item.libraryKey, "DRAFT")}
+                    className="rounded border border-slate-500 px-2 py-1 text-xs"
+                  >
+                    Draft
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void setLibraryStatus(item.libraryKey, "RETIRED")}
+                    className="rounded border border-slate-500 px-2 py-1 text-xs"
+                  >
+                    Retire
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {preview ? (
+            <div className="mt-4 rounded-lg border border-slate-700 p-3 text-sm text-slate-200">
+              <p className="font-semibold">{preview.name}</p>
+              <p className="mt-1 text-slate-400">
+                Tenant-branded preview uses placeholders until a workspace sends.
+              </p>
+              <ol className="mt-2 space-y-2">
+                {preview.steps.map((step) => (
+                  <li key={step.position}>
+                    Step {step.position + 1} · {step.channel}
+                    {step.subject ? ` · ${step.subject}` : ""}
+                    <p className="whitespace-pre-wrap text-slate-400">{step.body}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+        </PlatformPanel>
+      </div>
+      <div className="mt-6">
+        <PlatformPanel title="Adoption and usage">
+          <ul className="space-y-1 text-sm text-slate-200">
+            {(library?.copies ?? []).map((row) => (
+              <li key={`${row.libraryKey}-${row.status}`}>
+                {row.libraryKey} · {row.status}: {row._count._all}
+              </li>
+            ))}
+            {(library?.deliveries ?? []).map((row) => (
+              <li key={`${row.channel}-${row.status}`}>
+                {row.channel} {row.status}: {row._count._all}
+              </li>
+            ))}
+          </ul>
+        </PlatformPanel>
+      </div>
+      <div className="mt-6">
         <PlatformPanel title="Eligible workspaces">
           <ul className="space-y-2 text-sm text-slate-200">
             {(payload?.workspaces ?? []).map((workspace) => (
@@ -82,6 +212,17 @@ export function PlatformMarketingAdmin() {
                 {workspace.enabled ? "enabled" : "disabled"} ·{" "}
                 {workspace.paused ? "paused" : "ready"} · {workspace.campaignCount}{" "}
                 campaigns
+              </li>
+            ))}
+          </ul>
+        </PlatformPanel>
+      </div>
+      <div className="mt-6">
+        <PlatformPanel title="Audit history">
+          <ul className="space-y-1 text-sm text-slate-200">
+            {(library?.audit ?? []).map((event) => (
+              <li key={event.id}>
+                {new Date(event.createdAt).toLocaleString()} · {event.summary}
               </li>
             ))}
           </ul>

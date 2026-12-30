@@ -22,6 +22,10 @@ import {
   isCustomerIntroductionAutomationKey,
   isRetryableCustomerIntroductionSkip,
 } from "./customer-introduction";
+import {
+  isLegacyOutreachSmsKey,
+  leadAllowsLegacyOutreachSms,
+} from "@/lib/marketing/policy";
 import { estimateSmsSegmentCount } from "@/lib/sms/segments";
 import { sendSms, type SmsTransportDeps } from "@/lib/sms/transport";
 import type { SendSmsResult } from "@/lib/sms/types";
@@ -64,6 +68,7 @@ export type AutomationLeadRow = {
   customerId: string | null;
   createdAt: Date;
   listingMls: string | null;
+  status?: string;
   customer: {
     name: string | null;
     email: string | null;
@@ -191,6 +196,7 @@ const LEAD_SELECT = {
   customerId: true,
   createdAt: true,
   listingMls: true,
+  status: true,
   customer: {
     select: { name: true, email: true, phoneE164: true, phone: true },
   },
@@ -373,6 +379,16 @@ export async function dispatchSmsAutomation(
       await ensureSmsAutomationCatalog(db);
     } catch {
       // Catalog seed is best-effort; resolve still fail-closes.
+    }
+    if (
+      isLegacyOutreachSmsKey(key) &&
+      !leadAllowsLegacyOutreachSms(lead.status)
+    ) {
+      await finish(db, row.id, {
+        status: "SKIPPED",
+        errorCode: "CONTACTED_POLICY",
+      });
+      return { status: "SKIPPED", reason: "CONTACTED_POLICY" };
     }
     const published = await resolvePublishedSmsAutomation(db, key);
     if (!published) {

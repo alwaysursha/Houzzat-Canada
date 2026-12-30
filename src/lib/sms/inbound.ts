@@ -41,6 +41,7 @@ import {
   suppressPhone,
   type SmsSuppressionDb,
 } from "@/lib/sms/suppression";
+import { pauseMarketingOnCustomerReply } from "@/lib/marketing/reply";
 
 export const INBOUND_SMS_TEXT_MAX_LENGTH = 1600;
 export const INBOUND_TWILIO_SID_MAX_LENGTH = 64;
@@ -512,6 +513,11 @@ export async function handleInboundTwilioSms(
       workspaceId,
     });
     return { ...empty, outcome: "persist_failed" };
+  }
+  try {
+    await pauseMarketingOnCustomerReply({ workspaceId, leadId: lead.id });
+  } catch (error) {
+    console.error("[marketing:reply-pause]", error);
   }
   return { ...empty, outcome: "persisted", created: true };
 }

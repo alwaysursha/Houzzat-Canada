@@ -828,6 +828,7 @@ model Workspace {
   marketingEnrollments              MarketingEnrollment[]
   marketingDeliveries               MarketingDelivery[]
   marketingHistoryEvents            MarketingHistoryEvent[]
+  marketingPipelineAssignments      MarketingPipelineAssignment[]
   /**
    * Phase 1 identity — Users whose home tenant is this workspace.
    * Nullable on User during migration; not yet enforced.
@@ -4506,6 +4507,39 @@ enum MarketingCampaignChannel {
 enum MarketingStepChannel {
   EMAIL
   SMS
+  TASK
+}
+
+enum MarketingCampaignOrigin {
+  PLATFORM_DEFAULT
+  TENANT_COPY
+  TENANT_CUSTOM
+}
+
+enum MarketingOutreachClass {
+  INTRODUCTORY
+  FOLLOW_UP
+  NURTURE
+  SERVICE
+  RELATIONSHIP
+}
+
+enum MarketingTriggerKind {
+  MANUAL
+  STAGE_ENTRY
+  EVENT
+}
+
+enum MarketingPlatformCampaignStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+enum MarketingPipelineAssignMode {
+  NONE
+  PLATFORM
+  TENANT
 }
 
 enum MarketingEnrollmentStatus {
@@ -4540,34 +4574,54 @@ model MarketingWorkspaceControl {
   paused             Boolean   @default(false)
   pausedAt           DateTime?
   pausedByOperatorId String?
+  quietHoursStart    Int?
+  quietHoursEnd      Int?
+  timeZone           String    @default("America/Toronto")
+  maxPerLeadPerDay   Int       @default(3)
   updatedAt          DateTime  @updatedAt
   workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 model MarketingCampaign {
-  id              String                    @id @default(cuid())
-  workspaceId     String
-  name            String
-  status          MarketingCampaignStatus   @default(DRAFT)
-  channel         MarketingCampaignChannel
-  createdByUserId String?
-  activatedAt     DateTime?
-  pausedAt        DateTime?
-  archivedAt      DateTime?
-  createdAt       DateTime                  @default(now())
-  updatedAt       DateTime                  @updatedAt
-  workspace       Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  steps           MarketingCampaignStep[]
-  enrollments     MarketingEnrollment[]
-  deliveries      MarketingDelivery[]
-  historyEvents   MarketingHistoryEvent[]
+  id                 String                    @id @default(cuid())
+  workspaceId        String
+  name               String
+  status             MarketingCampaignStatus   @default(DRAFT)
+  channel            MarketingCampaignChannel
+  origin             MarketingCampaignOrigin   @default(TENANT_CUSTOM)
+  libraryKey         String?
+  platformCampaignId String?
+  customized         Boolean                   @default(true)
+  version            Int                       @default(1)
+  pipelineStage      LeadStatus?
+  intent             LeadIntent?
+  triggerKind        MarketingTriggerKind      @default(MANUAL)
+  triggerEvent       String?
+  outreachClass      MarketingOutreachClass    @default(NURTURE)
+  pauseOnReply       Boolean                   @default(false)
+  createdByUserId    String?
+  activatedAt        DateTime?
+  pausedAt           DateTime?
+  archivedAt         DateTime?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  workspace          Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  platformCampaign   MarketingPlatformCampaign? @relation(fields: [platformCampaignId], references: [id], onDelete: SetNull)
+  steps              MarketingCampaignStep[]
+  versions           MarketingCampaignVersion[]
+  enrollments        MarketingEnrollment[]
+  deliveries         MarketingDelivery[]
+  historyEvents      MarketingHistoryEvent[]
+  pipelineAssignments MarketingPipelineAssignment[]
 
   @@index([workspaceId, status])
+  @@index([workspaceId, libraryKey])
 }
 
 model MarketingCampaignStep {
   id           String               @id @default(cuid())
   campaignId   String
+  version      Int                  @default(1)
   position     Int
   channel      MarketingStepChannel
   delayMinutes Int                  @default(0)
@@ -4578,7 +4632,7 @@ model MarketingCampaignStep {
   campaign     MarketingCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   deliveries   MarketingDelivery[]
 
-  @@unique([campaignId, position])
+  @@unique([campaignId, version, position])
 }
 
 model MarketingEnrollment {
@@ -4588,9 +4642,12 @@ model MarketingEnrollment {
   leadId              String
   status              MarketingEnrollmentStatus  @default(ACTIVE)
   currentStepPosition Int                        @default(0)
+  campaignVersion     Int                        @default(1)
+  enrollReason        String?
   nextRunAt           DateTime?
   enrolledAt          DateTime                   @default(now())
   enrolledByUserId    String?
+  pausedAt            DateTime?
   exitedAt            DateTime?
   exitReason          String?
   createdAt           DateTime                   @default(now())
@@ -4654,4 +4711,90 @@ model MarketingHistoryEvent {
   @@index([workspaceId, createdAt])
   @@index([leadId, createdAt])
   @@index([campaignId, createdAt])
+}
+
+model MarketingCampaignVersion {
+  id         String            @id @default(cuid())
+  campaignId String
+  version    Int
+  stepsJson  Json
+  createdAt  DateTime          @default(now())
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, version])
+}
+
+model MarketingPlatformCampaign {
+  id               String                           @id @default(cuid())
+  libraryKey       String                           @unique
+  name             String
+  description      String                           @db.Text
+  status           MarketingPlatformCampaignStatus  @default(DRAFT)
+  channel          MarketingCampaignChannel
+  pipelineStage    LeadStatus?
+  intent           LeadIntent?
+  triggerKind      MarketingTriggerKind             @default(STAGE_ENTRY)
+  triggerEvent     String?
+  triggerActive    Boolean                          @default(false)
+  outreachClass    MarketingOutreachClass
+  pauseOnReply     Boolean                          @default(false)
+  version          Int                              @default(1)
+  publishedVersion Int?
+  createdAt        DateTime                         @default(now())
+  updatedAt        DateTime                         @updatedAt
+  steps            MarketingPlatformCampaignStep[]
+  versions         MarketingPlatformCampaignVersion[]
+  tenantCopies     MarketingCampaign[]
+}
+
+model MarketingPlatformCampaignStep {
+  id           String                     @id @default(cuid())
+  campaignId   String
+  position     Int
+  channel      MarketingStepChannel
+  delayMinutes Int                        @default(0)
+  subject      String?
+  body         String                     @db.Text
+  intent       LeadIntent?
+  campaign     MarketingPlatformCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, position])
+}
+
+model MarketingPlatformCampaignVersion {
+  id         String                     @id @default(cuid())
+  campaignId String
+  version    Int
+  snapshot   Json
+  createdAt  DateTime                   @default(now())
+  campaign   MarketingPlatformCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, version])
+}
+
+model MarketingPipelineAssignment {
+  id           String                       @id @default(cuid())
+  workspaceId  String
+  stage        LeadStatus
+  intentKey    String                       @default("ANY")
+  mode         MarketingPipelineAssignMode  @default(NONE)
+  libraryKey   String?
+  campaignId   String?
+  enabled      Boolean                      @default(false)
+  enabledAt    DateTime?
+  updatedAt    DateTime                     @updatedAt
+  workspace    Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign     MarketingCampaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, stage, intentKey])
+}
+
+model MarketingPlatformAuditEvent {
+  id         String   @id @default(cuid())
+  operatorId String?
+  kind       String
+  summary    String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
 }

@@ -15,6 +15,7 @@ export const MARKETING_CAMPAIGN_CHANNELS = [
 export const MARKETING_STEP_CHANNELS = [
   "EMAIL",
   "SMS",
+  "TASK",
 ] as const satisfies readonly MarketingStepChannel[];
 
 export const MARKETING_CAMPAIGN_STATUSES = [
@@ -69,11 +70,15 @@ export function campaignChannelAllowsStep(
 ): boolean {
   switch (campaignChannel) {
     case "EMAIL":
-      return stepChannel === "EMAIL";
+      return stepChannel === "EMAIL" || stepChannel === "TASK";
     case "SMS":
-      return stepChannel === "SMS";
+      return stepChannel === "SMS" || stepChannel === "TASK";
     case "COMBINED":
-      return stepChannel === "EMAIL" || stepChannel === "SMS";
+      return (
+        stepChannel === "EMAIL" ||
+        stepChannel === "SMS" ||
+        stepChannel === "TASK"
+      );
     default: {
       const exhaustive: never = campaignChannel;
       return exhaustive;
@@ -90,7 +95,10 @@ export function validateCampaignSteps(
   let hasEmail = false;
   let hasSms = false;
   for (const step of steps) {
-    if (!campaignChannelAllowsStep(channel, step.channel)) {
+    if (
+      step.channel !== "TASK" &&
+      !campaignChannelAllowsStep(channel, step.channel)
+    ) {
       return "Step channel does not match the campaign channel.";
     }
     if (!Number.isInteger(step.delayMinutes) || step.delayMinutes < 0) {
@@ -105,7 +113,7 @@ export function validateCampaignSteps(
       hasEmail = true;
       if (!step.subject?.trim()) return "Email steps need a subject.";
       if (body.length > 20000) return "Email body is too long.";
-    } else {
+    } else if (step.channel === "SMS") {
       hasSms = true;
       if (body.length > 1600) return "SMS body is too long.";
     }

@@ -1,6 +1,7 @@
 import { unsubscribeAllOptionalEmail } from "@/lib/communications/preference-commands";
 import { prismaPreferenceCommandContext } from "@/lib/communications/prisma-preference-context";
 import { prisma } from "@/lib/prisma";
+import { applyPipelineAutomationOnStatusChange } from "@/lib/marketing/pipeline";
 
 /**
  * Stops optional email for this customer, then records the pipeline move.
@@ -68,6 +69,16 @@ export async function moveLeadsToUnsubscribed(input: {
       where: { id: lead.id },
       data: { status: "UNSUBSCRIBED", statusChangedAt: now },
     });
+    try {
+      await applyPipelineAutomationOnStatusChange({
+        workspaceId: input.workspaceId,
+        leadId: lead.id,
+        previousStatus: lead.status,
+        nextStatus: "UNSUBSCRIBED",
+      });
+    } catch (error) {
+      console.error("[marketing:pipeline]", error);
+    }
     if (agentInitiated) continue;
     const dedupeKey = `customer-unsubscribe:${lead.id}:${lead.status}`;
     const existing = await prisma.leadActivity.findFirst({

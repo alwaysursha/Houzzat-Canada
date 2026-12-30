@@ -44,7 +44,10 @@ export async function enrollLeadInCampaign(input: {
   if (existing && existing.status === "ACTIVE") {
     return existing;
   }
-  const firstDelay = campaign.steps[0]?.delayMinutes ?? 0;
+  const currentSteps = campaign.steps.filter(
+    (step) => step.version === campaign.version,
+  );
+  const firstDelay = currentSteps[0]?.delayMinutes ?? 0;
   const nextRunAt =
     campaign.status === "ACTIVE"
       ? new Date(Date.now() + firstDelay * 60_000)
@@ -58,6 +61,9 @@ export async function enrollLeadInCampaign(input: {
           nextRunAt,
           enrolledAt: new Date(),
           enrolledByUserId: input.ctx.user.id,
+          campaignVersion: campaign.version,
+          enrollReason: "manual",
+          pausedAt: null,
           exitedAt: null,
           exitReason: null,
         },
@@ -69,6 +75,8 @@ export async function enrollLeadInCampaign(input: {
           leadId: lead.id,
           status: "ACTIVE",
           currentStepPosition: 0,
+          campaignVersion: campaign.version,
+          enrollReason: "manual",
           nextRunAt,
           enrolledByUserId: input.ctx.user.id,
         },
@@ -136,12 +144,112 @@ export async function exitMarketingEnrollment(input: {
   return updated;
 }
 
+export async function pauseMarketingEnrollment(input: {
+  workspaceId: string;
+  enrollmentId: string;
+  userId?: string | null;
+}) {
+  const enrollment = await prisma.marketingEnrollment.findFirst({
+    where: { id: input.enrollmentId, workspaceId: input.workspaceId },
+    include: { campaign: { select: { name: true } } },
+  });
+  if (!enrollment) {
+    throw new MarketingActionError("Enrollment not found", 404, "NOT_FOUND");
+  }
+  if (enrollment.status !== "ACTIVE") return enrollment;
+  const updated = await prisma.marketingEnrollment.update({
+    where: { id: enrollment.id },
+    data: { status: "PAUSED", pausedAt: new Date(), nextRunAt: null },
+  });
+  await recordMarketingHistory({
+    workspaceId: input.workspaceId,
+    campaignId: enrollment.campaignId,
+    enrollmentId: enrollment.id,
+    leadId: enrollment.leadId,
+    kind: "campaign_paused",
+    summary: `Paused ${enrollment.campaign.name} for this lead`,
+  });
+  return updated;
+}
+
+export async function resumeMarketingEnrollment(input: {
+  workspaceId: string;
+  enrollmentId: string;
+  userId?: string | null;
+}) {
+  const enrollment = await prisma.marketingEnrollment.findFirst({
+    where: { id: input.enrollmentId, workspaceId: input.workspaceId },
+    include: {
+      campaign: { include: { steps: { orderBy: { position: "asc" } } } },
+    },
+  });
+  if (!enrollment) {
+    throw new MarketingActionError("Enrollment not found", 404, "NOT_FOUND");
+  }
+  if (enrollment.status !== "PAUSED") return enrollment;
+  const steps = enrollment.campaign.steps.filter(
+    (step) => step.version === enrollment.campaignVersion,
+  );
+  const current = steps.find(
+    (step) => step.position === enrollment.currentStepPosition,
+  );
+  const updated = await prisma.marketingEnrollment.update({
+    where: { id: enrollment.id },
+    data: {
+      status: "ACTIVE",
+      pausedAt: null,
+      nextRunAt:
+        enrollment.campaign.status === "ACTIVE"
+          ? new Date(Date.now() + (current?.delayMinutes ?? 0) * 60_000)
+          : null,
+    },
+  });
+  await recordMarketingHistory({
+    workspaceId: input.workspaceId,
+    campaignId: enrollment.campaignId,
+    enrollmentId: enrollment.id,
+    leadId: enrollment.leadId,
+    kind: "enrolled",
+    summary: `Resumed ${enrollment.campaign.name} for this lead`,
+  });
+  return updated;
+}
+
 export async function listLeadMarketing(workspaceId: string, leadId: string) {
-  const [enrollments, history] = await Promise.all([
+  const [lead, enrollments, history] = await Promise.all([
+    prisma.lead.findFirst({
+      where: { id: leadId, workspaceId },
+      select: { status: true, intent: true, statusChangedAt: true },
+    }),
     prisma.marketingEnrollment.findMany({
       where: { workspaceId, leadId },
       include: {
-        campaign: { select: { id: true, name: true, status: true, channel: true } },
+        campaign: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            channel: true,
+            version: true,
+            outreachClass: true,
+            pipelineStage: true,
+            steps: { orderBy: { position: "asc" } },
+          },
+        },
+        deliveries: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            status: true,
+            channel: true,
+            skipReason: true,
+            errorCode: true,
+            sentAt: true,
+            scheduledAt: true,
+            providerId: true,
+            step: { select: { position: true, subject: true, body: true, version: true } },
+          },
+        },
       },
       orderBy: { enrolledAt: "desc" },
     }),
@@ -151,5 +259,24 @@ export async function listLeadMarketing(workspaceId: string, leadId: string) {
       take: 50,
     }),
   ]);
-  return { enrollments, history };
+  return {
+    lead,
+    enrollments: enrollments.map((enrollment) => {
+      const steps = enrollment.campaign.steps.filter(
+        (step) => step.version === enrollment.campaignVersion,
+      );
+      const current = steps.find(
+        (step) => step.position === enrollment.currentStepPosition,
+      );
+      return {
+        ...enrollment,
+        campaign: { ...enrollment.campaign, steps },
+        currentStep: current ?? null,
+        nextStep: steps.find(
+          (step) => step.position === enrollment.currentStepPosition + 1,
+        ) ?? null,
+      };
+    }),
+    history,
+  };
 }

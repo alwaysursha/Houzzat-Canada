@@ -1,6 +1,7 @@
 import type {
   MarketingCampaignChannel,
   MarketingCampaignStatus,
+  Prisma,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordMarketingHistory } from "@/lib/marketing/history";
@@ -40,7 +41,14 @@ function parseSteps(value: unknown): MarketingStepInput[] {
   }
   return value.map((raw) => {
     const row = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-    const channel = row.channel === "SMS" ? "SMS" : row.channel === "EMAIL" ? "EMAIL" : null;
+    const channel =
+      row.channel === "SMS"
+        ? "SMS"
+        : row.channel === "EMAIL"
+          ? "EMAIL"
+          : row.channel === "TASK"
+            ? "TASK"
+            : null;
     if (!channel) {
       throw new MarketingActionError("Invalid step channel", 400, "INVALID_STEPS");
     }
@@ -58,12 +66,42 @@ const campaignInclude = {
   _count: { select: { enrollments: true } },
 };
 
+function withCurrentSteps<
+  T extends { version: number; steps: Array<{ version: number }> },
+>(campaign: T): T {
+  return {
+    ...campaign,
+    steps: campaign.steps.filter((step) => step.version === campaign.version),
+  };
+}
+
+async function snapshotCampaignVersion(campaign: {
+  id: string;
+  version: number;
+  steps: unknown;
+}) {
+  await prisma.marketingCampaignVersion.upsert({
+    where: {
+      campaignId_version: { campaignId: campaign.id, version: campaign.version },
+    },
+    create: {
+      campaignId: campaign.id,
+      version: campaign.version,
+      stepsJson: campaign.steps as Prisma.InputJsonValue,
+    },
+    update: {
+      stepsJson: campaign.steps as Prisma.InputJsonValue,
+    },
+  });
+}
+
 export async function listMarketingCampaigns(workspaceId: string) {
-  return prisma.marketingCampaign.findMany({
+  const campaigns = await prisma.marketingCampaign.findMany({
     where: { workspaceId },
     include: campaignInclude,
     orderBy: { updatedAt: "desc" },
   });
+  return campaigns.map(withCurrentSteps);
 }
 
 export async function getMarketingCampaign(workspaceId: string, campaignId: string) {
@@ -89,7 +127,7 @@ export async function getMarketingCampaign(workspaceId: string, campaignId: stri
   if (!campaign) {
     throw new MarketingActionError("Campaign not found", 404, "NOT_FOUND");
   }
-  return campaign;
+  return withCurrentSteps(campaign);
 }
 
 export async function createMarketingCampaign(input: {
@@ -117,23 +155,25 @@ export async function createMarketingCampaign(input: {
       createdByUserId: input.userId,
       steps: {
         create: steps.map((step, position) => ({
+          version: 1,
           position,
           channel: step.channel,
           delayMinutes: step.delayMinutes,
-          subject: step.channel === "EMAIL" ? step.subject?.trim() || null : null,
+          subject: step.channel === "SMS" ? null : step.subject?.trim() || null,
           body: step.body.trim(),
         })),
       },
     },
     include: campaignInclude,
   });
+  await snapshotCampaignVersion(campaign);
   await recordMarketingHistory({
     workspaceId: input.workspaceId,
     campaignId: campaign.id,
     kind: "campaign_created",
     summary: `Campaign created: ${campaign.name}`,
   });
-  return campaign;
+  return withCurrentSteps(campaign);
 }
 
 export async function updateMarketingCampaign(input: {
@@ -160,31 +200,35 @@ export async function updateMarketingCampaign(input: {
     if (invalid) {
       throw new MarketingActionError(invalid, 400, "INVALID_STEPS");
     }
-    await prisma.$transaction([
-      prisma.marketingCampaignStep.deleteMany({
-        where: { campaignId: campaign.id },
-      }),
-      prisma.marketingCampaign.update({
-        where: { id: campaign.id },
-        data: {
-          name,
-          steps: {
-            create: steps.map((step, position) => ({
-              position,
-              channel: step.channel,
-              delayMinutes: step.delayMinutes,
-              subject:
-                step.channel === "EMAIL" ? step.subject?.trim() || null : null,
-              body: step.body.trim(),
-            })),
-          },
+    const nextVersion = campaign.version + 1;
+    await prisma.marketingCampaign.update({
+      where: { id: campaign.id },
+      data: {
+        name,
+        version: nextVersion,
+        customized: true,
+        steps: {
+          create: steps.map((step, position) => ({
+            version: nextVersion,
+            position,
+            channel: step.channel,
+            delayMinutes: step.delayMinutes,
+            subject:
+              step.channel === "SMS" ? null : step.subject?.trim() || null,
+            body: step.body.trim(),
+          })),
         },
-      }),
-    ]);
+      },
+    });
+    const updated = await prisma.marketingCampaign.findFirst({
+      where: { id: campaign.id },
+      include: campaignInclude,
+    });
+    if (updated) await snapshotCampaignVersion(withCurrentSteps(updated));
   } else {
     await prisma.marketingCampaign.update({
       where: { id: campaign.id },
-      data: { name },
+      data: { name, customized: true },
     });
   }
   return getMarketingCampaign(input.workspaceId, input.campaignId);

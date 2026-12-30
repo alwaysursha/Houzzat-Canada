@@ -26,6 +26,7 @@ import {
 } from "@/lib/mobile/v2/lead-write-effects";
 import { notifyLeadAssignedToAgent } from "@/lib/notifications/staff-events";
 import { suppressOptionalEmailForLead } from "@/lib/crm/unsubscribe-lead";
+import { applyPipelineAutomationOnStatusChange } from "@/lib/marketing/pipeline";
 import { prisma } from "@/lib/prisma";
 import { isInvalidContactPhoneError } from "@/lib/sms/e164";
 import { isAmbiguousLeadIdentityError } from "@/lib/agent/lead-identity";
@@ -392,6 +393,19 @@ export async function PATCH(request: Request) {
         lead.id,
         CALL_NEW_LEAD_TASK_TITLE,
       );
+    }
+
+    if (parsed.data.status && parsed.data.status !== lead.status && lead.workspaceId) {
+      try {
+        await applyPipelineAutomationOnStatusChange({
+          workspaceId: lead.workspaceId,
+          leadId: lead.id,
+          previousStatus: lead.status,
+          nextStatus: parsed.data.status,
+        });
+      } catch (error) {
+        console.error("[marketing:pipeline]", error);
+      }
     }
 
     return NextResponse.json({ ok: true, lead: updated });
