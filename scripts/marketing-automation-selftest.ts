@@ -20,10 +20,14 @@ import {
   isDesignatedMarketingTestEmail,
 } from "@/lib/marketing/test-contacts";
 import {
+  campaignEligibleForStage,
+  eventTriggerMayActivate,
+  eventTriggerMayFire,
   isContactedOrLater,
   leadAllowsLegacyOutreachSms,
   outreachMustStop,
   quietHoursDelayMinutes,
+  resolveCampaignOutreachClass,
 } from "@/lib/marketing/policy";
 import { PLATFORM_LIBRARY_DEFAULTS } from "@/lib/marketing/library-defaults";
 import { renderMarketingTemplate } from "@/lib/marketing/render";
@@ -57,11 +61,106 @@ assert.equal(
 );
 assert.equal(
   outreachMustStop({ leadStatus: "CONTACTED", outreachClass: "SERVICE" }),
+  true,
+);
+assert.equal(
+  outreachMustStop({
+    leadStatus: "CONTACTED",
+    outreachClass: "RELATIONSHIP",
+    pipelineStage: "NEW_LEAD",
+  }),
+  true,
+);
+assert.equal(
+  outreachMustStop({
+    leadStatus: "CONTACTED",
+    libraryKey: "new_buyer_welcome",
+    outreachClass: "SERVICE",
+  }),
+  true,
+);
+assert.equal(
+  outreachMustStop({
+    leadStatus: "CONTACTED",
+    libraryKey: "long_term_buyer_nurture",
+  }),
+  false,
+);
+assert.equal(
+  outreachMustStop({
+    leadStatus: "APPT_MET",
+    libraryKey: "viewing_follow_up",
+  }),
+  false,
+);
+assert.equal(
+  outreachMustStop({
+    leadStatus: "PAST_CLIENT",
+    libraryKey: "past_client_follow_up",
+  }),
   false,
 );
 assert.equal(
   outreachMustStop({ leadStatus: "UNSUBSCRIBED", outreachClass: "RELATIONSHIP" }),
   true,
+);
+assert.equal(
+  resolveCampaignOutreachClass({
+    pipelineStage: "NEW_LEAD",
+    outreachClass: "SERVICE",
+  }),
+  "INTRODUCTORY",
+);
+assert.equal(
+  campaignEligibleForStage(
+    { libraryKey: "new_buyer_welcome", pipelineStage: "NEW_LEAD" },
+    "CONTACTED",
+  ),
+  false,
+);
+assert.equal(
+  campaignEligibleForStage(
+    { libraryKey: "viewing_follow_up", pipelineStage: "APPT_MET" },
+    "APPT_MET",
+  ),
+  true,
+);
+assert.equal(
+  campaignEligibleForStage(
+    { pipelineStage: "CONTACTED", outreachClass: "SERVICE" },
+    "CONTACTED",
+  ),
+  false,
+);
+assert.equal(
+  eventTriggerMayActivate({
+    libraryKey: "birthday_wishes",
+    triggerKind: "EVENT",
+    triggerEvent: "BIRTHDAY",
+  }),
+  false,
+);
+assert.equal(
+  eventTriggerMayFire(
+    {
+      libraryKey: "home_valuation_follow_up",
+      triggerKind: "EVENT",
+      triggerEvent: "HOME_VALUATION",
+    },
+    "HOME_VALUATION",
+  ),
+  true,
+);
+assert.equal(
+  eventTriggerMayFire(
+    {
+      libraryKey: "home_valuation_follow_up",
+      triggerKind: "EVENT",
+      triggerEvent: "HOME_VALUATION",
+    },
+    "OPEN_HOUSE",
+  ),
+  false,
 );
 assert.equal(leadAllowsLegacyOutreachSms("CONTACTED"), false);
 assert.equal(leadAllowsLegacyOutreachSms("NEW_LEAD"), true);
@@ -163,6 +262,8 @@ const schema = read("prisma/schema.prisma");
 assert.match(schema, /model MarketingCampaign/);
 assert.match(schema, /status\s+MarketingCampaignStatus\s+@default\(DRAFT\)/);
 assert.match(schema, /idempotencyKey String\s+@unique/);
+assert.match(schema, /lastWorkerAt/);
+assert.match(schema, /workerLockUntil/);
 
 const migration = read(
   "prisma/migrations/20261230140000_marketing_automation_centre/migration.sql",
@@ -175,6 +276,9 @@ const worker = read("src/lib/marketing/worker.ts");
 assert.match(worker, /campaign: \{ status: "ACTIVE" \}/);
 assert.match(worker, /deliveryMustNotResend/);
 assert.match(worker, /workspaceId/);
+assert.match(worker, /claimMarketingWorkerLock/);
+assert.match(worker, /eventTriggerMayFire/);
+assert.match(worker, /resolveCampaignOutreachClass/);
 
 const enroll = read("src/lib/marketing/enrollments.ts");
 assert.match(enroll, /enrollLeadInCampaign/);
@@ -196,6 +300,26 @@ const pipeline = read("src/lib/marketing/pipeline.ts");
 assert.match(pipeline, /enabledAt/);
 assert.match(pipeline, /createdAt < assignment.enabledAt/);
 assert.match(pipeline, /contacted_policy/);
+assert.match(pipeline, /campaignEligibleForStage/);
+assert.match(pipeline, /PIPELINE_INELIGIBLE/);
+
+const runner = read("scripts/run-monitors-mac.sh");
+assert.match(runner, /pnpm monitors:run/);
+assert.match(runner, /pnpm verify-email-nudge:run/);
+assert.match(runner, /pnpm marketing:run/);
+assert.match(runner, /houzzat-marketing.lock/);
+
+const installer = read("scripts/macos/install-monitors-launchagent.sh");
+assert.match(installer, /marketing:run/);
+assert.doesNotMatch(installer, /cat >"\$RUN_SH"/);
+assert.match(installer, /refusing to install/);
+
+const lockMigration = read(
+  "prisma/migrations/20261230190000_marketing_worker_lock/migration.sql",
+);
+assert.match(lockMigration, /lastWorkerAt/);
+assert.doesNotMatch(lockMigration, /INSERT INTO "MarketingEnrollment"/);
+assert.doesNotMatch(lockMigration, /UPDATE "Lead"/);
 
 const workerPipeline = read("src/lib/marketing/worker.ts");
 assert.match(workerPipeline, /outreachMustStop/);

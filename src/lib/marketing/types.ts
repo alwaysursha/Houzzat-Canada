@@ -49,6 +49,7 @@ export type MarketingWorkerResult = {
   skipped: number;
   failed: number;
   paused: boolean;
+  overlapped: boolean;
 };
 
 export function marketingDeliveryIdempotencyKey(

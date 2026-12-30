@@ -16,7 +16,58 @@ export async function readMarketingGlobalControl() {
     paused: row?.paused ?? false,
     pausedAt: row?.pausedAt ?? null,
     pausedByOperatorId: row?.pausedByOperatorId ?? null,
+    lastWorkerAt: row?.lastWorkerAt ?? null,
+    lastWorkerOwner: row?.lastWorkerOwner ?? null,
   };
+}
+
+const WORKER_LOCK_MS = 9 * 60_000;
+
+export async function claimMarketingWorkerLock(owner: string): Promise<boolean> {
+  const now = new Date();
+  const until = new Date(now.getTime() + WORKER_LOCK_MS);
+  try {
+    await prisma.marketingGlobalControl.upsert({
+      where: { id: GLOBAL_ID },
+      create: {
+        id: GLOBAL_ID,
+        workerLockUntil: until,
+        workerLockOwner: owner,
+      },
+      update: {},
+    });
+  } catch {
+    // Another worker created the singleton row first.
+  }
+  const claimed = await prisma.marketingGlobalControl.updateMany({
+    where: {
+      id: GLOBAL_ID,
+      OR: [
+        { workerLockUntil: null },
+        { workerLockUntil: { lt: now } },
+        { workerLockOwner: owner },
+      ],
+    },
+    data: {
+      workerLockUntil: until,
+      workerLockOwner: owner,
+    },
+  });
+  return claimed.count === 1;
+}
+
+export async function releaseMarketingWorkerLock(owner: string): Promise<void> {
+  await prisma.marketingGlobalControl.updateMany({
+    where: { id: GLOBAL_ID, workerLockOwner: owner },
+    data: { workerLockUntil: null, workerLockOwner: null },
+  });
+}
+
+export async function stampMarketingWorkerRun(owner: string): Promise<void> {
+  await prisma.marketingGlobalControl.updateMany({
+    where: { id: GLOBAL_ID },
+    data: { lastWorkerAt: new Date(), lastWorkerOwner: owner },
+  });
 }
 
 export async function setMarketingGlobalPaused(input: {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Install (or reinstall) the Houzzat monitors LaunchAgent on this Mac.
+# Reinstalling must keep the committed runner, including marketing:run.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -8,36 +9,25 @@ PLIST_DST="$HOME/Library/LaunchAgents/com.houzzat.monitors.plist"
 LABEL="com.houzzat.monitors"
 RUN_SH="$ROOT/scripts/run-monitors-mac.sh"
 
-NODE_BIN="$(command -v node || true)"
-if [[ -x "$HOME/.nvm/versions/node/v22.17.0/bin/node" ]]; then
-  NODE_BIN="$HOME/.nvm/versions/node/v22.17.0/bin/node"
+if [[ ! -f "$RUN_SH" ]]; then
+  echo "Missing runner: $RUN_SH" >&2
+  exit 1
 fi
-NODE_DIR="$(dirname "${NODE_BIN:-/usr/bin}")"
+if ! grep -q 'pnpm monitors:run' "$RUN_SH"; then
+  echo "Runner is missing monitors:run; refusing to install." >&2
+  exit 1
+fi
+if ! grep -q 'pnpm verify-email-nudge:run' "$RUN_SH"; then
+  echo "Runner is missing verify-email-nudge:run; refusing to install." >&2
+  exit 1
+fi
+if ! grep -q 'pnpm marketing:run' "$RUN_SH"; then
+  echo "Runner is missing marketing:run; refusing to install." >&2
+  exit 1
+fi
 
 chmod +x "$RUN_SH" "$ROOT/scripts/macos/install-monitors-launchagent.sh"
 mkdir -p "$HOME/Library/LaunchAgents" "$ROOT/logs"
-
-cat >"$RUN_SH" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-
-ROOT="\$(cd "\$(dirname "\$0")/.." && pwd)"
-cd "\$ROOT"
-
-LOG_DIR="\$ROOT/logs"
-mkdir -p "\$LOG_DIR"
-LOG_FILE="\$LOG_DIR/monitors.log"
-
-export PATH="$NODE_DIR:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:\$PATH"
-
-{
-  echo "===== \$(date -u '+%Y-%m-%dT%H:%M:%SZ') monitors start ====="
-  pnpm monitors:run
-  pnpm verify-email-nudge:run
-  echo "===== \$(date -u '+%Y-%m-%dT%H:%M:%SZ') monitors done ====="
-} >>"\$LOG_FILE" 2>&1
-EOF
-chmod +x "$RUN_SH"
 
 sed "s|__HOZZAT_ROOT__|$ROOT|g" "$PLIST_SRC" >"$PLIST_DST"
 
@@ -53,6 +43,7 @@ fi
 echo
 echo "Project:  $ROOT"
 echo "Schedule: every 10 minutes"
+echo "Jobs:     monitors, verify-email-nudge, marketing"
 echo "Test now:"
 echo "  launchctl kickstart -k gui/$(id -u)/$LABEL"
 echo "Or:"

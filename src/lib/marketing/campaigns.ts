@@ -10,6 +10,7 @@ import {
   validateCampaignSteps,
   type MarketingStepInput,
 } from "@/lib/marketing/types";
+import { resolveCampaignOutreachClass } from "@/lib/marketing/policy";
 
 export class MarketingActionError extends Error {
   readonly status: number;
@@ -152,6 +153,9 @@ export async function createMarketingCampaign(input: {
       name,
       channel: input.channel,
       status: "DRAFT",
+      outreachClass: resolveCampaignOutreachClass({
+        pipelineStage: null,
+      }),
       createdByUserId: input.userId,
       steps: {
         create: steps.map((step, position) => ({

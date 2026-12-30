@@ -4,12 +4,12 @@
  *   pnpm marketing:run
  */
 import { config } from "dotenv";
+import { runMarketingWorkerTick } from "../src/lib/marketing/worker";
 
 config({ path: ".env.local" });
 config();
 
 async function main() {
-  const { runMarketingWorkerTick } = await import("../src/lib/marketing/worker");
   const result = await runMarketingWorkerTick();
   console.log(JSON.stringify(result, null, 2));
 }
