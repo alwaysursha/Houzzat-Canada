@@ -3,6 +3,10 @@ import { canAccessLead, type AgentOrgContext } from "@/lib/agent";
 import { MarketingActionError } from "@/lib/marketing/campaigns";
 import { recordMarketingHistory } from "@/lib/marketing/history";
 import { recordLeadActivityOnce } from "@/lib/crm/record-lead-activity";
+import {
+  eventTriggerMayActivate,
+  outreachMustStop,
+} from "@/lib/marketing/policy";
 
 export async function enrollLeadInCampaign(input: {
   ctx: AgentOrgContext;
@@ -35,6 +39,28 @@ export async function enrollLeadInCampaign(input: {
   }
   if (lead.status === "UNSUBSCRIBED") {
     throw new MarketingActionError("Unsubscribed leads cannot be enrolled", 409, "UNSUBSCRIBED");
+  }
+  if (
+    outreachMustStop({
+      leadStatus: lead.status,
+      libraryKey: campaign.libraryKey,
+      pipelineStage: campaign.pipelineStage,
+      triggerKind: campaign.triggerKind,
+      triggerEvent: campaign.triggerEvent,
+    })
+  ) {
+    throw new MarketingActionError(
+      "Contacted leads cannot be enrolled in introductory, follow-up, or nurturing campaigns",
+      409,
+      "CONTACTED_POLICY",
+    );
+  }
+  if (!eventTriggerMayActivate(campaign)) {
+    throw new MarketingActionError(
+      "This campaign trigger is inactive until a verified event exists",
+      409,
+      "TRIGGER_INACTIVE",
+    );
   }
   const existing = await prisma.marketingEnrollment.findUnique({
     where: {

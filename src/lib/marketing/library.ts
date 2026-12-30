@@ -2,6 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PLATFORM_LIBRARY_DEFAULTS } from "@/lib/marketing/library-defaults";
 import { MarketingActionError } from "@/lib/marketing/campaigns";
+import {
+  isVerifiedMarketingEvent,
+  libraryCampaignDefault,
+  resolveCampaignOutreachClass,
+} from "@/lib/marketing/policy";
 
 export async function ensurePlatformMarketingLibrary() {
   for (const item of PLATFORM_LIBRARY_DEFAULTS) {
@@ -96,7 +101,10 @@ export async function adoptPlatformCampaign(input: {
       intent: platform.intent,
       triggerKind: platform.triggerKind,
       triggerEvent: platform.triggerEvent,
-      outreachClass: platform.outreachClass,
+      outreachClass: resolveCampaignOutreachClass({
+        libraryKey: platform.libraryKey,
+        pipelineStage: platform.pipelineStage,
+      }),
       pauseOnReply: platform.pauseOnReply,
       createdByUserId: input.userId ?? null,
       steps: {
@@ -192,6 +200,20 @@ export async function updatePlatformCampaign(input: {
   if (!campaign) {
     throw new MarketingActionError("Library campaign not found", 404, "NOT_FOUND");
   }
+  if (input.triggerActive === true) {
+    const library = libraryCampaignDefault(campaign.libraryKey);
+    const verified =
+      campaign.triggerKind !== "EVENT" ||
+      (isVerifiedMarketingEvent(campaign.triggerEvent) &&
+        Boolean(library?.triggerActive));
+    if (!verified) {
+      throw new MarketingActionError(
+        "This event trigger stays inactive until a verified date or event exists",
+        409,
+        "TRIGGER_INACTIVE",
+      );
+    }
+  }
   const updated = await prisma.marketingPlatformCampaign.update({
     where: { id: campaign.id },
     data: {
@@ -238,7 +260,9 @@ export async function duplicateWorkspaceCampaign(input: {
       pipelineStage: source.pipelineStage,
       intent: source.intent,
       triggerKind: "MANUAL",
-      outreachClass: source.outreachClass,
+      outreachClass: resolveCampaignOutreachClass({
+        pipelineStage: source.pipelineStage,
+      }),
       pauseOnReply: source.pauseOnReply,
       createdByUserId: input.userId,
       steps: {

@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { prisma } from "@/lib/prisma";
 import { recordLeadActivityOnce } from "@/lib/crm/record-lead-activity";
 import {
@@ -7,9 +8,19 @@ import {
 } from "@/lib/marketing/consent";
 import { exitMarketingEnrollment } from "@/lib/marketing/enrollments";
 import { recordMarketingHistory } from "@/lib/marketing/history";
-import { readMarketingGlobalControl } from "@/lib/marketing/control";
+import {
+  claimMarketingWorkerLock,
+  readMarketingGlobalControl,
+  releaseMarketingWorkerLock,
+  stampMarketingWorkerRun,
+} from "@/lib/marketing/control";
 import { sendMarketingEmail, sendMarketingSms } from "@/lib/marketing/send";
-import { outreachMustStop, quietHoursDelayMinutes } from "@/lib/marketing/policy";
+import {
+  eventTriggerMayFire,
+  outreachMustStop,
+  quietHoursDelayMinutes,
+  resolveCampaignOutreachClass,
+} from "@/lib/marketing/policy";
 import { sweepPipelineEnrollments } from "@/lib/marketing/pipeline";
 import { ensurePlatformMarketingLibrary } from "@/lib/marketing/library";
 import {
@@ -84,10 +95,29 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
     skipped: 0,
     failed: 0,
     paused: false,
+    overlapped: false,
   };
+  const owner = `${hostname()}:${process.pid}`;
+  const claimed = await claimMarketingWorkerLock(owner);
+  if (!claimed) {
+    result.overlapped = true;
+    return result;
+  }
+  try {
+    return await runClaimedMarketingWorkerTick(result, owner);
+  } finally {
+    await releaseMarketingWorkerLock(owner);
+  }
+}
+
+async function runClaimedMarketingWorkerTick(
+  result: MarketingWorkerResult,
+  owner: string,
+): Promise<MarketingWorkerResult> {
   const global = await readMarketingGlobalControl();
   if (global.paused) {
     result.paused = true;
+    await stampMarketingWorkerRun(owner);
     return result;
   }
   try {
@@ -177,7 +207,10 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
     if (
       outreachMustStop({
         leadStatus: enrollment.lead.status,
-        outreachClass: enrollment.campaign.outreachClass,
+        libraryKey: enrollment.campaign.libraryKey,
+        pipelineStage: enrollment.campaign.pipelineStage,
+        triggerKind: enrollment.campaign.triggerKind,
+        triggerEvent: enrollment.campaign.triggerEvent,
       })
     ) {
       await exitMarketingEnrollment({
@@ -204,9 +237,15 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
       continue;
     }
     if (
-      enrollment.campaign.triggerKind === "EVENT" &&
-      enrollment.campaign.triggerEvent &&
-      enrollment.lead.source !== enrollment.campaign.triggerEvent
+      !eventTriggerMayFire(
+        {
+          libraryKey: enrollment.campaign.libraryKey,
+          pipelineStage: enrollment.campaign.pipelineStage,
+          triggerKind: enrollment.campaign.triggerKind,
+          triggerEvent: enrollment.campaign.triggerEvent,
+        },
+        enrollment.lead.source,
+      )
     ) {
       result.skipped += 1;
       continue;
@@ -326,8 +365,9 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
       continue;
     }
 
+    const outreachClass = resolveCampaignOutreachClass(enrollment.campaign);
     if (
-      enrollment.campaign.outreachClass === "INTRODUCTORY" &&
+      outreachClass === "INTRODUCTORY" &&
       step.position === 0 &&
       step.channel === "EMAIL"
     ) {
@@ -356,10 +396,7 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
       }
     }
 
-    if (
-      enrollment.campaign.outreachClass === "INTRODUCTORY" &&
-      step.channel === "SMS"
-    ) {
+    if (outreachClass === "INTRODUCTORY" && step.channel === "SMS") {
       const introSms = await prisma.smsAutomationDispatch.findFirst({
         where: {
           workspaceId,
@@ -527,5 +564,6 @@ export async function runMarketingWorkerTick(): Promise<MarketingWorkerResult> {
     result.sent += 1;
   }
 
+  await stampMarketingWorkerRun(owner);
   return result;
 }

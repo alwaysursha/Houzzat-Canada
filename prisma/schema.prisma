@@ -4563,6 +4563,10 @@ model MarketingGlobalControl {
   paused             Boolean   @default(false)
   pausedAt           DateTime?
   pausedByOperatorId String?
+  workerLockUntil    DateTime?
+  workerLockOwner    String?
+  lastWorkerAt       DateTime?
+  lastWorkerOwner    String?
   updatedAt          DateTime  @updatedAt
 }
 

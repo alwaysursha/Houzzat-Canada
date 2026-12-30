@@ -2,7 +2,14 @@ import type { LeadIntent, LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { adoptPlatformCampaign } from "@/lib/marketing/library";
 import { recordMarketingHistory } from "@/lib/marketing/history";
-import { outreachMustStop, pipelineIntentKey } from "@/lib/marketing/policy";
+import {
+  campaignEligibleForStage,
+  eventTriggerMayFire,
+  libraryCampaignDefault,
+  outreachMustStop,
+  pipelineIntentKey,
+  resolveCampaignOutreachClass,
+} from "@/lib/marketing/policy";
 import { MarketingActionError } from "@/lib/marketing/campaigns";
 
 async function cancelPendingDeliveries(enrollmentId: string) {
@@ -34,7 +41,10 @@ export async function exitLeadOutreachEnrollments(input: {
       input.outreachOnly &&
       !outreachMustStop({
         leadStatus: "CONTACTED",
-        outreachClass: enrollment.campaign.outreachClass,
+        libraryKey: enrollment.campaign.libraryKey,
+        pipelineStage: enrollment.campaign.pipelineStage,
+        triggerKind: enrollment.campaign.triggerKind,
+        triggerEvent: enrollment.campaign.triggerEvent,
       })
     ) {
       continue;
@@ -147,27 +157,43 @@ export async function enrollLeadForCurrentStage(input: {
     return null;
   }
   if (
-    campaign.triggerKind === "EVENT" &&
-    campaign.triggerEvent &&
-    lead.source !== campaign.triggerEvent
+    !campaignEligibleForStage(campaign, lead.status) ||
+    !eventTriggerMayFire(campaign, lead.source)
   ) {
     return null;
   }
   if (
-    campaign.outreachClass === "INTRODUCTORY" ||
-    campaign.outreachClass === "FOLLOW_UP" ||
-    campaign.outreachClass === "NURTURE"
+    outreachMustStop({
+      leadStatus: lead.status,
+      libraryKey: campaign.libraryKey,
+      pipelineStage: campaign.pipelineStage,
+      triggerKind: campaign.triggerKind,
+      triggerEvent: campaign.triggerEvent,
+    })
   ) {
-    const conflict = await prisma.marketingEnrollment.findFirst({
+    return null;
+  }
+  const resolvedClass = resolveCampaignOutreachClass(campaign);
+  if (
+    resolvedClass === "INTRODUCTORY" ||
+    resolvedClass === "FOLLOW_UP" ||
+    resolvedClass === "NURTURE"
+  ) {
+    const active = await prisma.marketingEnrollment.findMany({
       where: {
         workspaceId: input.workspaceId,
         leadId: lead.id,
         status: { in: ["ACTIVE", "PAUSED"] },
-        campaign: {
-          outreachClass: { in: ["INTRODUCTORY", "FOLLOW_UP", "NURTURE"] },
-        },
       },
-      select: { id: true },
+      include: { campaign: true },
+    });
+    const conflict = active.some((enrollment) => {
+      const outreachClass = resolveCampaignOutreachClass(enrollment.campaign);
+      return (
+        outreachClass === "INTRODUCTORY" ||
+        outreachClass === "FOLLOW_UP" ||
+        outreachClass === "NURTURE"
+      );
     });
     if (conflict) return null;
   }
@@ -330,13 +356,42 @@ export async function savePipelineAssignment(input: {
   if (input.mode === "TENANT" && !input.campaignId) {
     throw new MarketingActionError("campaignId is required", 400, "INVALID_BODY");
   }
+  if (input.mode !== "NONE" && input.stage === "UNSUBSCRIBED") {
+    throw new MarketingActionError(
+      "Unsubscribed leads cannot receive marketing automation",
+      409,
+      "UNSUBSCRIBED",
+    );
+  }
+  if (input.mode === "PLATFORM" && input.libraryKey) {
+    const library = libraryCampaignDefault(input.libraryKey);
+    if (!library) {
+      throw new MarketingActionError("Library campaign not found", 404, "NOT_FOUND");
+    }
+    if (!campaignEligibleForStage(library, input.stage)) {
+      throw new MarketingActionError(
+        "This campaign is not eligible for the selected pipeline stage",
+        409,
+        "PIPELINE_INELIGIBLE",
+      );
+    }
+  }
   if (input.campaignId) {
     const campaign = await prisma.marketingCampaign.findFirst({
       where: { id: input.campaignId, workspaceId: input.workspaceId },
-      select: { id: true },
     });
     if (!campaign) {
       throw new MarketingActionError("Campaign not found", 404, "NOT_FOUND");
+    }
+    if (
+      input.mode === "TENANT" &&
+      !campaignEligibleForStage(campaign, input.stage)
+    ) {
+      throw new MarketingActionError(
+        "This campaign is not eligible for the selected pipeline stage",
+        409,
+        "PIPELINE_INELIGIBLE",
+      );
     }
   }
   const intentKey = input.intentKey?.trim() || "ANY";

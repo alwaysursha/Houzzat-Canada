@@ -15,6 +15,12 @@
       <string>__HOZZAT_ROOT__/scripts/run-monitors-mac.sh</string>
     </array>
 
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>PATH</key>
+      <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+
     <key>WorkingDirectory</key>
     <string>__HOZZAT_ROOT__</string>
 
