@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runAllMonitorChecks } from "@/lib/account/monitors";
+import { runMarketingWorkerTick } from "@/lib/marketing/worker";
 import { isIsolatedCmaStagingRuntime } from "@/lib/staging/isolation";
 
 function authorizeMonitorCron(request: Request): boolean {
@@ -41,7 +42,14 @@ export async function POST(request: Request) {
   const userId = body.userId ?? url.searchParams.get("userId") ?? undefined;
 
   const result = await runAllMonitorChecks(userId);
-  return NextResponse.json({ ok: true, ...result });
+  let marketing: unknown = null;
+  try {
+    marketing = await runMarketingWorkerTick();
+  } catch (error) {
+    console.error("[marketing:cron]", error);
+    marketing = { ok: false };
+  }
+  return NextResponse.json({ ok: true, ...result, marketing });
 }
 
 export async function GET(request: Request) {

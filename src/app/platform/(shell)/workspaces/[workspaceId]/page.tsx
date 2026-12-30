@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PlatformDetailGrid, PlatformSection } from "@/components/platform/PlatformDetailGrid";
 import { PlatformItsoListingSources } from "@/components/platform/PlatformItsoListingSources";
 import { PlatformListingInventory } from "@/components/platform/PlatformListingInventory";
+import { PlatformMarketingControls } from "@/components/platform/PlatformMarketingControls";
 import { PlatformMlsConnection } from "@/components/platform/PlatformMlsConnection";
 import { PlatformCustomDomain } from "@/components/platform/PlatformCustomDomain";
 import { PlatformCustomSending } from "@/components/platform/PlatformCustomSending";
@@ -111,6 +112,8 @@ export default async function PlatformWorkspaceDetailPage({ params }: PageProps)
         />
 
         <PlatformCustomSending workspaceId={str(workspace.id)} />
+
+        <PlatformMarketingControls workspaceId={str(workspace.id)} />
 
         <PlatformOwnerSignatureProfile workspaceId={str(workspace.id)} />
 

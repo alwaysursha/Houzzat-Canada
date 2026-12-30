@@ -14,6 +14,7 @@ const NAV = [
   { href: "/platform/subscriptions", label: "Subscriptions" },
   { href: "/platform/provisioning", label: "Provisioning" },
   { href: "/platform/sms-automations", label: "SMS Automations" },
+  { href: "/platform/marketing", label: "Marketing Centre" },
   { href: "/platform/sms-quick-texts", label: "Quick Texts" },
   { href: "/platform/mortgage", label: "Mortgage reference" },
   { href: "/platform/audit", label: "Audit" },

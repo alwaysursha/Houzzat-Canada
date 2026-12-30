@@ -823,6 +823,11 @@ model Workspace {
   smsUsageEvents                    SmsUsageEvent[]
   smsMassBatches                    SmsMassBatch[]
   smsAutomationDispatches           SmsAutomationDispatch[]
+  marketingControl                  MarketingWorkspaceControl?
+  marketingCampaigns                MarketingCampaign[]
+  marketingEnrollments              MarketingEnrollment[]
+  marketingDeliveries               MarketingDelivery[]
+  marketingHistoryEvents            MarketingHistoryEvent[]
   /**
    * Phase 1 identity — Users whose home tenant is this workspace.
    * Nullable on User during migration; not yet enforced.
@@ -1585,6 +1590,9 @@ model Lead {
   tasks         AgentTask[]
   leadNotes     LeadNote[]
   emailLogs     LeadEmailLog[]
+  marketingEnrollments MarketingEnrollment[]
+  marketingDeliveries  MarketingDelivery[]
+  marketingHistoryEvents MarketingHistoryEvent[]
   cmaReports    CmaReport[]
   tags          LeadTag[]
   origin        LeadOrigin?
@@ -4480,4 +4488,170 @@ model DriveRouteCache {
   createdAt       DateTime @default(now())
 
   @@unique([originKey, destKey])
+}
+
+enum MarketingCampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum MarketingCampaignChannel {
+  EMAIL
+  SMS
+  COMBINED
+}
+
+enum MarketingStepChannel {
+  EMAIL
+  SMS
+}
+
+enum MarketingEnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  EXITED
+  PAUSED
+}
+
+enum MarketingDeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+/// Platform-wide emergency pause. One row, id = "global".
+model MarketingGlobalControl {
+  id                 String    @id @default("global")
+  paused             Boolean   @default(false)
+  pausedAt           DateTime?
+  pausedByOperatorId String?
+  updatedAt          DateTime  @updatedAt
+}
+
+/// Workspace Marketing Centre availability and emergency pause.
+/// Missing row means the workspace is eligible and not paused.
+model MarketingWorkspaceControl {
+  workspaceId        String    @id
+  enabled            Boolean   @default(true)
+  paused             Boolean   @default(false)
+  pausedAt           DateTime?
+  pausedByOperatorId String?
+  updatedAt          DateTime  @updatedAt
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model MarketingCampaign {
+  id              String                    @id @default(cuid())
+  workspaceId     String
+  name            String
+  status          MarketingCampaignStatus   @default(DRAFT)
+  channel         MarketingCampaignChannel
+  createdByUserId String?
+  activatedAt     DateTime?
+  pausedAt        DateTime?
+  archivedAt      DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+  workspace       Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  steps           MarketingCampaignStep[]
+  enrollments     MarketingEnrollment[]
+  deliveries      MarketingDelivery[]
+  historyEvents   MarketingHistoryEvent[]
+
+  @@index([workspaceId, status])
+}
+
+model MarketingCampaignStep {
+  id           String               @id @default(cuid())
+  campaignId   String
+  position     Int
+  channel      MarketingStepChannel
+  delayMinutes Int                  @default(0)
+  subject      String?
+  body         String               @db.Text
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  campaign     MarketingCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  deliveries   MarketingDelivery[]
+
+  @@unique([campaignId, position])
+}
+
+model MarketingEnrollment {
+  id                  String                     @id @default(cuid())
+  workspaceId         String
+  campaignId          String
+  leadId              String
+  status              MarketingEnrollmentStatus  @default(ACTIVE)
+  currentStepPosition Int                        @default(0)
+  nextRunAt           DateTime?
+  enrolledAt          DateTime                   @default(now())
+  enrolledByUserId    String?
+  exitedAt            DateTime?
+  exitReason          String?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+  workspace           Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign            MarketingCampaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead                Lead                       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  deliveries          MarketingDelivery[]
+  historyEvents       MarketingHistoryEvent[]
+
+  @@unique([campaignId, leadId])
+  @@index([workspaceId, status, nextRunAt])
+  @@index([leadId, status])
+}
+
+model MarketingDelivery {
+  id             String                   @id @default(cuid())
+  workspaceId    String
+  campaignId     String
+  enrollmentId   String
+  stepId         String
+  leadId         String
+  channel        MarketingStepChannel
+  status         MarketingDeliveryStatus  @default(PENDING)
+  idempotencyKey String                   @unique
+  providerId     String?
+  skipReason     String?
+  errorCode      String?
+  scheduledAt    DateTime                 @default(now())
+  sentAt         DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  workspace      Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign       MarketingCampaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  enrollment     MarketingEnrollment      @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  step           MarketingCampaignStep    @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  lead           Lead                     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  historyEvents  MarketingHistoryEvent[]
+
+  @@index([workspaceId, status, scheduledAt])
+  @@index([enrollmentId, status])
+}
+
+model MarketingHistoryEvent {
+  id           String               @id @default(cuid())
+  workspaceId  String
+  campaignId   String?
+  enrollmentId String?
+  deliveryId   String?
+  leadId       String?
+  kind         String
+  channel      MarketingStepChannel?
+  summary      String
+  createdAt    DateTime             @default(now())
+  workspace    Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign     MarketingCampaign?   @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  enrollment   MarketingEnrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  delivery     MarketingDelivery?   @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  lead         Lead?                @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([leadId, createdAt])
+  @@index([campaignId, createdAt])
 }

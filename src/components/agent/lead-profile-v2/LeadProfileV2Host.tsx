@@ -20,6 +20,7 @@ import { LeadProfileV2ActivityPanel } from "@/components/agent/lead-profile-v2/L
 import { LeadProfileV2AppointmentsPanel } from "@/components/agent/lead-profile-v2/LeadProfileV2AppointmentsPanel";
 import { LeadProfileV2ConversationsPanel } from "@/components/agent/lead-profile-v2/LeadProfileV2ConversationsPanel";
 import { LeadProfileV2EngagementPanel } from "@/components/agent/lead-profile-v2/LeadProfileV2EngagementPanel";
+import { LeadProfileV2MarketingPanel } from "@/components/agent/lead-profile-v2/LeadProfileV2MarketingPanel";
 import { LeadProfileV2ActionRail, LeadProfileV2Rail } from "@/components/agent/lead-profile-v2/LeadProfileV2Rail";
 import { LeadProfileV2Chrome } from "@/components/agent/lead-profile-v2/LeadProfileV2Chrome";
 import { LeadProfileV2InfoPanel } from "@/components/agent/lead-profile-v2/LeadProfileV2InfoPanel";
@@ -786,6 +787,8 @@ function LeadProfileV2HostContent({
         );
       case "engagement":
         return (
+          <div className="space-y-3">
+          <LeadProfileV2MarketingPanel leadId={leadId} />
           <LeadProfileV2EngagementPanel
             leadId={leadId}
             consented={data.permissions.consented}
@@ -817,6 +820,7 @@ function LeadProfileV2HostContent({
             onMatchboardUpdated={onMatchboardUpdated}
             onSavedSearchUpdated={onSavedSearchUpdated}
           />
+          </div>
         );
       default: {
         const _exhaustive: never = tab;

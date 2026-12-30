@@ -83,6 +83,7 @@ const KNOWN_KINDS: Record<string, ClassifiedCommunication> = {
   agent_message: { class: "agent", category: "agent_communication" },
   cma_share: { class: "agent", category: "agent_communication" },
   newsletter: { class: "marketing", category: "marketing" },
+  marketing_campaign: { class: "marketing", category: "marketing" },
   lead_info_updated: { class: "internal", category: "internal" },
   staff_contact_updated: { class: "internal", category: "internal" },
   team_invite: { class: "internal", category: "internal" },
