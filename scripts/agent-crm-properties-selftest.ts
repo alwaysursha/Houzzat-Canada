@@ -95,6 +95,9 @@ assert.match(agentMlsBatchSearchPath(["C1234567"]), /mode=exact/);
 const agentPage = read("src/app/(agent)/agent/search/page.tsx");
 assert.match(agentPage, /AgentPropertiesExperience/);
 assert.doesNotMatch(agentPage, /from "@\/components\/listings\/SearchExperience"/);
+assert.doesNotMatch(agentPage, /-mx-/);
+assert.doesNotMatch(agentPage, /overflow-hidden/);
+assert.match(agentPage, /min-w-0/);
 
 const publicSearch = read("src/app/(marketing)/search/search-operational.tsx");
 assert.match(publicSearch, /SearchExperience/);
@@ -118,6 +121,13 @@ assert.doesNotMatch(detailRoute, /authorizeMobileWorkspaceAccess/);
 const savedRoute = read("src/app/api/agent/properties/[mlsNumber]/saved/route.ts");
 assert.match(savedRoute, /saveListingForUser/);
 assert.match(savedRoute, /unsaveListingForUser/);
+assert.match(savedRoute, /access\.ctx\.user\.id/);
+
+const mobileSavedRoute = read(
+  "src/app/api/mobile/v2/properties/[mlsNumber]/saved/route.ts",
+);
+assert.match(mobileSavedRoute, /saveListingForUser\(access\.userId/);
+assert.match(mobileSavedRoute, /authorizeMobileWorkspaceAccess/);
 
 const savedListRoute = read("src/app/api/agent/properties/saved/route.ts");
 assert.match(savedListRoute, /listSavedMlsForUser/);
@@ -134,6 +144,9 @@ const experience = read(
 assert.match(experience, /\/api\/agent\/shortlist-email/);
 assert.match(experience, /Email to lead/);
 assert.match(experience, /Plan viewings/);
+assert.match(experience, /min-w-0/);
+assert.match(experience, /visibilitychange/);
+assert.match(experience, /refreshShortlistState/);
 assert.doesNotMatch(experience, /SearchExperience/);
 assert.doesNotMatch(experience, /listing-access/);
 
@@ -142,6 +155,10 @@ const detailUi = read(
 );
 assert.match(detailUi, /\/api\/agent\/properties\//);
 assert.match(detailUi, /listing-share/);
+assert.match(detailUi, /max-w-\[1200px\]/);
+assert.match(detailUi, /92dvh/);
+assert.match(detailUi, /sm:rounded-2xl/);
+assert.doesNotMatch(detailUi, /ml-auto/);
 assert.doesNotMatch(detailUi, /Sign in to view/);
 assert.doesNotMatch(detailUi, /Create an account/);
 

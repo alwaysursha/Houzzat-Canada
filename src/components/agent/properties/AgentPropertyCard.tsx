@@ -29,7 +29,7 @@ export function AgentPropertyCard({
   return (
     <article
       className={cn(
-        "overflow-hidden rounded-2xl border bg-surface shadow-sm transition",
+        "min-w-0 overflow-hidden rounded-2xl border bg-surface shadow-sm transition",
         selected ? "border-teal-700 ring-2 ring-teal-700/20" : "border-line",
       )}
     >

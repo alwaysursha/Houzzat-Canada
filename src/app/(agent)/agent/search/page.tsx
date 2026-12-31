@@ -8,7 +8,7 @@ export const metadata = { title: "Properties · CRM" };
  */
 export default function AgentSearchPage() {
   return (
-    <div className="-mx-3 flex h-[calc(100dvh-7.25rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden bg-mist sm:-mx-5 lg:-mx-6 lg:h-[calc(100dvh-4.5rem)]">
+    <div className="flex h-[calc(100dvh-8.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full min-w-0 flex-col bg-mist lg:h-[calc(100dvh-7rem)]">
       <AgentPropertiesExperience />
       <div className="shrink-0 border-t border-line/80 bg-surface px-4 py-1.5">
         <MlsDisclaimer className="text-[10px] leading-snug text-ink/40" />

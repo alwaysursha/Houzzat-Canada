@@ -153,9 +153,15 @@ export function AgentPropertyDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex bg-ink/45">
-      <div className="ml-auto flex h-full w-full max-w-3xl flex-col overflow-hidden bg-mist shadow-2xl">
-        <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-3">
+    <div
+      className="fixed inset-0 z-[70] flex items-stretch justify-center bg-ink/45 sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="flex h-[100dvh] w-full max-w-[1200px] flex-col overflow-hidden bg-mist shadow-2xl sm:h-[92dvh] sm:max-h-[92dvh] sm:rounded-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-line bg-surface px-4 py-3">
           <button
             type="button"
             onClick={onClose}
@@ -171,7 +177,7 @@ export function AgentPropertyDetailModal({
             onPress={() => onToggleShortlist(listing.mlsNumber)}
           />
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="relative aspect-[16/10] bg-ink/5">
             {photos[photoIndex] ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -375,7 +381,7 @@ export function AgentPropertyDetailModal({
             ) : null}
           </div>
         </div>
-        <div className="border-t border-line bg-surface p-4">
+        <div className="shrink-0 border-t border-line bg-surface p-4">
           <button
             type="button"
             onClick={() => setActionsOpen((open) => !open)}
