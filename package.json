@@ -284,6 +284,7 @@
     "agent-inbox-api:selftest": "node --import tsx scripts/agent-inbox-api-selftest.ts",
     "agent-chats-inbox-ui:selftest": "node --import tsx scripts/agent-chats-inbox-ui-selftest.ts",
     "agent-chats-nav:selftest": "node --import tsx scripts/agent-chats-nav-selftest.ts",
+    "agent-crm-properties:selftest": "node --import tsx scripts/agent-crm-properties-selftest.ts",
     "lead-profile-v2-chat-ui:selftest": "node --import tsx scripts/lead-profile-v2-chat-ui-selftest.ts",
     "lead-profile-conversation-channel-activity:selftest": "node --import tsx scripts/lead-profile-conversation-channel-activity-selftest.ts",
     "lead-profile-v2-conversations:selftest": "node --import tsx scripts/lead-profile-v2-conversations-selftest.ts",
