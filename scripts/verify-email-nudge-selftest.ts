@@ -7,15 +7,18 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  isConfirmedInvalidResendToFailure,
   VERIFY_EMAIL_KIND,
   VERIFY_EMAIL_NUDGE_KIND,
 } from "../src/lib/auth/email-verification";
 import {
   EMAIL_VERIFY_NUDGE_CLAIM_STALE_MS,
+  EMAIL_VERIFY_NUDGE_INVALID_REASON,
   EMAIL_VERIFY_NUDGE_MS,
   emailAddressChangeVerificationPatch,
   emailVerifyNudgeStaleBefore,
   evaluateVerifyEmailNudge,
+  isObviouslyInvalidNudgeEmail,
   nextEmailVerifyNudgeDueAt,
   runVerifyEmailNudgeJob,
   type VerifyEmailNudgeCandidate,
@@ -44,6 +47,9 @@ function candidate(
     emailVerified: null,
     emailVerifyNudgeDueAt: new Date(now.getTime() - 1000),
     emailVerifyNudgeSentAt: null,
+    emailInvalidReason: null,
+    emailVerificationOverride: null,
+    emailVerificationOverrideValue: null,
     ...overrides,
   };
 }
@@ -63,6 +69,7 @@ function memoryNudgeStore(
       const stale = emailVerifyNudgeStaleBefore(at);
       return [...db.values()].filter((row) => {
         if (row.emailVerified || row.disabledAt) return false;
+        if (row.emailInvalidReason) return false;
         if (!row.emailVerifyNudgeDueAt || row.emailVerifyNudgeDueAt > at) {
           return false;
         }
@@ -108,6 +115,13 @@ function memoryNudgeStore(
           log.email.trim().toLowerCase() === email &&
           log.kind === VERIFY_EMAIL_NUDGE_KIND,
       );
+    },
+    async markInvalidRecipient(input) {
+      const row = db.get(input.userId);
+      if (row && !row.emailVerified) {
+        row.emailInvalidReason = input.reason;
+        row.emailVerifyNudgeSentAt = now;
+      }
     },
     async resolveOrigin() {
       return "https://houzzat.com";
@@ -174,6 +188,73 @@ function testEligibility() {
     false,
   );
   assert.equal(evaluateVerifyEmailNudge(null, now).ok, false);
+  const invalidPlaceholder = evaluateVerifyEmailNudge(
+    candidate({ email: "not-an-email" }),
+    now,
+  );
+  assert.equal(invalidPlaceholder.ok, false);
+  if (!invalidPlaceholder.ok) {
+    assert.equal(invalidPlaceholder.reason, "invalid_recipient");
+  }
+  const sentinel = evaluateVerifyEmailNudge(
+    candidate({ email: "pending@houzzat.ca" }),
+    now,
+  );
+  assert.equal(sentinel.ok, false);
+  if (!sentinel.ok) assert.equal(sentinel.reason, "invalid_recipient");
+  const markedInvalid = evaluateVerifyEmailNudge(
+    candidate({
+      emailVerificationOverride: "INVALID",
+      emailVerificationOverrideValue: "buyer@example.com",
+    }),
+    now,
+  );
+  assert.equal(markedInvalid.ok, false);
+  if (!markedInvalid.ok) {
+    assert.equal(markedInvalid.reason, "invalid_recipient");
+  }
+  assert.equal(
+    evaluateVerifyEmailNudge(
+      candidate({
+        email: "buyer@example.com",
+        emailVerificationOverride: "INVALID",
+        emailVerificationOverrideValue: "old@example.com",
+      }),
+      now,
+    ).ok,
+    true,
+    "stale invalid override does not skip a new address",
+  );
+  assert.equal(isObviouslyInvalidNudgeEmail("buyer@example.com"), false);
+  assert.equal(isObviouslyInvalidNudgeEmail("buyer+nudge@example.com"), false);
+  assert.equal(
+    isConfirmedInvalidResendToFailure({
+      statusCode: 422,
+      error: "Invalid `to` field. The email address is invalid.",
+    }),
+    true,
+  );
+  assert.equal(
+    isConfirmedInvalidResendToFailure({
+      statusCode: 422,
+      error: "Invalid `from` field.",
+    }),
+    false,
+  );
+  assert.equal(
+    isConfirmedInvalidResendToFailure({
+      statusCode: 429,
+      error: "Invalid `to` field.",
+    }),
+    false,
+  );
+  assert.equal(
+    isConfirmedInvalidResendToFailure({
+      statusCode: 500,
+      error: "Internal server error",
+    }),
+    false,
+  );
   assert.equal(EMAIL_VERIFY_NUDGE_MS, 24 * 60 * 60 * 1000);
   assert.equal(EMAIL_VERIFY_NUDGE_CLAIM_STALE_MS, 20 * 60 * 1000);
   assert.equal(
@@ -265,6 +346,66 @@ async function testThrowDuringSendReleasesClaim() {
   assert.equal(result.failed, 1);
   assert.equal(sends.length, 0);
   assert.equal(db.get("user-1")?.emailVerifyNudgeSentAt, null);
+}
+
+async function testInvalidPlaceholderSkippedAndNotRetried() {
+  const sends: string[] = [];
+  const { db, store } = memoryNudgeStore(
+    [candidate({ email: "not-an-email" })],
+    sends,
+  );
+  const first = await runVerifyEmailNudgeJob(store, now);
+  assert.equal(first.sent, 0);
+  assert.equal(first.skipped, 1);
+  assert.equal(sends.length, 0);
+  assert.equal(
+    db.get("user-1")?.emailInvalidReason,
+    EMAIL_VERIFY_NUDGE_INVALID_REASON,
+  );
+  const second = await runVerifyEmailNudgeJob(store, now);
+  assert.equal(second.checked, 0);
+  assert.equal(second.sent, 0);
+  assert.equal(sends.length, 0);
+}
+
+async function testConfirmedInvalidSendIsNotRetried() {
+  const sends: string[] = [];
+  const { db, store } = memoryNudgeStore([candidate()], sends);
+  store.send = async (input) => {
+    sends.push(input.email);
+    return "invalid_recipient";
+  };
+  const first = await runVerifyEmailNudgeJob(store, now);
+  assert.equal(first.sent, 0);
+  assert.equal(first.skipped, 1);
+  assert.equal(first.failed, 0);
+  assert.deepEqual(sends, ["buyer@example.com"]);
+  assert.equal(
+    db.get("user-1")?.emailInvalidReason,
+    EMAIL_VERIFY_NUDGE_INVALID_REASON,
+  );
+  store.send = async (input) => {
+    sends.push(input.email);
+    return "sent";
+  };
+  const second = await runVerifyEmailNudgeJob(store, now);
+  assert.equal(second.sent, 0);
+  assert.deepEqual(sends, ["buyer@example.com"]);
+}
+
+async function testLegitimateRecipientStillSendsBesideInvalid() {
+  const sends: string[] = [];
+  const { store } = memoryNudgeStore(
+    [
+      candidate({ id: "user-invalid", email: "placeholder" }),
+      candidate({ id: "user-ok", email: "buyer@example.com" }),
+    ],
+    sends,
+  );
+  const result = await runVerifyEmailNudgeJob(store, now);
+  assert.equal(result.sent, 1);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual(sends, ["buyer@example.com"]);
 }
 
 async function testFailedSendBecomesRetryable() {
@@ -430,6 +571,8 @@ function testSignupAndManualWiring() {
   assert.ok(nudge.includes("try {"));
   assert.ok(nudge.includes("releaseLease"));
   assert.ok(nudge.includes("hasAutomaticNudgeDelivery"));
+  assert.ok(nudge.includes("markInvalidRecipient"));
+  assert.ok(nudge.includes("invalid_recipient"));
   const sql = read(
     "prisma/migrations/20261004160000_email_verify_nudge/migration.sql",
   );
@@ -450,6 +593,9 @@ async function main() {
   await testVerifiedBetweenScanAndSendSkipped();
   await testDeletedSkipped();
   await testThrowDuringSendReleasesClaim();
+  await testInvalidPlaceholderSkippedAndNotRetried();
+  await testConfirmedInvalidSendIsNotRetried();
+  await testLegitimateRecipientStillSendsBesideInvalid();
   await testFailedSendBecomesRetryable();
   await testSkippedBecomesRetryable();
   await testFreshClaimCannotBeStolen();

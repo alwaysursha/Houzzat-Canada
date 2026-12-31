@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     origin,
   });
 
-  if (result === "failed") {
+  if (result === "failed" || result === "invalid_recipient") {
     return NextResponse.json(
       { error: "Could not send verification email." },
       { status: 502 },

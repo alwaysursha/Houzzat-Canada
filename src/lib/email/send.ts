@@ -12,7 +12,7 @@ export type SendEmailResult =
   | { ok: true; status: "sent"; providerId?: string }
   | { ok: true; status: "skipped" }
   | { ok: true; status: "suppressed"; reason?: string }
-  | { ok: false; status: "failed"; error: string };
+  | { ok: false; status: "failed"; error: string; statusCode?: number | null };
 
 let resendClient: Resend | null = null;
 let resendClientKey: string | null = null;
@@ -73,7 +73,19 @@ export async function sendRenderedEmail(input: {
 
     if (error) {
       console.error("[email:resend]", error);
-      return { ok: false, status: "failed", error: error.message };
+      const statusCode =
+        typeof error === "object" &&
+        error !== null &&
+        "statusCode" in error &&
+        typeof error.statusCode === "number"
+          ? error.statusCode
+          : null;
+      return {
+        ok: false,
+        status: "failed",
+        error: error.message,
+        statusCode,
+      };
     }
 
     console.info(
