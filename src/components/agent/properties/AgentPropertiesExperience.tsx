@@ -67,6 +67,7 @@ export function AgentPropertiesExperience() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [plannerMls, setPlannerMls] = useState<string[] | null>(null);
   const fetchGenRef = useRef(0);
+  const resultsScrollRef = useRef<HTMLDivElement | null>(null);
 
   const loadSaved = useCallback(async () => {
     const res = await fetch("/api/agent/properties/saved");
@@ -163,9 +164,30 @@ export function AgentPropertiesExperience() {
     }
   }, []);
 
+  const refreshShortlistState = useCallback(async () => {
+    await loadSaved();
+    if (browseMode === "shortlist") {
+      await loadShortlist();
+    }
+  }, [browseMode, loadSaved, loadShortlist]);
+
   useEffect(() => {
     void loadSaved();
   }, [loadSaved]);
+
+  useEffect(() => {
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refreshShortlistState();
+      }
+    };
+    window.addEventListener("focus", refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [refreshShortlistState]);
 
   useEffect(() => {
     if (browseMode === "shortlist") {
@@ -275,9 +297,9 @@ export function AgentPropertiesExperience() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-mist">
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col bg-mist">
       <div className="shrink-0 space-y-3 border-b border-line bg-surface px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="mr-auto text-base font-semibold text-ink">Properties</h1>
           <button
             type="button"
@@ -304,7 +326,7 @@ export function AgentPropertiesExperience() {
         </div>
         {browseMode === "search" ? (
           <>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -322,7 +344,7 @@ export function AgentPropertiesExperience() {
                 Search
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               {(["SALE", "LEASE"] as const).map((transactionType) => (
                 <button
                   key={transactionType}
@@ -357,7 +379,7 @@ export function AgentPropertiesExperience() {
                 Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               {AGENT_STATUS_TAGS.map((tag) => {
                 const enabled = statusTagEnabled(filters.transactionType, tag);
                 const selectedTag = statusTagSelected(
@@ -391,7 +413,7 @@ export function AgentPropertiesExperience() {
             </div>
           </>
         ) : null}
-        <div className="flex gap-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setResultsView("cards")}
@@ -428,7 +450,10 @@ export function AgentPropertiesExperience() {
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div
+        ref={resultsScrollRef}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4"
+      >
         {loading ? (
           <p className="py-16 text-center text-sm text-ink/50">
             Searching listings…
@@ -461,7 +486,7 @@ export function AgentPropertiesExperience() {
                 : "No property found"}
           </p>
         ) : resultsView === "map" ? (
-          <div className="h-full min-h-[28rem] overflow-hidden rounded-2xl border border-line">
+          <div className="h-full min-h-[28rem] min-w-0 rounded-2xl border border-line">
             <AgentPropertiesMap
               listings={listings}
               onOpen={(mls) => {
@@ -471,7 +496,7 @@ export function AgentPropertiesExperience() {
             />
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {listings.map((listing) => (
               <AgentPropertyCard
                 key={listing.mlsNumber}
@@ -490,7 +515,7 @@ export function AgentPropertiesExperience() {
 
       {selected.size > 0 ? (
         <div className="shrink-0 border-t border-line bg-surface px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <p className="mr-auto text-sm font-medium text-ink">
               {selected.size} selected
             </p>
