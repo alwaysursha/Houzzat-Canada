@@ -10,6 +10,8 @@ import type {
 } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/lib/prisma";
 
+type PlatformAuditDb = PrismaClient | Prisma.TransactionClient;
+
 export const PLATFORM_AUDIT_NO_CRM_CONTENT =
   "PlatformAuditEvent must never store tenant CRM PII or CRM content" as const;
 
@@ -26,7 +28,7 @@ export type WritePlatformAuditEventInput = {
 
 export async function writePlatformAuditEvent(
   input: WritePlatformAuditEventInput,
-  db: PrismaClient = defaultPrisma,
+  db: PlatformAuditDb = defaultPrisma,
 ): Promise<{ id: string }> {
   const row = await db.platformAuditEvent.create({
     data: {

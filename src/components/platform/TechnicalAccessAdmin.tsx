@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   PlatformPageHeader,
   PlatformPanel,
 } from "@/components/platform/PlatformUi";
+import { describeSavedTechnicalAccess } from "@/lib/technical-support/access";
 
 const GRANT_ACTIONS = [
   "EDIT_LEAD",
@@ -15,6 +16,8 @@ const GRANT_ACTIONS = [
   "MODIFY_MARKETING",
   "SEND_COMMUNICATIONS",
 ] as const;
+
+type AccessMode = "SELECTED" | "ALL_CURRENT" | "ALL_CURRENT_AND_FUTURE";
 
 type Directory = {
   globalDisabled: boolean;
@@ -59,6 +62,203 @@ type Directory = {
     createdAt: string;
   }>;
 };
+
+function savedAccessMode(
+  staff: Directory["staff"][number],
+  workspaces: Directory["workspaces"],
+): AccessMode {
+  if (staff.accessScope === "ALL_CURRENT_AND_FUTURE") {
+    return "ALL_CURRENT_AND_FUTURE";
+  }
+  const currentIds = workspaces.map((workspace) => workspace.id);
+  if (
+    currentIds.length > 0 &&
+    staff.workspaceIds.length === currentIds.length &&
+    currentIds.every((id) => staff.workspaceIds.includes(id))
+  ) {
+    return "ALL_CURRENT";
+  }
+  return "SELECTED";
+}
+
+function StaffWorkspaceAccessEditor({
+  staff,
+  workspaces,
+  onSave,
+}: {
+  staff: Directory["staff"][number];
+  workspaces: Directory["workspaces"];
+  onSave: (payload: Record<string, unknown>) => Promise<void>;
+}) {
+  const currentIds = useMemo(
+    () => workspaces.map((workspace) => workspace.id),
+    [workspaces],
+  );
+  const saved = describeSavedTechnicalAccess({
+    accessScope: staff.accessScope,
+    selectedWorkspaceIds: staff.workspaceIds,
+    currentWorkspaceIds: currentIds,
+  });
+  const [mode, setMode] = useState<AccessMode>(() =>
+    savedAccessMode(staff, workspaces),
+  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(staff.workspaceIds);
+  const [query, setQuery] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const filteredWorkspaces = workspaces.filter((workspace) => {
+    const haystack = `${workspace.name} ${workspace.hostname ?? ""} ${workspace.id}`
+      .toLowerCase();
+    return haystack.includes(query.trim().toLowerCase());
+  });
+
+  const draftSelectedCount =
+    mode === "SELECTED"
+      ? selectedIds.length
+      : workspaces.length;
+  const dirty =
+    mode !== savedAccessMode(staff, workspaces) ||
+    (mode === "SELECTED" &&
+      (selectedIds.length !== staff.workspaceIds.length ||
+        selectedIds.some((id) => !staff.workspaceIds.includes(id))));
+
+  async function save() {
+    const accessScope =
+      mode === "ALL_CURRENT_AND_FUTURE" ? "ALL_CURRENT_AND_FUTURE" : "SELECTED";
+    const workspaceIds =
+      mode === "ALL_CURRENT"
+        ? currentIds
+        : mode === "SELECTED"
+          ? selectedIds
+          : [];
+    const broad =
+      mode === "ALL_CURRENT" || mode === "ALL_CURRENT_AND_FUTURE";
+    if (broad) {
+      const confirmed = window.confirm(
+        mode === "ALL_CURRENT_AND_FUTURE"
+          ? "Authorize this technician for all current and future workspaces?"
+          : "Authorize this technician for all current workspaces? Future tenants will stay excluded.",
+      );
+      if (!confirmed) return;
+    }
+    setSaving(true);
+    try {
+      await onSave({
+        action: "set_access",
+        staffId: staff.id,
+        accessScope,
+        workspaceIds,
+        confirmBroadAccess: broad,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+      <p className="text-xs text-slate-300">
+        Saved authorization: {saved.label}
+        {saved.selectedCount > 0 || saved.label !== "All current and future workspaces"
+          ? ` · ${saved.selectedCount} selected`
+          : ""}
+      </p>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-medium text-slate-200">
+          Workspace authorization
+        </legend>
+        {(
+          [
+            ["SELECTED", "Selected workspaces only"],
+            ["ALL_CURRENT", "All current workspaces"],
+            ["ALL_CURRENT_AND_FUTURE", "All current and future workspaces"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="flex items-center gap-2 text-sm text-slate-200">
+            <input
+              type="radio"
+              name={`access-mode-${staff.id}`}
+              checked={mode === value}
+              onChange={() => {
+                setMode(value);
+                if (value === "SELECTED" && mode !== "SELECTED") {
+                  setSelectedIds(staff.workspaceIds);
+                }
+              }}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      {mode === "SELECTED" ? (
+        <div className="space-y-2">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search workspaces"
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+          />
+          <p className="text-xs text-slate-400">{selectedIds.length} selected</p>
+          <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-slate-800 p-2">
+            {filteredWorkspaces.map((workspace) => {
+              const checked = selectedIds.includes(workspace.id);
+              return (
+                <label
+                  key={workspace.id}
+                  className="flex items-start gap-2 text-sm text-slate-200"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedIds((current) =>
+                        checked
+                          ? current.filter((id) => id !== workspace.id)
+                          : [...current, workspace.id],
+                      )
+                    }
+                  />
+                  <span>
+                    {workspace.name}
+                    <span className="block text-xs text-slate-400">
+                      {workspace.hostname ?? "No hostname"}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+            {filteredWorkspaces.length === 0 ? (
+              <p className="text-xs text-slate-500">No matching workspaces.</p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs"
+            onClick={() => setSelectedIds([])}
+          >
+            Clear all workspace access
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs text-slate-400">
+          {draftSelectedCount} current workspace
+          {draftSelectedCount === 1 ? "" : "s"} will be authorized after save.
+          {mode === "ALL_CURRENT"
+            ? " Future tenants stay excluded."
+            : " Future tenants will be included."}
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={!dirty || saving}
+        className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-medium text-slate-950 disabled:opacity-50"
+        onClick={() => void save()}
+      >
+        {saving ? "Saving…" : "Save authorization"}
+      </button>
+    </div>
+  );
+}
 
 export function TechnicalAccessAdmin() {
   const [data, setData] = useState<Directory | null>(null);
@@ -191,35 +391,13 @@ export function TechnicalAccessAdmin() {
                     >
                       {staff.status === "ACTIVE" ? "Disable" : "Enable"}
                     </button>
-                    <button
-                      type="button"
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs"
-                      onClick={() =>
-                        void post({
-                          action: "set_access",
-                          staffId: staff.id,
-                          accessScope: "ALL_CURRENT_AND_FUTURE",
-                          workspaceIds: [],
-                        })
-                      }
-                    >
-                      All current and future tenants
-                    </button>
-                    <button
-                      type="button"
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs"
-                      onClick={() =>
-                        void post({
-                          action: "set_access",
-                          staffId: staff.id,
-                          accessScope: "SELECTED",
-                          workspaceIds: data.workspaces.map((workspace) => workspace.id),
-                        })
-                      }
-                    >
-                      All current tenants
-                    </button>
                   </div>
+                  <StaffWorkspaceAccessEditor
+                    key={`${staff.id}:${staff.accessScope}:${staff.workspaceIds.join(",")}`}
+                    staff={staff}
+                    workspaces={data.workspaces}
+                    onSave={post}
+                  />
                 </div>
               ))}
             </div>

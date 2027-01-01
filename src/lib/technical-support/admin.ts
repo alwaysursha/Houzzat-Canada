@@ -6,6 +6,15 @@ import {
   TECHNICAL_GRANT_DEFAULT_MS,
   isTechnicalMutationAction,
 } from "@/lib/technical-support/policy";
+import {
+  TechnicalAccessAdminError,
+  assertWorkspaceIdsAreCurrent,
+  authorizedWorkspaceIds,
+  isBroadTechnicalAccess,
+  normalizeWorkspaceIds,
+  parseTechnicalAccessScope,
+  removedWorkspaceIds,
+} from "@/lib/technical-support/access";
 
 export async function listTechnicalStaffDirectory() {
   const [staff, workspaces, global, sessions, grants, audit] = await Promise.all([
@@ -159,32 +168,152 @@ export async function setTechnicalStaffDisabled(input: {
 
 export async function setTechnicalStaffAccess(input: {
   staffId: string;
-  accessScope: "SELECTED" | "ALL_CURRENT_AND_FUTURE";
-  workspaceIds: string[];
+  accessScope: unknown;
+  workspaceIds: unknown;
+  confirmBroadAccess?: boolean;
   operatorId: string;
 }) {
-  await prisma.technicalStaff.update({
-    where: { id: input.staffId },
-    data: { accessScope: input.accessScope },
-  });
-  await prisma.technicalStaffWorkspace.deleteMany({
-    where: { staffId: input.staffId },
-  });
-  if (input.accessScope === "SELECTED" && input.workspaceIds.length > 0) {
-    await prisma.technicalStaffWorkspace.createMany({
-      data: input.workspaceIds.map((workspaceId) => ({
-        staffId: input.staffId,
-        workspaceId,
-      })),
-    });
+  const staffId = input.staffId.trim();
+  if (!staffId) {
+    throw new TechnicalAccessAdminError(
+      "Technical staff is required",
+      400,
+      "INVALID_STAFF",
+    );
   }
-  await writePlatformAuditEvent({
-    actorOperatorId: input.operatorId,
-    actorType: "OPERATOR",
-    action: "technical_staff_access_updated",
-    entityType: "TechnicalStaff",
-    entityId: input.staffId,
-    summary: "Technical staff workspace access updated",
+
+  const accessScope = parseTechnicalAccessScope(input.accessScope);
+  const requestedWorkspaceIds =
+    accessScope === "SELECTED" ? normalizeWorkspaceIds(input.workspaceIds) : [];
+
+  const staff = await prisma.technicalStaff.findUnique({
+    where: { id: staffId },
+    include: { workspaces: { select: { workspaceId: true } } },
+  });
+  if (!staff) {
+    throw new TechnicalAccessAdminError(
+      "Technical staff not found",
+      404,
+      "STAFF_NOT_FOUND",
+    );
+  }
+
+  const currentWorkspaces = await prisma.workspace.findMany({
+    where: { status: { in: ["ACTIVE", "TRIAL"] } },
+    select: { id: true },
+  });
+  const currentWorkspaceIds = currentWorkspaces.map((workspace) => workspace.id);
+  if (accessScope === "SELECTED") {
+    assertWorkspaceIdsAreCurrent(requestedWorkspaceIds, currentWorkspaceIds);
+  }
+
+  if (
+    isBroadTechnicalAccess({
+      accessScope,
+      workspaceIds: requestedWorkspaceIds,
+      currentWorkspaceIds,
+    }) &&
+    input.confirmBroadAccess !== true
+  ) {
+    throw new TechnicalAccessAdminError(
+      "Broad workspace access requires explicit confirmation",
+      400,
+      "BROAD_ACCESS_CONFIRMATION_REQUIRED",
+    );
+  }
+
+  const previousAuthorizedIds = authorizedWorkspaceIds({
+    accessScope: staff.accessScope,
+    selectedWorkspaceIds: staff.workspaces.map((row) => row.workspaceId),
+    currentWorkspaceIds,
+  });
+  const nextAuthorizedIds = authorizedWorkspaceIds({
+    accessScope,
+    selectedWorkspaceIds: requestedWorkspaceIds,
+    currentWorkspaceIds,
+  });
+  const removedIds = removedWorkspaceIds(
+    previousAuthorizedIds,
+    nextAuthorizedIds,
+  );
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.technicalStaff.update({
+      where: { id: staffId },
+      data: { accessScope },
+    });
+    await tx.technicalStaffWorkspace.deleteMany({
+      where: { staffId },
+    });
+    if (accessScope === "SELECTED" && requestedWorkspaceIds.length > 0) {
+      await tx.technicalStaffWorkspace.createMany({
+        data: requestedWorkspaceIds.map((workspaceId) => ({
+          staffId,
+          workspaceId,
+        })),
+      });
+    }
+
+    if (removedIds.length > 0) {
+      const sessions = await tx.technicalSupportSession.findMany({
+        where: {
+          staffId,
+          workspaceId: { in: removedIds },
+          status: "ACTIVE",
+        },
+        select: { id: true },
+      });
+      const sessionIds = sessions.map((session) => session.id);
+      if (sessionIds.length > 0) {
+        await tx.technicalSupportSession.updateMany({
+          where: { id: { in: sessionIds }, status: "ACTIVE" },
+          data: { status: "REVOKED", revokedAt: now },
+        });
+        await tx.technicalSupportHandoff.updateMany({
+          where: { sessionId: { in: sessionIds }, consumedAt: null },
+          data: { consumedAt: now },
+        });
+      }
+      await tx.technicalPermissionGrant.updateMany({
+        where: {
+          staffId,
+          workspaceId: { in: removedIds },
+          revokedAt: null,
+        },
+        data: { revokedAt: now },
+      });
+    }
+
+    await writePlatformAuditEvent(
+      {
+        actorOperatorId: input.operatorId,
+        actorType: "OPERATOR",
+        action: "technical_staff_access_updated",
+        entityType: "TechnicalStaff",
+        entityId: staffId,
+        summary: "Technical staff workspace access updated",
+        metadata: {
+          accessScope,
+          selectedCount: nextAuthorizedIds.length,
+          removedCount: removedIds.length,
+        },
+      },
+      tx,
+    );
+    await writeTechnicalAuditEvent(
+      {
+        staffId,
+        action: "access_updated",
+        summary: "Technical staff workspace access updated",
+        metadata: {
+          accessScope,
+          selectedCount: nextAuthorizedIds.length,
+          removedWorkspaceIds: removedIds,
+        },
+      },
+      tx,
+    );
   });
 }
 
