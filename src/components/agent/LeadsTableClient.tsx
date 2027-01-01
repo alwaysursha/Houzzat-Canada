@@ -74,6 +74,7 @@ export type LeadRow = {
   listingMls: string | null;
   assignedAgentId: string | null;
   createdAt: string;
+  statusChangedAt?: string;
   firstRespondedAt: string | null;
   updatedAt: string;
   customer: {
@@ -95,6 +96,9 @@ export type LeadRow = {
   nextReminder: string | null;
   openTaskCount: number;
   hotness: number;
+  classification: "HOT" | "WARM" | "COLD" | "INSUFFICIENT";
+  reactivated: boolean;
+  followUpUrgency: number;
   views24h: number;
   isOnline: boolean;
   binge: boolean;
@@ -122,7 +126,8 @@ type SortKey =
   | "lastTouch"
   | "nextReminder"
   | "activity"
-  | "assigned";
+  | "assigned"
+  | "priority";
 
 type SortDir = "asc" | "desc";
 
@@ -182,6 +187,12 @@ function compareLeads(a: LeadRow, b: LeadRow, key: SortKey): number {
         b.assignedAgent?.name || b.assignedAgent?.email || "Unassigned";
       return an.localeCompare(bn, undefined, { sensitivity: "base" });
     }
+    case "priority": {
+      if (a.followUpUrgency !== b.followUpUrgency) {
+        return a.followUpUrgency - b.followUpUrgency;
+      }
+      return a.hotness - b.hotness;
+    }
     default: {
       const _exhaustive: never = key;
       void _exhaustive;
@@ -219,6 +230,7 @@ export function LeadsTableClient({
   teamMembers = [],
   view,
   advancedLeadV2 = false,
+  defaultSort = "lastLogin",
 }: {
   leads: LeadRow[];
   canClaimPond: boolean;
@@ -226,12 +238,13 @@ export function LeadsTableClient({
   teamMembers?: AssignableAgent[];
   view: string;
   advancedLeadV2?: boolean;
+  defaultSort?: SortKey;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [selected, setSelected] = useState<string[]>([]);
   const [q, setQ] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("lastLogin");
+  const [sortKey, setSortKey] = useState<SortKey>(defaultSort);
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(25);
   const [page, setPage] = useState(0);
@@ -988,6 +1001,17 @@ export function LeadsTableClient({
                         />
                         {lead.hotness}
                       </span>
+                      <span className="rounded bg-[#eef2f6] px-1.5 py-0.5 text-[10px] font-bold text-[#334155]">
+                        {lead.classification === "INSUFFICIENT"
+                          ? "Insufficient"
+                          : lead.classification.charAt(0) +
+                            lead.classification.slice(1).toLowerCase()}
+                      </span>
+                      {lead.reactivated ? (
+                        <span className="rounded bg-[#dbeafe] px-1.5 py-0.5 text-[10px] font-bold text-[#1d4ed8]">
+                          Reactivated
+                        </span>
+                      ) : null}
                       {lead.binge ? (
                         <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                           <Flame className="size-3" />
@@ -1112,6 +1136,7 @@ export function LeadsTableClient({
               <SortHeader label="Last Touch" column="lastTouch" />
               <SortHeader label="Next Reminder" column="nextReminder" />
               <SortHeader label="Activity" column="activity" />
+              <SortHeader label="Priority" column="priority" />
               <SortHeader label="Assigned To" column="assigned" />
             </tr>
           </thead>
@@ -1325,6 +1350,17 @@ export function LeadsTableClient({
                           />
                           {lead.hotness}
                         </span>
+                        <span className="rounded bg-[#eef2f6] px-1.5 py-0.5 text-[10px] font-bold text-[#334155]">
+                          {lead.classification === "INSUFFICIENT"
+                            ? "Insufficient"
+                            : lead.classification.charAt(0) +
+                              lead.classification.slice(1).toLowerCase()}
+                        </span>
+                        {lead.reactivated ? (
+                          <span className="rounded bg-[#dbeafe] px-1.5 py-0.5 text-[10px] font-bold text-[#1d4ed8]">
+                            Reactivated
+                          </span>
+                        ) : null}
                         {lead.customer?.isBuyer ? (
                           <span className="rounded bg-[#64748b] px-1.5 py-0.5 text-[10px] font-bold text-white">
                             Buyer

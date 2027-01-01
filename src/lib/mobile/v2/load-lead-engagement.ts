@@ -9,6 +9,7 @@ import type { PropertyType } from "@prisma/client";
 import { loadBuyerIntent } from "@/lib/agent/buyer-intent";
 import { CUSTOMER_INQUIRY_SOURCES } from "@/lib/agent/inquiry-sources";
 import { computeHotness } from "@/lib/agent/hotness";
+import { canUseCustomerScopedSignals } from "@/lib/agent/lead-intelligence";
 import {
   hasUsableSearchCriteria,
   savedQueryToSearchHref,
@@ -55,6 +56,12 @@ export type MobileLeadEngagementPayload = {
     isOnline: boolean;
     binge: boolean;
     lastSeenAt: string | null;
+    classification?: "HOT" | "WARM" | "COLD" | "INSUFFICIENT";
+    reactivated?: boolean;
+    followUpUrgency?: number;
+    reasons?: Array<{ key: string; label: string; points: number }>;
+    recommendedActions?: string[];
+    recentEngagement?: string[];
   };
   stats: {
     saves: number;
@@ -223,8 +230,14 @@ export async function loadLeadEngagement(
       firstRespondedAt: true,
       updatedAt: true,
       contactConsentAt: true,
+      workspaceId: true,
+      source: true,
+      inquiryTag: true,
+      intent: true,
+      isBuyer: true,
+      isSeller: true,
       customer: {
-        select: { name: true, caslConsentAt: true },
+        select: { name: true, caslConsentAt: true, workspaceId: true },
       },
       emailLogs: {
         orderBy: { createdAt: "desc" },
@@ -236,14 +249,24 @@ export async function loadLeadEngagement(
 
   if (!lead) return null;
 
-  const inquiryCountPromise = lead.customerId
-    ? prisma.lead.count({
-        where: {
-          customerId: lead.customerId,
-          source: { in: [...CUSTOMER_INQUIRY_SOURCES] },
-        },
-      })
-    : Promise.resolve(0);
+  const allowCustomerSignals = Boolean(
+    lead.customerId &&
+      canUseCustomerScopedSignals({
+        leadWorkspaceId: lead.workspaceId,
+        customerWorkspaceId: lead.customer?.workspaceId,
+      }),
+  );
+
+  const inquiryCountPromise =
+    allowCustomerSignals && lead.customerId && lead.workspaceId
+      ? prisma.lead.count({
+          where: {
+            customerId: lead.customerId,
+            workspaceId: lead.workspaceId,
+            source: { in: [...CUSTOMER_INQUIRY_SOURCES] },
+          },
+        })
+      : Promise.resolve(0);
 
   const hot = await computeHotness({
     leadId: lead.id,
@@ -252,6 +275,12 @@ export async function loadLeadEngagement(
     score: lead.score,
     createdAt: lead.createdAt,
     firstRespondedAt: lead.firstRespondedAt,
+    workspaceId: lead.workspaceId,
+    source: lead.source,
+    inquiryTag: lead.inquiryTag,
+    intent: lead.intent,
+    isBuyer: lead.isBuyer,
+    isSeller: lead.isSeller,
   });
 
   let savedListings: MobileLeadEngagementPayload["savedListings"] = [];
@@ -262,7 +291,7 @@ export async function loadLeadEngagement(
   let tours: MobileLeadEngagementPayload["tours"] = [];
   let alerts: MobileLeadEngagementPayload["alerts"] = [];
 
-  if (lead.customerId) {
+  if (allowCustomerSignals && lead.customerId) {
     const [saves, searches, props, areas, notes, viewingTours, customerAlerts] =
       await Promise.all([
         prisma.savedListing.findMany({
@@ -340,7 +369,7 @@ export async function loadLeadEngagement(
   }
 
   const buyerIntent = await loadBuyerIntent({
-    customerId: lead.customerId,
+    customerId: allowCustomerSignals ? lead.customerId : null,
     customerName: lead.customer?.name ?? null,
     savedSearches,
   });
@@ -370,6 +399,12 @@ export async function loadLeadEngagement(
       isOnline: hot.isOnline,
       binge: hot.binge,
       lastSeenAt: hot.lastSeenAt?.toISOString() ?? null,
+      classification: hot.classification,
+      reactivated: hot.reactivated,
+      followUpUrgency: hot.followUpUrgency,
+      reasons: hot.reasons,
+      recommendedActions: hot.recommendedActions,
+      recentEngagement: hot.recentEngagement,
     },
     stats: {
       saves: saveCount,

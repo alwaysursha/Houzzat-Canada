@@ -79,6 +79,22 @@ export type LaunchpadBoardActivity = {
   phone: string | null;
 };
 
+export type LaunchpadBoardIntelligence = {
+  hotCount: number;
+  warmCount: number;
+  coldCount: number;
+  reactivatedCount: number;
+  insufficientCount: number;
+  priorityFollowUps: Array<{
+    id: string;
+    name: string;
+    classification: string;
+    hotness: number;
+    followUpUrgency: number;
+    action: string;
+  }>;
+};
+
 type QueueFilter = "all" | "overdue" | "contact";
 type Tool = "activity" | "dialer";
 type ActivityFilter = "all" | "listings" | "alerts" | "crm";
@@ -174,6 +190,7 @@ export function LaunchpadBoard({
   contacts,
   upcoming,
   activity,
+  intelligence,
 }: {
   dateLabel: string;
   dateTime: string;
@@ -195,6 +212,7 @@ export function LaunchpadBoard({
   contacts: LaunchpadBoardLead[];
   upcoming: LaunchpadBoardEvent[];
   activity: LaunchpadBoardActivity[];
+  intelligence: LaunchpadBoardIntelligence;
 }) {
   const mobile = useMobileBoard();
   const [desktopOpen, setDesktopOpen] = useState<Record<ModuleId, boolean>>(DESKTOP_MODULES);
@@ -330,6 +348,47 @@ export function LaunchpadBoard({
             }))}
           />
         </SummaryCard>
+      </section>
+
+      <section className={styles.intelligence} aria-labelledby="launchpad-intelligence">
+        <div className={styles.intelligenceHead}>
+          <h2 id="launchpad-intelligence">Lead Intelligence</h2>
+          <Link href={`/agent/leads?view=${leadsView}&sort=priority`}>Open leads</Link>
+        </div>
+        <div className={styles.intelligenceCounts}>
+          <Link href={`/agent/leads?view=${leadsView}&intel=HOT`}>
+            <strong>{intelligence.hotCount}</strong>
+            <span>Hot</span>
+          </Link>
+          <Link href={`/agent/leads?view=${leadsView}&intel=WARM`}>
+            <strong>{intelligence.warmCount}</strong>
+            <span>Warm</span>
+          </Link>
+          <Link href={`/agent/leads?view=${leadsView}&intel=COLD`}>
+            <strong>{intelligence.coldCount}</strong>
+            <span>Cold</span>
+          </Link>
+          <Link href={`/agent/leads?view=${leadsView}&intel=REACTIVATED`}>
+            <strong>{intelligence.reactivatedCount}</strong>
+            <span>Reactivated</span>
+          </Link>
+        </div>
+        {intelligence.priorityFollowUps.length === 0 ? (
+          <p className={styles.intelligenceEmpty}>No priority follow-ups right now.</p>
+        ) : (
+          <ul className={styles.intelligenceList}>
+            {intelligence.priorityFollowUps.map((lead) => (
+              <li key={lead.id}>
+                <Link href={`/agent/leads?lead=${lead.id}`}>
+                  <strong>{lead.name}</strong>
+                  <span>
+                    {lead.classification} · {lead.hotness} · {lead.action}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <div className={styles.grid}>

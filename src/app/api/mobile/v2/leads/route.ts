@@ -49,6 +49,7 @@ const SORT_KEYS = [
   "score",
   "name",
   "status",
+  "priority",
 ] as const;
 type LeadSortKey = (typeof SORT_KEYS)[number];
 
@@ -216,8 +217,13 @@ export async function GET(request: Request) {
     }
 
     // Collapse + memory sort share a capped cohort so pagination stays stable.
+    const intelParam = url.searchParams.get("intel")?.trim().toUpperCase() || null;
     const needsMemorySort =
-      sortKey === "lastLogin" || sortKey === "name" || sortKey === "status";
+      sortKey === "lastLogin" ||
+      sortKey === "name" ||
+      sortKey === "status" ||
+      sortKey === "priority" ||
+      Boolean(intelParam);
     const dbOrderBy =
       sortKey === "created"
         ? [{ createdAt: sortDir as "asc" | "desc" }]
@@ -247,6 +253,8 @@ export async function GET(request: Request) {
           intent: true,
           isBuyer: true,
           isSeller: true,
+          workspaceId: true,
+          inquiryTag: true,
           score: true,
           customerId: true,
           prospectName: true,
@@ -296,7 +304,6 @@ export async function GET(request: Request) {
     ]);
 
     const leads = selectPrimaryLeadsByCustomer(fetchedLeads);
-    const totalCount = leads.length;
 
     const engagement = await loadLeadsDashboardEngagement(
       leads.map((lead) => lead.customerId).filter((id): id is string => Boolean(id)),
@@ -310,6 +317,12 @@ export async function GET(request: Request) {
         score: l.score,
         createdAt: l.createdAt,
         firstRespondedAt: l.firstRespondedAt,
+        workspaceId: l.workspaceId,
+        source: l.source,
+        inquiryTag: l.inquiryTag,
+        intent: l.intent,
+        isBuyer: l.isBuyer,
+        isSeller: l.isSeller,
       })),
     );
 
@@ -324,6 +337,10 @@ export async function GET(request: Request) {
       statusChangedAt: string;
       lastSeenAt: string | null;
       isOnline: boolean;
+      hotness: number;
+      classification: string;
+      reactivated: boolean;
+      followUpUrgency: number;
       customer: {
         id: string;
         name: string | null;
@@ -383,6 +400,10 @@ export async function GET(request: Request) {
         statusChangedAt: lead.statusChangedAt.toISOString(),
         lastSeenAt: hot?.lastSeenAt?.toISOString() ?? null,
         isOnline: Boolean(hot?.isOnline),
+        hotness: hot?.hotness ?? lead.score,
+        classification: hot?.classification ?? "INSUFFICIENT",
+        reactivated: Boolean(hot?.reactivated),
+        followUpUrgency: hot?.followUpUrgency ?? 0,
         customer: lead.customer
           ? {
               id: lead.customer.id,
@@ -448,6 +469,19 @@ export async function GET(request: Request) {
       };
     });
 
+    if (intelParam === "REACTIVATED") {
+      rows = rows.filter((row) => row.reactivated);
+    } else if (
+      intelParam === "HOT" ||
+      intelParam === "WARM" ||
+      intelParam === "COLD" ||
+      intelParam === "INSUFFICIENT"
+    ) {
+      rows = rows.filter((row) => row.classification === intelParam);
+    }
+
+    const totalCount = rows.length;
+
     if (needsMemorySort) {
       rows.sort((a, b) => {
         let cmp = 0;
@@ -461,6 +495,9 @@ export async function GET(request: Request) {
           cmp =
             (PIPELINE_STATUS_ORDER[a.status] ?? 99) -
             (PIPELINE_STATUS_ORDER[b.status] ?? 99);
+        } else if (sortKey === "priority") {
+          cmp = a.followUpUrgency - b.followUpUrgency;
+          if (cmp === 0) cmp = a.hotness - b.hotness;
         }
         if (cmp !== 0) return sortDir === "asc" ? cmp : -cmp;
         return (

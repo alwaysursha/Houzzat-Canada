@@ -97,6 +97,88 @@
   margin-bottom: 12px;
 }
 
+.intelligence {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #d8dee6;
+  border-radius: 12px;
+}
+
+.intelligenceHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.intelligenceHead h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.intelligenceHead a {
+  color: #2b6cb0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.intelligenceCounts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.intelligenceCounts a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: inherit;
+  text-decoration: none;
+}
+
+.intelligenceCounts strong {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.intelligenceCounts span,
+.intelligenceEmpty,
+.intelligenceList span {
+  color: #546479;
+  font-size: 12px;
+}
+
+.intelligenceEmpty {
+  margin-top: 10px;
+}
+
+.intelligenceList {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.intelligenceList li + li {
+  margin-top: 6px;
+}
+
+.intelligenceList a {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.intelligenceList strong {
+  font-size: 13px;
+}
+
 .summary {
   display: flex;
   flex-direction: column;
@@ -832,6 +914,10 @@
 }
 
 @media (max-width: 1023px) {
+  .intelligenceCounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .modules {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;

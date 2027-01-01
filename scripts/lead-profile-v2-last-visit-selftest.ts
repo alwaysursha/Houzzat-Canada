@@ -42,9 +42,10 @@ function testLegacyUntouchedByV2Imports() {
 
 function testNoExtraEndpointOrQuery() {
   const railLoader = read("src/lib/agent/lead-profile-v2/load-rail.ts");
-  assert.ok(railLoader.includes("hotnessFromSignals"));
-  assert.ok(railLoader.includes("lastSeenAt"));
-  assert.ok(railLoader.includes("isOnline: hot.isOnline"));
+  assert.ok(railLoader.includes("computeHotness"));
+  assert.ok(railLoader.includes("serializeHotness"));
+  const hotnessSrc = read("src/lib/agent/hotness.ts");
+  assert.ok(hotnessSrc.includes("lastSeenAt: hot.lastSeenAt?.toISOString() ?? null"));
   const files = [
     "src/lib/agent/lead-profile-v2/load-rail.ts",
     "src/components/agent/lead-profile-v2/LeadProfileV2Rail.tsx",
@@ -134,7 +135,7 @@ function testPresentationParity() {
 
 function testReusesRailHotNotActivityTab() {
   const snapshot = read("src/lib/agent/lead-profile-snapshot.ts");
-  assert.ok(snapshot.includes("hotnessFromSignals"));
+  assert.ok(snapshot.includes("computeHotness"));
   const railUi = read(
     "src/components/agent/lead-profile-v2/LeadProfileV2Rail.tsx",
   );
