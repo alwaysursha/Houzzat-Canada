@@ -23,6 +23,15 @@ import {
   verifyTotp,
 } from "../src/lib/technical-support/crypto";
 import { sanitizeTechnicalNextPath } from "../src/lib/technical-support/staff-auth";
+import {
+  TechnicalAccessAdminError,
+  assertWorkspaceIdsAreCurrent,
+  authorizedWorkspaceIds,
+  describeSavedTechnicalAccess,
+  isBroadTechnicalAccess,
+  parseTechnicalAccessScope,
+  removedWorkspaceIds,
+} from "../src/lib/technical-support/access";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -201,6 +210,119 @@ function testCryptoAndHandoff() {
   assert.equal(sanitizeTechnicalNextPath("/agent/leads"), "/agent/leads");
 }
 
+function testWorkspaceAuthorization() {
+  assert.equal(parseTechnicalAccessScope("SELECTED"), "SELECTED");
+  assert.equal(
+    parseTechnicalAccessScope("ALL_CURRENT_AND_FUTURE"),
+    "ALL_CURRENT_AND_FUTURE",
+  );
+  assert.throws(
+    () => parseTechnicalAccessScope("ALL_CURRENT"),
+    TechnicalAccessAdminError,
+  );
+
+  assert.equal(
+    staffMayAccessWorkspace({
+      staffStatus: "ACTIVE",
+      accessScope: "SELECTED",
+      selectedWorkspaceIds: [],
+      workspaceId: "ws_a",
+      globalDisabled: false,
+      workspaceDisabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    staffMayAccessWorkspace({
+      staffStatus: "ACTIVE",
+      accessScope: "SELECTED",
+      selectedWorkspaceIds: ["ws_a"],
+      workspaceId: "ws_a",
+      globalDisabled: false,
+      workspaceDisabled: false,
+    }),
+    true,
+  );
+  assert.equal(
+    staffMayAccessWorkspace({
+      staffStatus: "ACTIVE",
+      accessScope: "SELECTED",
+      selectedWorkspaceIds: ["ws_a", "ws_b"],
+      workspaceId: "ws_future",
+      globalDisabled: false,
+      workspaceDisabled: false,
+    }),
+    false,
+  );
+  assert.equal(
+    staffMayAccessWorkspace({
+      staffStatus: "ACTIVE",
+      accessScope: "ALL_CURRENT_AND_FUTURE",
+      selectedWorkspaceIds: [],
+      workspaceId: "ws_future",
+      globalDisabled: false,
+      workspaceDisabled: false,
+    }),
+    true,
+  );
+  assert.equal(
+    staffMayAccessWorkspace({
+      staffStatus: "ACTIVE",
+      accessScope: "SELECTED",
+      selectedWorkspaceIds: ["ws_a"],
+      workspaceId: "ws_a",
+      globalDisabled: false,
+      workspaceDisabled: true,
+    }),
+    false,
+  );
+  assert.equal(
+    staffMayAccessWorkspace({
+      staffStatus: "ACTIVE",
+      accessScope: "ALL_CURRENT_AND_FUTURE",
+      selectedWorkspaceIds: [],
+      workspaceId: "ws_a",
+      globalDisabled: true,
+      workspaceDisabled: false,
+    }),
+    false,
+  );
+
+  const currentWorkspaceIds = ["ws_a", "ws_b"];
+  assert.deepEqual(
+    authorizedWorkspaceIds({
+      accessScope: "SELECTED",
+      selectedWorkspaceIds: ["ws_a"],
+      currentWorkspaceIds,
+    }),
+    ["ws_a"],
+  );
+  assert.deepEqual(
+    removedWorkspaceIds(["ws_a", "ws_b"], ["ws_a"]),
+    ["ws_b"],
+  );
+  assert.deepEqual(
+    describeSavedTechnicalAccess({
+      accessScope: "SELECTED",
+      selectedWorkspaceIds: [],
+      currentWorkspaceIds,
+    }),
+    { label: "No workspaces authorized", selectedCount: 0 },
+  );
+  assert.equal(
+    isBroadTechnicalAccess({
+      accessScope: "SELECTED",
+      workspaceIds: ["ws_a", "ws_b"],
+      currentWorkspaceIds,
+    }),
+    true,
+  );
+  assert.throws(
+    () => assertWorkspaceIdsAreCurrent(["ws_missing"], currentWorkspaceIds),
+    TechnicalAccessAdminError,
+  );
+}
+
 function testSourceWiring() {
   const tenantAuth = read("src/lib/tenancy/tenant-auth-boundary.ts");
   assert.match(tenantAuth, /ACTIVE WorkspaceMember/);
@@ -229,6 +351,35 @@ function testSourceWiring() {
 
   const banner = read("src/components/technical-support/TechnicalSupportBanner.tsx");
   assert.match(banner, /Technical Support Mode/);
+
+  const adminUi = read("src/components/platform/TechnicalAccessAdmin.tsx");
+  assert.match(adminUi, /Selected workspaces only/);
+  assert.match(adminUi, /All current workspaces/);
+  assert.match(adminUi, /All current and future workspaces/);
+  assert.match(adminUi, /Search workspaces/);
+  assert.match(adminUi, /Save authorization/);
+  assert.match(adminUi, /Clear all workspace access/);
+  assert.match(adminUi, /confirmBroadAccess/);
+  assert.doesNotMatch(adminUi, /All current and future tenants/);
+
+  const route = read("src/app/api/platform/v1/technical-access/route.ts");
+  assert.match(route, /runPlatformRouteWithOperator/);
+  assert.match(route, /parseTechnicalAccessScope|accessScope: body\?\.accessScope/);
+  assert.doesNotMatch(
+    route,
+    /body\?\.accessScope === "ALL_CURRENT_AND_FUTURE"\s*\?\s*"ALL_CURRENT_AND_FUTURE"\s*:\s*"SELECTED"/,
+  );
+
+  const adminLib = read("src/lib/technical-support/admin.ts");
+  assert.match(adminLib, /\$transaction/);
+  assert.match(adminLib, /technicalSupportHandoff\.updateMany/);
+  assert.match(adminLib, /technicalPermissionGrant\.updateMany/);
+  assert.match(adminLib, /technical_staff_access_updated/);
+  assert.match(adminLib, /BROAD_ACCESS_CONFIRMATION_REQUIRED|confirmBroadAccess/);
+  assert.match(adminLib, /accessScope: "SELECTED"/);
+
+  const createStaff = read("src/lib/technical-support/admin.ts");
+  assert.match(createStaff, /accessScope: "SELECTED"/);
 }
 
 function main() {
@@ -236,6 +387,7 @@ function main() {
   testGrantsAndSessions();
   testMasterAdminUnchanged();
   testCryptoAndHandoff();
+  testWorkspaceAuthorization();
   testSourceWiring();
   console.log("technical-access-support:selftest OK");
 }

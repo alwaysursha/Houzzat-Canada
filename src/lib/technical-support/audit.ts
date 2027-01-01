@@ -1,16 +1,21 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-export async function writeTechnicalAuditEvent(input: {
-  staffId?: string | null;
-  sessionId?: string | null;
-  workspaceId?: string | null;
-  hostname?: string | null;
-  action: string;
-  summary: string;
-  metadata?: Prisma.InputJsonValue;
-}) {
-  await prisma.technicalAuditEvent.create({
+type TechnicalAuditDb = PrismaClient | Prisma.TransactionClient;
+
+export async function writeTechnicalAuditEvent(
+  input: {
+    staffId?: string | null;
+    sessionId?: string | null;
+    workspaceId?: string | null;
+    hostname?: string | null;
+    action: string;
+    summary: string;
+    metadata?: Prisma.InputJsonValue;
+  },
+  db: TechnicalAuditDb = prisma,
+) {
+  await db.technicalAuditEvent.create({
     data: {
       staffId: input.staffId ?? null,
       sessionId: input.sessionId ?? null,

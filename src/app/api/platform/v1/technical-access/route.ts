@@ -11,6 +11,7 @@ import {
   setTechnicalStaffDisabled,
   setTechnicalWorkspaceDisabled,
 } from "@/lib/technical-support/admin";
+import { TechnicalAccessAdminError } from "@/lib/technical-support/access";
 
 export const runtime = "nodejs";
 
@@ -59,17 +60,20 @@ export async function POST(request: Request) {
           operatorId: operator.operatorId,
         });
       case "set_access":
-        await setTechnicalStaffAccess({
-          staffId: String(body?.staffId ?? ""),
-          accessScope:
-            body?.accessScope === "ALL_CURRENT_AND_FUTURE"
-              ? "ALL_CURRENT_AND_FUTURE"
-              : "SELECTED",
-          workspaceIds: Array.isArray(body?.workspaceIds)
-            ? body.workspaceIds.map(String)
-            : [],
-          operatorId: operator.operatorId,
-        });
+        try {
+          await setTechnicalStaffAccess({
+            staffId: String(body?.staffId ?? ""),
+            accessScope: body?.accessScope,
+            workspaceIds: body?.workspaceIds,
+            confirmBroadAccess: body?.confirmBroadAccess === true,
+            operatorId: operator.operatorId,
+          });
+        } catch (error) {
+          if (error instanceof TechnicalAccessAdminError) {
+            throw new PlatformApiError(error.message, error.status, error.code);
+          }
+          throw error;
+        }
         return { ok: true };
       case "grant":
         return grantTechnicalPermission({
