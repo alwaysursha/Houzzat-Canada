@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Watch monitors on an always-on Mac (launchd).
-# Keep marketing:run in this committed runner. The LaunchAgent installer
-# must not rewrite this file, or a reinstall would drop marketing automation.
+# Keep marketing:run and intelligent-automation:run in this committed runner.
+# The LaunchAgent installer must not rewrite this file, or a reinstall would
+# drop marketing automation.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,5 +55,6 @@ acquire_marketing_lock() {
   else
     echo "SKIP: another marketing worker is already running"
   fi
+  pnpm intelligent-automation:run || true
   echo "===== $(date -u '+%Y-%m-%dT%H:%M:%SZ') monitors done ====="
 } >>"$LOG_FILE" 2>&1

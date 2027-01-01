@@ -38,6 +38,8 @@
     "morning-digest-signature:selftest": "node --import tsx scripts/morning-digest-signature-selftest.ts",
     "monitors:run": "node --import tsx scripts/run-monitors.ts",
     "marketing:run": "node --import tsx scripts/run-marketing.ts",
+    "intelligent-automation:run": "node --import tsx scripts/run-intelligent-automation.ts",
+    "intelligent-automation:selftest": "node --import tsx scripts/intelligent-automation-selftest.ts",
     "verify-email-nudge:run": "node --import tsx scripts/run-verify-email-nudge.ts",
     "monitors:selftest": "node --import tsx scripts/monitors-reliability-selftest.ts",
     "signup:selftest": "node --import tsx scripts/signup-reliability-selftest.ts",

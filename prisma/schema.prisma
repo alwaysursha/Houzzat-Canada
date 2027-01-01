@@ -829,6 +829,9 @@ model Workspace {
   marketingDeliveries               MarketingDelivery[]
   marketingHistoryEvents            MarketingHistoryEvent[]
   marketingPipelineAssignments      MarketingPipelineAssignment[]
+  intelligentAutomationControl      IntelligentAutomationWorkspaceControl?
+  intelligentAutomationRules        IntelligentAutomationRule[]
+  intelligentAutomationRuns         IntelligentAutomationRun[]
   /**
    * Phase 1 identity — Users whose home tenant is this workspace.
    * Nullable on User during migration; not yet enforced.
@@ -4801,4 +4804,84 @@ model MarketingPlatformAuditEvent {
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+}
+
+enum IntelligentAutomationRunStatus {
+  PENDING
+  CREATED
+  NOTIFIED
+  SKIPPED
+  FAILED
+}
+
+/// Platform-wide Intelligent Automation pause and worker lock.
+/// Independent of MarketingGlobalControl so campaign sending is unaffected.
+model IntelligentAutomationGlobalControl {
+  id                     String    @id @default("global")
+  paused                 Boolean   @default(false)
+  pausedAt               DateTime?
+  pausedByOperatorId     String?
+  workerLockUntil        DateTime?
+  workerLockOwner        String?
+  lastWorkerAt           DateTime?
+  lastWorkerOwner        String?
+  checkpointWorkspaceId  String?
+  updatedAt              DateTime  @updatedAt
+}
+
+/// Tenant activation for Intelligent Follow-up Automation.
+/// Missing row or activated=false means no rules run.
+model IntelligentAutomationWorkspaceControl {
+  workspaceId             String    @id
+  activated               Boolean   @default(false)
+  activatedAt             DateTime?
+  paused                  Boolean   @default(false)
+  pausedAt                DateTime?
+  quietHoursStart         Int?
+  quietHoursEnd           Int?
+  timeZone                String    @default("America/Toronto")
+  maxActionsPerLeadPerDay Int       @default(3)
+  maxActionsPerDay        Int       @default(40)
+  updatedAt               DateTime  @updatedAt
+  workspace               Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model IntelligentAutomationRule {
+  id               String        @id @default(cuid())
+  workspaceId      String
+  key              String
+  enabled          Boolean       @default(false)
+  delayMinutes     Int           @default(60)
+  cooldownMinutes  Int           @default(1440)
+  createTask       Boolean       @default(true)
+  notifyStaff      Boolean       @default(false)
+  taskType         AgentTaskType @default(TODO)
+  dueMinutes       Int           @default(60)
+  threshold        Int?
+  updatedAt        DateTime      @updatedAt
+  workspace        Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId, enabled])
+}
+
+model IntelligentAutomationRun {
+  id              String                          @id @default(cuid())
+  workspaceId     String
+  ruleKey         String
+  leadId          String?
+  agentId         String?
+  status          IntelligentAutomationRunStatus  @default(PENDING)
+  skipReason      String?
+  taskId          String?
+  notified        Boolean                         @default(false)
+  idempotencyKey  String                          @unique
+  summary         String
+  createdAt       DateTime                        @default(now())
+  updatedAt       DateTime                        @updatedAt
+  workspace       Workspace                       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, ruleKey, createdAt])
+  @@index([leadId, createdAt])
 }

@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { IntelligentAutomationPanel } from "@/components/agent/IntelligentAutomationPanel";
 
 type Tab =
   | "overview"
   | "pipeline"
+  | "intelligent"
   | "library"
   | "mine"
   | "active"
@@ -93,6 +95,7 @@ type Control = {
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "pipeline", label: "Pipeline Automation" },
+  { id: "intelligent", label: "Intelligent Automation" },
   { id: "library", label: "HouzzatPRO Campaign Library" },
   { id: "mine", label: "My Campaigns" },
   { id: "active", label: "Active Campaigns" },
@@ -480,6 +483,8 @@ export function MarketingCentreClient() {
           </button>
         ))}
       </div>
+
+      {tab === "intelligent" ? <IntelligentAutomationPanel /> : null}
 
       {tab === "overview" ? (
         <section className="grid gap-3 sm:grid-cols-3">
