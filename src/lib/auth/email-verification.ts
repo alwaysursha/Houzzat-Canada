@@ -125,7 +125,7 @@ export async function sendEmailVerification(input: {
    * Manual / locked-product sends stay `manual` (default).
    */
   purpose?: "manual" | "automatic_nudge";
-}): Promise<"sent" | "skipped" | "failed"> {
+}): Promise<"sent" | "skipped" | "failed" | "invalid_recipient"> {
   const origin = input.origin.trim();
   if (!origin) {
     console.error("[verify-email] missing tenant origin", {
@@ -174,11 +174,28 @@ export async function sendEmailVerification(input: {
     logToCrm: true,
   });
 
-  return result.status === "sent"
-    ? "sent"
-    : result.status === "skipped"
-      ? "skipped"
-      : "failed";
+  if (result.status === "sent") return "sent";
+  if (result.status === "skipped") return "skipped";
+  if (!result.ok && isConfirmedInvalidResendToFailure(result)) {
+    return "invalid_recipient";
+  }
+  return "failed";
+}
+
+/** Resend HTTP 422 for a malformed `to` address is permanent, not retryable. */
+export function isConfirmedInvalidResendToFailure(input: {
+  statusCode?: number | null;
+  error?: string | null;
+}): boolean {
+  if (input.statusCode !== 422) return false;
+  const message = (input.error ?? "").toLowerCase();
+  return (
+    message.includes("invalid") &&
+    (message.includes("`to`") ||
+      message.includes("'to'") ||
+      message.includes('"to"') ||
+      /\bto field\b/.test(message))
+  );
 }
 
 export async function sendWelcomeEmail(input: {
