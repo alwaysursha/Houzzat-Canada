@@ -21,6 +21,9 @@ import {
   Phone,
   PhoneForwarded,
   Radio,
+  RefreshCw,
+  Snowflake,
+  TrendingUp,
   UserRound,
 } from "lucide-react";
 import type { DeskActivityCategory } from "@/lib/agent/desk-activity";
@@ -95,6 +98,7 @@ export type LaunchpadBoardIntelligence = {
   }>;
 };
 
+type IntelligenceClass = "HOT" | "WARM" | "COLD" | "INSUFFICIENT";
 type QueueFilter = "all" | "overdue" | "contact";
 type Tool = "activity" | "dialer";
 type ActivityFilter = "all" | "listings" | "alerts" | "crm";
@@ -114,6 +118,62 @@ const MOBILE_MODULES: Record<ModuleId, boolean> = {
   statistics: false,
   online: false,
 };
+
+function leadInitials(name: string): string {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  return initials || "?";
+}
+
+function resolveIntelligenceClass(value: string): IntelligenceClass {
+  switch (value) {
+    case "HOT":
+    case "WARM":
+    case "COLD":
+    case "INSUFFICIENT":
+      return value;
+    default:
+      return "INSUFFICIENT";
+  }
+}
+
+function intelligenceClassLabel(classification: IntelligenceClass): string {
+  switch (classification) {
+    case "HOT":
+      return "Hot";
+    case "WARM":
+      return "Warm";
+    case "COLD":
+      return "Cold";
+    case "INSUFFICIENT":
+      return "Insufficient";
+    default: {
+      const unreachable: never = classification;
+      return unreachable;
+    }
+  }
+}
+
+function intelligenceBadgeClass(classification: IntelligenceClass): string {
+  switch (classification) {
+    case "HOT":
+      return styles.intelligenceBadgeHot;
+    case "WARM":
+      return styles.intelligenceBadgeWarm;
+    case "COLD":
+      return styles.intelligenceBadgeCold;
+    case "INSUFFICIENT":
+      return styles.intelligenceBadgeInsufficient;
+    default: {
+      const unreachable: never = classification;
+      return unreachable;
+    }
+  }
+}
 
 function useMobileBoard() {
   const [mobile, setMobile] = useState(false);
@@ -356,37 +416,89 @@ export function LaunchpadBoard({
           <Link href={`/agent/leads?view=${leadsView}&sort=priority`}>Open leads</Link>
         </div>
         <div className={styles.intelligenceCounts}>
-          <Link href={`/agent/leads?view=${leadsView}&intel=HOT`}>
+          <Link
+            className={styles.intelligenceCardHot}
+            href={`/agent/leads?view=${leadsView}&intel=HOT`}
+          >
+            <Flame aria-hidden />
             <strong>{intelligence.hotCount}</strong>
             <span>Hot</span>
           </Link>
-          <Link href={`/agent/leads?view=${leadsView}&intel=WARM`}>
+          <Link
+            className={styles.intelligenceCardWarm}
+            href={`/agent/leads?view=${leadsView}&intel=WARM`}
+          >
+            <TrendingUp aria-hidden />
             <strong>{intelligence.warmCount}</strong>
             <span>Warm</span>
           </Link>
-          <Link href={`/agent/leads?view=${leadsView}&intel=COLD`}>
+          <Link
+            className={styles.intelligenceCardCold}
+            href={`/agent/leads?view=${leadsView}&intel=COLD`}
+          >
+            <Snowflake aria-hidden />
             <strong>{intelligence.coldCount}</strong>
             <span>Cold</span>
           </Link>
-          <Link href={`/agent/leads?view=${leadsView}&intel=REACTIVATED`}>
+          <Link
+            className={styles.intelligenceCardReactivated}
+            href={`/agent/leads?view=${leadsView}&intel=REACTIVATED`}
+          >
+            <RefreshCw aria-hidden />
             <strong>{intelligence.reactivatedCount}</strong>
             <span>Reactivated</span>
           </Link>
+        </div>
+        {intelligence.insufficientCount > 0 ? (
+          <p className={styles.intelligenceInsufficient}>
+            <Link href={`/agent/leads?view=${leadsView}&intel=INSUFFICIENT`}>
+              {intelligence.insufficientCount} lead
+              {intelligence.insufficientCount === 1 ? "" : "s"} with insufficient activity
+            </Link>
+          </p>
+        ) : null}
+        <div className={styles.intelligenceFollowHead}>
+          <h3>Priority Follow-ups</h3>
         </div>
         {intelligence.priorityFollowUps.length === 0 ? (
           <p className={styles.intelligenceEmpty}>No priority follow-ups right now.</p>
         ) : (
           <ul className={styles.intelligenceList}>
-            {intelligence.priorityFollowUps.map((lead) => (
-              <li key={lead.id}>
-                <Link href={`/agent/leads?lead=${lead.id}`}>
-                  <strong>{lead.name}</strong>
-                  <span>
-                    {lead.classification} · {lead.hotness} · {lead.action}
-                  </span>
-                </Link>
-              </li>
-            ))}
+            {intelligence.priorityFollowUps.map((lead) => {
+              const classification = resolveIntelligenceClass(lead.classification);
+              const score = Math.max(0, Math.min(100, Math.round(lead.hotness)));
+              return (
+                <li key={lead.id}>
+                  <Link href={`/agent/leads?lead=${lead.id}`}>
+                    <span className={styles.intelligenceAvatar} aria-hidden>
+                      {leadInitials(lead.name)}
+                    </span>
+                    <span className={styles.intelligenceLeadCopy}>
+                      <strong>{lead.name}</strong>
+                      <span>{lead.action}</span>
+                    </span>
+                    <span
+                      className={`${styles.intelligenceBadge} ${intelligenceBadgeClass(classification)}`}
+                    >
+                      {intelligenceClassLabel(classification)}
+                    </span>
+                    <span className={styles.intelligenceScore}>
+                      <span>{score}/100</span>
+                      <span
+                        className={styles.intelligenceScoreTrack}
+                        aria-hidden
+                      >
+                        <span
+                          className={styles.intelligenceScoreFill}
+                          style={{ width: `${score}%` }}
+                        />
+                      </span>
+                    </span>
+                    <ChevronRight aria-hidden />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
