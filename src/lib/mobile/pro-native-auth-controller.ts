@@ -422,6 +422,21 @@ class ProNativeAuthController {
         // Fast-path: discover workspace and navigate. Every success path must
         // terminate with hardGo or an explicit error — never leave Sign in pending.
         try {
+          const technical = await fetch("/api/technical/status", {
+            cache: "no-store",
+          }).catch(() => null);
+          if (technical?.ok) {
+            const body = (await technical.json().catch(() => null)) as {
+              technicalStaff?: boolean;
+            } | null;
+            if (body?.technicalStaff) {
+              this.transitionTo("FINAL_NAVIGATION", {
+                destination: "/pro/technical",
+              });
+              hardGo("/pro/technical");
+              return { ok: true };
+            }
+          }
           const disc = await this.discoverWorkspace();
           if (disc.ok && disc.state?.kind === "select_workspace") {
             hardGo(

@@ -1,0 +1,120 @@
+import { PlatformApiError } from "@/lib/platform/api/handler";
+import { runPlatformRouteWithOperator } from "@/lib/platform/api/route";
+import {
+  createTechnicalStaffAccount,
+  grantTechnicalPermission,
+  listTechnicalStaffDirectory,
+  revokeTechnicalPermission,
+  revokeTechnicalSession,
+  setTechnicalGlobalDisabled,
+  setTechnicalStaffAccess,
+  setTechnicalStaffDisabled,
+  setTechnicalWorkspaceDisabled,
+} from "@/lib/technical-support/admin";
+
+export const runtime = "nodejs";
+
+export async function GET() {
+  return runPlatformRouteWithOperator(() => listTechnicalStaffDirectory());
+}
+
+export async function POST(request: Request) {
+  return runPlatformRouteWithOperator(async (operator) => {
+    const body = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    const action = typeof body?.action === "string" ? body.action : "";
+    switch (action) {
+      case "create_staff": {
+        const email = String(body?.email ?? "");
+        const name = String(body?.name ?? "");
+        const password = String(body?.password ?? "");
+        if (!email || password.length < 12) {
+          throw new PlatformApiError(
+            "Email and a password of at least 12 characters are required",
+            400,
+            "INVALID_STAFF",
+          );
+        }
+        try {
+          return await createTechnicalStaffAccount({
+            email,
+            name,
+            password,
+            operatorId: operator.operatorId,
+          });
+        } catch (error) {
+          throw new PlatformApiError(
+            error instanceof Error ? error.message : "Unable to create staff",
+            400,
+            "STAFF_CREATE_FAILED",
+          );
+        }
+      }
+      case "disable_staff":
+        return setTechnicalStaffDisabled({
+          staffId: String(body?.staffId ?? ""),
+          disabled: Boolean(body?.disabled),
+          operatorId: operator.operatorId,
+        });
+      case "set_access":
+        await setTechnicalStaffAccess({
+          staffId: String(body?.staffId ?? ""),
+          accessScope:
+            body?.accessScope === "ALL_CURRENT_AND_FUTURE"
+              ? "ALL_CURRENT_AND_FUTURE"
+              : "SELECTED",
+          workspaceIds: Array.isArray(body?.workspaceIds)
+            ? body.workspaceIds.map(String)
+            : [],
+          operatorId: operator.operatorId,
+        });
+        return { ok: true };
+      case "grant":
+        return grantTechnicalPermission({
+          staffId: String(body?.staffId ?? ""),
+          workspaceId: String(body?.workspaceId ?? ""),
+          action: String(body?.grantAction ?? ""),
+          reason: String(body?.reason ?? ""),
+          operatorId: operator.operatorId,
+        });
+      case "revoke_grant":
+        await revokeTechnicalPermission({
+          grantId: String(body?.grantId ?? ""),
+          operatorId: operator.operatorId,
+        });
+        return { ok: true };
+      case "revoke_session":
+        await revokeTechnicalSession({
+          sessionId: String(body?.sessionId ?? ""),
+          operatorId: operator.operatorId,
+        });
+        return { ok: true };
+      case "set_global_disabled":
+        await setTechnicalGlobalDisabled({
+          disabled: Boolean(body?.disabled),
+          operatorId: operator.operatorId,
+        });
+        return { ok: true };
+      case "set_workspace_disabled":
+        await setTechnicalWorkspaceDisabled({
+          workspaceId: String(body?.workspaceId ?? ""),
+          disabled: Boolean(body?.disabled),
+          testConsumerUserId:
+            body?.testConsumerUserId === undefined
+              ? undefined
+              : body.testConsumerUserId
+                ? String(body.testConsumerUserId)
+                : null,
+        });
+        return { ok: true };
+      default:
+        throw new PlatformApiError(
+          "Unsupported technical access action",
+          400,
+          "UNSUPPORTED_ACTION",
+        );
+    }
+  });
+}

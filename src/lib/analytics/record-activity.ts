@@ -1,5 +1,6 @@
 import type { ActivityEventType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { hasTechnicalSupportCookie } from "@/lib/technical-support/session";
 
 /** Fire-and-forget friendly writer for domain→journey events. */
 export async function recordActivityEvent(input: {
@@ -13,6 +14,7 @@ export async function recordActivityEvent(input: {
   meta?: Prisma.InputJsonValue;
 }) {
   try {
+    if (await hasTechnicalSupportCookie()) return;
     await prisma.activityEvent.create({
       data: {
         type: input.type,

@@ -21,6 +21,8 @@ import { resolveRequestTenancy } from "@/lib/tenancy/resolve-request-tenancy";
 import { buildStaffChromeMetadata } from "@/lib/tenancy/staff-chrome-metadata";
 import { resolvePlatformSuspendedHost } from "@/lib/platform/status/resolve-suspended-host";
 import { PlatformSuspendedPage } from "@/components/platform/status/PlatformSuspendedPage";
+import { TechnicalSupportBannerSlot } from "@/components/technical-support/TechnicalSupportBannerSlot";
+import { TechnicalReadOnlyGuard } from "@/components/technical-support/TechnicalReadOnlyGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +91,10 @@ export default async function AgentLayout({
         colors={brand.colors}
         isHouzzatWorkspace={brand.isHouzzatWorkspace}
       />
+      <TechnicalSupportBannerSlot />
+      <TechnicalReadOnlyGuard />
       <AgentShell
+        technicalSupport={Boolean(ctx.technicalSupport)}
         email={gate.user.email}
         orgName={orgName}
         membershipRole={membershipRole}
@@ -100,7 +105,7 @@ export default async function AgentLayout({
         showCommandCentreLink={membershipRole === "OWNER"}
       >
         {ctx.requiresWorkspaceSelection ? <ActiveWorkspaceGate /> : null}
-        {ctx.workspaceId ? (
+        {ctx.workspaceId && !ctx.technicalSupport ? (
           <ProfessionalProfileNotice workspaceId={ctx.workspaceId} userId={ctx.user.id} />
         ) : null}
         <StaffRouteConsumerGate />

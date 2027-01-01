@@ -58,6 +58,12 @@ export function useAgentPresencePublisher(): AgentPresencePublisherState {
   }, []);
 
   const sendActive = useCallback(async (active: boolean) => {
+    if (
+      typeof document !== "undefined" &&
+      document.body.dataset.technicalSupport === "1"
+    ) {
+      return;
+    }
     if (preferenceRef.current === "AWAY" && active) return;
     if (
       typeof document !== "undefined" &&

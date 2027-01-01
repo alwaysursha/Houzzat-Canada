@@ -98,13 +98,15 @@ export async function POST(request: Request) {
   });
 }
 
-export async function GET() {
-  const agent = await requireAgentUser();
-  if (!agent) {
+export async function GET(request: Request) {
+  const ctx = await requireAgentContextForRequest(request);
+  if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const items = await prisma.cmaReport.findMany({
-    where: { agentId: agent.id },
+    where: ctx.technicalSupport
+      ? { workspaceId: ctx.workspaceId ?? undefined }
+      : { agentId: ctx.user.id },
     orderBy: { createdAt: "desc" },
     take: 20,
   });

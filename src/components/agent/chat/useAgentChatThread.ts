@@ -255,6 +255,12 @@ export function useAgentChatThread(
       return;
     }
     if (!panel || markedReadForLeadRef.current === leadId) return;
+    if (
+      typeof document !== "undefined" &&
+      document.body.dataset.technicalSupport === "1"
+    ) {
+      return;
+    }
     const id = leadId;
     markedReadForLeadRef.current = id;
     void (async () => {

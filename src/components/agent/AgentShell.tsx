@@ -149,6 +149,7 @@ export function AgentShell({
   brandPrimaryColor = "#0F6B4C",
   platformProductName = PLATFORM_PRODUCT_NAME,
   showCommandCentreLink = false,
+  technicalSupport = false,
   children,
 }: {
   email: string;
@@ -159,6 +160,7 @@ export function AgentShell({
   brandPrimaryColor?: string;
   platformProductName?: string;
   showCommandCentreLink?: boolean;
+  technicalSupport?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -322,7 +324,7 @@ export function AgentShell({
         </nav>
 
         <div className="border-t border-white/10 p-3">
-          {!collapsed ? (
+          {technicalSupport ? null : !collapsed ? (
             <div className="mb-3">
               <AgentAvailabilityControl tone="dark" />
             </div>
@@ -426,9 +428,11 @@ export function AgentShell({
             ) : null}
           </nav>
           <div className="border-t border-white/10 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
+            {technicalSupport ? null : (
             <div className="mb-3">
               <AgentAvailabilityControl tone="dark" />
             </div>
+            )}
             <p className="mb-2 truncate text-[11px] text-white/45">
               {membershipRole} · {email}
             </p>
@@ -450,11 +454,13 @@ export function AgentShell({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Desktop top bar */}
         <header className="sticky top-0 z-50 hidden h-12 items-center justify-end gap-3 border-b border-[#d8dee6] bg-[#1e2a38] px-4 text-white lg:flex">
+          {technicalSupport ? null : (
           <AgentAvailabilityControl
             tone="dark"
             compact
             showHint={false}
           />
+          )}
           <ActivityGlobeButton
             open={activityOpen}
             onClick={() => setActivityOpen((v) => !v)}
@@ -479,12 +485,14 @@ export function AgentShell({
               {orgName}
             </p>
           </div>
+          {technicalSupport ? null : (
           <AgentAvailabilityControl
             tone="dark"
             compact
             showHint={false}
             className="hidden sm:block"
           />
+          )}
           <ActivityGlobeButton
             open={activityOpen}
             onClick={() => setActivityOpen((v) => !v)}
