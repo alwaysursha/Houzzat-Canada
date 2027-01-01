@@ -38,15 +38,33 @@ type LibraryPayload = {
 
 export function PlatformMarketingAdmin() {
   const [payload, setPayload] = useState<Payload | null>(null);
+  const [automation, setAutomation] = useState<{
+    global: { paused: boolean; lastWorkerAt: string | null };
+    workspaces: Array<{
+      id: string;
+      name: string;
+      activated: boolean;
+      paused: boolean;
+      runCount: number;
+    }>;
+    recent: Array<{
+      id: string;
+      workspaceId: string;
+      ruleKey: string;
+      status: string;
+      summary: string;
+    }>;
+  } | null>(null);
   const [library, setLibrary] = useState<LibraryPayload | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function load() {
-    const [controlRes, libraryRes] = await Promise.all([
+    const [controlRes, libraryRes, automationRes] = await Promise.all([
       fetch("/api/platform/v1/marketing"),
       fetch("/api/platform/v1/marketing/library"),
+      fetch("/api/platform/v1/intelligent-automation"),
     ]);
     const body = (await controlRes.json()) as {
       ok?: boolean;
@@ -61,6 +79,12 @@ export function PlatformMarketingAdmin() {
     if (body.ok && body.data) setPayload(body.data);
     else setError(body.message ?? "Unable to load marketing controls");
     if (libraryBody.ok && libraryBody.data) setLibrary(libraryBody.data);
+    const automationBody = (await automationRes.json()) as {
+      ok?: boolean;
+      data?: typeof automation;
+      message?: string;
+    };
+    if (automationBody.ok && automationBody.data) setAutomation(automationBody.data);
   }
 
   useEffect(() => {
@@ -113,7 +137,53 @@ export function PlatformMarketingAdmin() {
         description="Default campaign library, global emergency pause, and workspace availability. Tenant copies stay independent after customization."
       />
       {error ? <p className="mb-4 text-sm text-rose-300">{error}</p> : null}
-      <PlatformPanel title="Global pause">
+      <PlatformPanel title="Intelligent Automation">
+        <p className="text-sm text-slate-300">
+          Emergency pause: {automation?.global.paused ? "On" : "Off"}. This does
+          not pause marketing campaigns or other communications.
+        </p>
+        <p className="mt-1 text-xs text-slate-400">
+          Last worker:{" "}
+          {automation?.global.lastWorkerAt
+            ? new Date(automation.global.lastWorkerAt).toLocaleString("en-CA")
+            : "Not run yet"}
+        </p>
+        <button
+          type="button"
+          disabled={pending || !automation}
+          onClick={() => {
+            void (async () => {
+              setPending(true);
+              const response = await fetch("/api/platform/v1/intelligent-automation", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ paused: !automation?.global.paused }),
+              });
+              setPending(false);
+              if (!response.ok) {
+                setError("Unable to update automation pause");
+                return;
+              }
+              await load();
+            })();
+          }}
+          className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-900"
+        >
+          {automation?.global.paused
+            ? "Clear automation pause"
+            : "Pause Intelligent Automation"}
+        </button>
+        <ul className="mt-3 space-y-1 text-xs text-slate-300">
+          {(automation?.workspaces ?? []).map((workspace) => (
+            <li key={workspace.id}>
+              {workspace.name}: {workspace.activated ? "activated" : "inactive"}
+              {workspace.paused ? " · paused" : ""} · {workspace.runCount} runs
+            </li>
+          ))}
+        </ul>
+      </PlatformPanel>
+      <div className="mt-6">
+        <PlatformPanel title="Global pause">
         <p className="text-sm text-slate-300">
           Global pause: {payload?.global.paused ? "On" : "Off"}
         </p>
@@ -125,7 +195,8 @@ export function PlatformMarketingAdmin() {
         >
           {payload?.global.paused ? "Clear global pause" : "Pause all marketing"}
         </button>
-      </PlatformPanel>
+        </PlatformPanel>
+      </div>
       <div className="mt-6">
         <PlatformPanel title="Default campaign library">
           <ul className="space-y-2 text-sm text-slate-200">

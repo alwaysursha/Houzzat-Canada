@@ -81,6 +81,9 @@ export default async function AgentTasksPage() {
                 >
                   <div>
                     <p className="text-sm font-semibold text-ink">{task.title}</p>
+                    {task.body ? (
+                      <p className="mt-1 text-xs text-ink/60">{task.body}</p>
+                    ) : null}
                     <p className="text-xs text-ink/45">
                       {task.type} ·{" "}
                       {task.dueAt.toLocaleString("en-CA", {

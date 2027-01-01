@@ -26,6 +26,8 @@ export function labelActivity(type: string) {
       return "Qualification Answers Updated";
     case "lead_registered":
       return "New lead registration";
+    case "automation_task":
+      return "Intelligent automation task";
     case "property_watch_removed":
       return "Property Watch stopped";
     case "area_watch_removed":

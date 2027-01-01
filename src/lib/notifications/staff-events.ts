@@ -1,4 +1,4 @@
-import { ONLINE_MS } from "@/lib/agent/hotness";
+import { computeHotnessMap, ONLINE_MS } from "@/lib/agent/hotness";
 import { openLeadHandoffHref } from "@/lib/agent/lead-profile-query";
 import { SITE_URL } from "@/lib/constants";
 import {
@@ -510,23 +510,31 @@ export async function notifyCustomerCameOnline(
 
   if (seen.size === 0) return;
 
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const views = await prisma.activityEvent.findMany({
-    where: {
-      userId,
-      type: "LISTING_VIEW",
-      createdAt: { gte: since },
-      mlsNumber: { not: null },
+  const hotLeads = await prisma.lead.findMany({
+    where: { id: { in: leads.map((row) => row.id) } },
+    select: {
+      id: true,
+      customerId: true,
+      status: true,
+      score: true,
+      createdAt: true,
+      firstRespondedAt: true,
+      workspaceId: true,
+      source: true,
+      inquiryTag: true,
+      intent: true,
+      isBuyer: true,
+      isSeller: true,
+      assignedAgentId: true,
     },
-    select: { mlsNumber: true },
-    take: 40,
   });
-  const distinct = new Set(views.map((row) => row.mlsNumber)).size;
-  if (distinct < 3) return;
+  const hotMap = await computeHotnessMap(hotLeads);
 
   for (const agentId of seen) {
-    const lead = leads.find((row) => row.assignedAgentId === agentId);
+    const lead = hotLeads.find((row) => row.assignedAgentId === agentId);
     if (!lead) continue;
+    const snap = hotMap.get(lead.id);
+    if (snap?.classification !== "HOT") continue;
     const ok = await authorizeStaffRecipientForLead({
       userId: agentId,
       leadId: lead.id,
@@ -536,7 +544,7 @@ export async function notifyCustomerCameOnline(
     sendPushToUser(agentId, {
       type: "hot_pipeline",
       title: "Hot pipeline",
-      body: `${name} viewed ${distinct} homes today`,
+      body: `${name} crossed the Hot intelligence threshold (${snap.hotness}/100)`,
       href: openLeadHandoffHref(lead.id),
     });
   }
