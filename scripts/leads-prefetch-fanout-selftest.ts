@@ -52,7 +52,7 @@ function testLeadsPageChipsNeverPrefetch() {
       `leads page Link must disable prefetch:\n${tag}`,
     );
   }
-  assert.ok(src.includes("take: onlineOnly ? 200 : 100"));
+  assert.ok(src.includes("take: onlineOnly ? 200 : intelFilter || prioritySort ? 400 : 100"));
   assert.ok(src.includes("loadLeadsDashboardEngagement"));
   assert.ok(src.includes("computeHotnessMap"));
 }

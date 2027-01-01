@@ -39,8 +39,7 @@ function testLegacyUntouchedByV2Imports() {
 
 function testExactTileSemantics() {
   const snapshot = read("src/lib/agent/lead-profile-snapshot.ts");
-  assert.ok(snapshot.includes("prisma.listingView.count"));
-  assert.ok(snapshot.includes("createdAt: { gte: viewSince }"));
+  assert.ok(snapshot.includes("computeHotness"));
   assert.ok(snapshot.includes("prisma.savedListing.count"));
   assert.ok(snapshot.includes("prisma.customerAlert.count"));
   assert.ok(snapshot.includes("prisma.leadEmailLog.count"));
@@ -54,11 +53,10 @@ function testExactTileSemantics() {
   assert.equal(HOT_VIEW_WINDOW_MS, 24 * 60 * 60 * 1000);
 
   const loader = read("src/lib/agent/lead-profile-v2/load-rail.ts");
-  assert.ok(loader.includes("HOT_VIEW_WINDOW_MS"));
-  assert.ok(loader.includes("prisma.listingView.count"));
+  assert.ok(loader.includes("computeHotness"));
   assert.ok(loader.includes("prisma.savedListing.count"));
   assert.ok(loader.includes("prisma.leadEmailLog.count({ where: { leadId: lead.id } })"));
-  assert.ok(loader.includes("prisma.customerAlert.count({ where: { userId: customerId } })"));
+  assert.ok(loader.includes("prisma.customerAlert.count"));
   assert.ok(loader.includes('emails: emailCount'));
   assert.ok(loader.includes("alerts: alertCount"));
 }
@@ -76,7 +74,6 @@ function testCountOnlyNoHydration() {
   ]) {
     assert.equal(loader.includes(banned), false, `must not hydrate ${banned}`);
   }
-  assert.equal(loader.split("prisma.listingView.count").length - 1, 1);
   assert.equal(loader.split("prisma.savedListing.count").length - 1, 1);
 }
 

@@ -306,6 +306,12 @@ export type LeadProfileV2RailHot = {
   binge: boolean;
   lastSeenAt: string | null;
   slaHoursOpen: number | null;
+  classification?: "HOT" | "WARM" | "COLD" | "INSUFFICIENT";
+  reactivated?: boolean;
+  followUpUrgency?: number;
+  reasons?: Array<{ key: string; label: string; points: number }>;
+  recommendedActions?: string[];
+  recentEngagement?: string[];
 };
 
 export type LeadProfileV2RailPanel = {

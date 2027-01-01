@@ -37,6 +37,8 @@ export default async function AgentLeadsPage({
     layout?: string;
     pipeline?: string;
     online?: string;
+    intel?: string;
+    sort?: string;
   }>;
 }) {
   const ctx = await requireAgentContext();
@@ -54,6 +56,16 @@ export default async function AgentLeadsPage({
   const pipelineParam = params.pipeline?.trim() || null;
   const onlineOnly =
     params.online === "1" || params.online === "true";
+  const intelParam = params.intel?.trim().toUpperCase() || null;
+  const intelFilter =
+    intelParam === "HOT" ||
+    intelParam === "WARM" ||
+    intelParam === "COLD" ||
+    intelParam === "INSUFFICIENT" ||
+    intelParam === "REACTIVATED"
+      ? intelParam
+      : null;
+  const prioritySort = params.sort === "priority";
   const pipeline =
     pipelineParam &&
     PIPELINE_STATUSES.includes(
@@ -99,7 +111,7 @@ export default async function AgentLeadsPage({
         ? { id: "__no_online_leads__" }
         : where,
     orderBy: [{ score: "desc" }, { createdAt: "desc" }],
-    take: onlineOnly ? 200 : 100,
+    take: onlineOnly ? 200 : intelFilter || prioritySort ? 400 : 100,
     include: {
       customer: {
         select: {
@@ -145,6 +157,12 @@ export default async function AgentLeadsPage({
         score: l.score,
         createdAt: l.createdAt,
         firstRespondedAt: l.firstRespondedAt,
+        workspaceId: l.workspaceId,
+        source: l.source,
+        inquiryTag: l.inquiryTag,
+        intent: l.intent,
+        isBuyer: l.isBuyer,
+        isSeller: l.isSeller,
       })),
     ),
     loadLeadsDashboardEngagement(
@@ -186,6 +204,7 @@ export default async function AgentLeadsPage({
         listingMls: l.listingMls,
         assignedAgentId: l.assignedAgentId,
         createdAt: l.createdAt.toISOString(),
+        statusChangedAt: l.statusChangedAt.toISOString(),
         firstRespondedAt: l.firstRespondedAt?.toISOString() ?? null,
         updatedAt: l.updatedAt.toISOString(),
         customer: l.customer
@@ -215,6 +234,9 @@ export default async function AgentLeadsPage({
         nextReminder: l.tasks[0]?.dueAt.toISOString() ?? null,
         openTaskCount: engagement.taskCountByLead.get(l.id) ?? 0,
         hotness: hot.hotness,
+        classification: hot.classification,
+        reactivated: hot.reactivated,
+        followUpUrgency: hot.followUpUrgency,
         views24h: hot.views24h,
         isOnline: hot.isOnline,
         binge: hot.binge,
@@ -228,11 +250,21 @@ export default async function AgentLeadsPage({
         inquiryTag: l.inquiryTag,
       };
     })
+    .filter((row) => {
+      if (!intelFilter) return true;
+      if (intelFilter === "REACTIVATED") return row.reactivated;
+      return row.classification === intelFilter;
+    })
     .sort((a, b) => {
       if (onlineOnly) {
         const aSeen = a.lastSeenAt ? new Date(a.lastSeenAt).getTime() : 0;
         const bSeen = b.lastSeenAt ? new Date(b.lastSeenAt).getTime() : 0;
         if (bSeen !== aSeen) return bSeen - aSeen;
+      }
+      if (prioritySort) {
+        if (b.followUpUrgency !== a.followUpUrgency) {
+          return b.followUpUrgency - a.followUpUrgency;
+        }
       }
       return b.hotness - a.hotness;
     });
@@ -240,6 +272,8 @@ export default async function AgentLeadsPage({
   const filterQs = [
     pipelineParam ? `pipeline=${encodeURIComponent(pipelineParam)}` : null,
     onlineOnly ? "online=1" : null,
+    intelFilter ? `intel=${encodeURIComponent(intelFilter)}` : null,
+    prioritySort ? "sort=priority" : null,
   ]
     .filter(Boolean)
     .join("&");
@@ -325,7 +359,7 @@ export default async function AgentLeadsPage({
           >
             Board
           </Link>
-          {pipelineParam || onlineOnly ? (
+          {pipelineParam || onlineOnly || intelFilter || prioritySort ? (
             <Link
               href={`/agent/leads?view=${view}&layout=${layout}`}
               prefetch={false}
@@ -337,6 +371,44 @@ export default async function AgentLeadsPage({
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["HOT", "Hot"],
+            ["WARM", "Warm"],
+            ["COLD", "Cold"],
+            ["REACTIVATED", "Reactivated"],
+            ["INSUFFICIENT", "Insufficient"],
+          ] as const
+        ).map(([id, label]) => (
+          <Link
+            key={id}
+            href={`/agent/leads?view=${view}&layout=${layout}${pipelineParam ? `&pipeline=${encodeURIComponent(pipelineParam)}` : ""}${onlineOnly ? "&online=1" : ""}&intel=${id}`}
+            prefetch={false}
+            className={cn(
+              "inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-xs font-semibold",
+              intelFilter === id
+                ? "bg-[#1e2a38] text-white"
+                : "bg-white text-[#64748b] ring-1 ring-[#e2e8f0] hover:bg-[#f8fafc]",
+            )}
+          >
+            {label}
+          </Link>
+        ))}
+        <Link
+          href={`/agent/leads?view=${view}&layout=${layout}${pipelineParam ? `&pipeline=${encodeURIComponent(pipelineParam)}` : ""}${onlineOnly ? "&online=1" : ""}${intelFilter ? `&intel=${intelFilter}` : ""}&sort=priority`}
+          prefetch={false}
+          className={cn(
+            "inline-flex min-h-9 items-center rounded-md px-3 py-1.5 text-xs font-semibold",
+            prioritySort
+              ? "bg-[#1e2a38] text-white"
+              : "bg-white text-[#64748b] ring-1 ring-[#e2e8f0] hover:bg-[#f8fafc]",
+          )}
+        >
+          Priority
+        </Link>
+      </div>
+
       {layout === "table" ? (
         <LeadsTableClient
           leads={rows}
@@ -345,11 +417,12 @@ export default async function AgentLeadsPage({
           teamMembers={assignableAgents}
           view={view}
           advancedLeadV2={advancedLeadV2EnabledForAgent(ctx.user.email)}
+          defaultSort={prioritySort ? "priority" : "lastLogin"}
         />
       ) : (
         <div className="flex flex-col gap-3 overflow-x-hidden pb-2 lg:flex-row lg:overflow-x-auto">
           {COLUMNS.map((status) => {
-            const columnLeads = leads.filter((l) => l.status === status);
+            const columnLeads = rows.filter((l) => l.status === status);
             return (
               <div
                 key={status}
@@ -384,13 +457,14 @@ export default async function AgentLeadsPage({
                         ) : null}
                       </div>
                       <p className="mt-1 text-xs text-[#64748b]">
-                        Hot {hotMap.get(lead.id)?.hotness ?? lead.score}
+                        {hotMap.get(lead.id)?.classification ?? "INSUFFICIENT"}{" "}
+                        {hotMap.get(lead.id)?.hotness ?? lead.score}
                         {lead.listingMls ? ` · ${lead.listingMls}` : ""}
                       </p>
                       <div className="mt-2">
                         <LeadActions
                           leadId={lead.id}
-                          status={lead.status}
+                          status={lead.status as LeadStatus}
                           canClaim={!lead.assignedAgentId}
                           statusChangedAt={lead.statusChangedAt}
                           createdAt={lead.createdAt}

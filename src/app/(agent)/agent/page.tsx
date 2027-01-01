@@ -12,6 +12,7 @@ import {
   loadLaunchpadAvgResponseMins,
   loadLaunchpadContactRequested,
   loadLaunchpadHotLeads,
+  loadLaunchpadLeadIntelligence,
   loadLaunchpadOnlineLeads,
   loadLaunchpadUnreadMessages,
 } from "@/lib/agent/launchpad-deferred";
@@ -152,6 +153,7 @@ export default async function AgentLaunchpadPage() {
     avgResponseMins,
     online,
     hot,
+    intelligence,
     unread,
     activity,
   ] = await Promise.all([
@@ -227,6 +229,7 @@ export default async function AgentLaunchpadPage() {
     loadLaunchpadAvgResponseMins({ ctx, focusAgentId }),
     loadLaunchpadOnlineLeads({ ctx, deskView, focusAgentId }),
     loadLaunchpadHotLeads(ctx, focusAgentId),
+    loadLaunchpadLeadIntelligence(ctx, focusAgentId),
     loadLaunchpadUnreadMessages(ctx),
     loadDeskActivityFeed({ ctx, take: 12, deskAgentId: focusAgentId }),
   ]);
@@ -404,6 +407,7 @@ export default async function AgentLaunchpadPage() {
           phone: lead.customer?.phone ?? null,
         }))}
         upcoming={upcoming}
+        intelligence={intelligence}
         activity={activity.map((item) => ({
           id: item.id,
           category: item.category,

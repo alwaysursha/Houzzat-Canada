@@ -12,6 +12,7 @@ import {
   type LeadProfileDomainCollections,
 } from "@/lib/agent/customer-timeline";
 import { computeHotness } from "@/lib/agent/hotness";
+import { canUseCustomerScopedSignals } from "@/lib/agent/lead-intelligence";
 import type { InquiryTagValue } from "@/lib/agent/inquiry-tag";
 import { displayedCrmClassification } from "@/lib/agent/lead-classification";
 import { prisma } from "@/lib/prisma";
@@ -26,6 +27,7 @@ export type LeadProfileShell = {
     listingMls: string | null;
     inquiryTag: InquiryTagValue | null;
     assignedAgentId: string | null;
+    workspaceId: string | null;
     createdAt: string;
     statusChangedAt: string;
     firstRespondedAt: string | null;
@@ -80,6 +82,12 @@ export type LeadProfileActivity = {
     binge: boolean;
     lastSeenAt: string | null;
     slaHoursOpen: number | null;
+    classification?: "HOT" | "WARM" | "COLD" | "INSUFFICIENT";
+    reactivated?: boolean;
+    followUpUrgency?: number;
+    reasons?: Array<{ key: string; label: string; points: number }>;
+    recommendedActions?: string[];
+    recentEngagement?: string[];
   };
   stats: {
     emails: number;
@@ -210,6 +218,11 @@ export const LEAD_PROFILE_ACCESS_SELECT = {
   createdAt: true,
   firstRespondedAt: true,
   updatedAt: true,
+  source: true,
+  inquiryTag: true,
+  intent: true,
+  isBuyer: true,
+  isSeller: true,
 } as const;
 
 function searchLabel(search: {
@@ -243,6 +256,7 @@ function mapLeadCustomer(
     homeAddress: string | null;
     emailUpdateRequestedAt: Date | null;
     phoneUpdateRequestedAt: Date | null;
+    workspaceId?: string | null;
   },
   lead: {
     isBuyer?: boolean | null;
@@ -250,8 +264,10 @@ function mapLeadCustomer(
     intent?: string | null;
   },
 ): LeadProfileShell["lead"]["customer"] {
+  const { workspaceId: _workspaceId, ...publicCustomer } = customer;
+  void _workspaceId;
   return {
-    ...customer,
+    ...publicCustomer,
     ...displayedCrmClassification(lead),
     emailVerified: customer.emailVerified?.toISOString() ?? null,
     createdAt: customer.createdAt.toISOString(),
@@ -335,6 +351,7 @@ export async function loadLeadSummary(
           homeAddress: true,
           emailUpdateRequestedAt: true,
           phoneUpdateRequestedAt: true,
+          workspaceId: true,
         },
       },
       assignedAgent: {
@@ -347,8 +364,15 @@ export async function loadLeadSummary(
   if (!lead || !canAccessLead(ctx, lead)) return null;
 
   const canAssignLeads = ctx.isPlatformAdmin;
+  const allowCustomerSignals = Boolean(
+    lead.customerId &&
+      canUseCustomerScopedSignals({
+        leadWorkspaceId: lead.workspaceId,
+        customerWorkspaceId: lead.customer?.workspaceId,
+      }),
+  );
   const [primarySearch, teamMembers] = await Promise.all([
-    lead.customerId
+    allowCustomerSignals && lead.customerId
       ? prisma.savedSearch.findFirst({
           where: { userId: lead.customerId },
           orderBy: [{ isPrimary: "desc" }, { updatedAt: "desc" }],
@@ -373,6 +397,7 @@ export async function loadLeadSummary(
       listingMls: lead.listingMls,
       inquiryTag: lead.inquiryTag,
       assignedAgentId: lead.assignedAgentId,
+      workspaceId: lead.workspaceId,
       createdAt: lead.createdAt.toISOString(),
       statusChangedAt: (lead.statusChangedAt ?? lead.createdAt).toISOString(),
       firstRespondedAt: lead.firstRespondedAt?.toISOString() ?? null,
@@ -506,11 +531,19 @@ export async function loadLeadProfileActivity(
     where: { id: leadId },
     select: {
       ...LEAD_PROFILE_ACCESS_SELECT,
-      customer: { select: { name: true } },
+      customer: { select: { name: true, workspaceId: true } },
     },
   });
 
   if (!lead || !canAccessLead(ctx, lead)) return null;
+
+  const allowCustomerSignals = Boolean(
+    lead.customerId &&
+      canUseCustomerScopedSignals({
+        leadWorkspaceId: lead.workspaceId,
+        customerWorkspaceId: lead.customer?.workspaceId,
+      }),
+  );
 
   const [emails, notes, tasks, appointments, domain] = await Promise.all([
     prisma.leadEmailLog.findMany({
@@ -567,7 +600,7 @@ export async function loadLeadProfileActivity(
         createdAt: true,
       },
     }),
-    lead.customerId
+    allowCustomerSignals && lead.customerId
       ? loadDomainCollections(lead.customerId)
       : Promise.resolve(EMPTY_DOMAIN),
   ]);
@@ -592,10 +625,16 @@ export async function loadLeadProfileActivity(
     score: lead.score,
     createdAt: lead.createdAt,
     firstRespondedAt: lead.firstRespondedAt,
+    workspaceId: lead.workspaceId,
+    source: lead.source,
+    inquiryTag: lead.inquiryTag,
+    intent: lead.intent,
+    isBuyer: lead.isBuyer,
+    isSeller: lead.isSeller,
   });
 
   const buyerIntent = await loadBuyerIntent({
-    customerId: lead.customerId,
+    customerId: allowCustomerSignals ? lead.customerId : null,
     customerName: lead.customer?.name ?? null,
     savedSearches: domain.savedSearches,
   });
@@ -650,6 +689,12 @@ export async function loadLeadProfileActivity(
       binge: hot.binge,
       lastSeenAt: hot.lastSeenAt?.toISOString() ?? null,
       slaHoursOpen: hot.slaHoursOpen,
+      classification: hot.classification,
+      reactivated: hot.reactivated,
+      followUpUrgency: hot.followUpUrgency,
+      reasons: hot.reasons,
+      recommendedActions: hot.recommendedActions,
+      recentEngagement: hot.recentEngagement,
     },
     stats: {
       emails: emails.length,

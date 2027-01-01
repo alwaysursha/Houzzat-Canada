@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HandoffClient } from "@/components/agent/HandoffClient";
+import { LeadIntelligenceFollowUp } from "@/components/agent/lead-profile-v2/LeadIntelligenceFollowUp";
 import {
   DetailColumn,
   InfoRow,
@@ -232,6 +233,22 @@ export function LeadProfileV2InfoPanel({
               label="Hotness"
               value={rail ? String(rail.hot.hotness) : null}
             />
+            <InfoRow
+              label="Intelligence"
+              value={
+                rail?.hot.classification
+                  ? `${rail.hot.classification}${rail.hot.reactivated ? " · Reactivated" : ""}`
+                  : null
+              }
+            />
+            <InfoRow
+              label="Follow-up urgency"
+              value={
+                rail?.hot.followUpUrgency != null
+                  ? String(rail.hot.followUpUrgency)
+                  : null
+              }
+            />
             <InfoRow label="Search" value={savedSearchLabel} />
             <InfoRow label="Campaign" value={data.lead.adCampaign?.name} />
             <InfoRow
@@ -372,6 +389,48 @@ export function LeadProfileV2InfoPanel({
               </dd>
             </div>
           </dl>
+        </section>
+      ) : null}
+
+      {rail ? (
+        <section className="rounded-lg border border-[#e2e8f0] bg-white px-4 py-3">
+          <h3 className="mb-2 text-[13px] font-bold text-[#1e2a38]">
+            Lead Intelligence
+          </h3>
+          <p className="text-[13px] text-[#475569]">
+            Score {rail.hot.hotness}
+            {rail.hot.classification ? ` · ${rail.hot.classification}` : ""}
+            {rail.hot.reactivated ? " · Reactivated" : ""}
+          </p>
+          {rail.hot.reasons && rail.hot.reasons.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-[#475569]">
+              {rail.hot.reasons.map((reason) => (
+                <li key={reason.key}>
+                  {reason.label}
+                  {reason.points > 0 ? ` (+${reason.points})` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {rail.hot.recentEngagement && rail.hot.recentEngagement.length > 0 ? (
+            <p className="mt-2 text-[12px] text-[#64748b]">
+              Recent: {rail.hot.recentEngagement.join(" · ")}
+            </p>
+          ) : null}
+          {rail.hot.recommendedActions && rail.hot.recommendedActions.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-[12px] font-semibold text-[#1e2a38]">
+                Suggested next action
+              </p>
+              <p className="text-[12px] text-[#475569]">
+                {rail.hot.recommendedActions[0]}
+              </p>
+              <LeadIntelligenceFollowUp
+                leadId={data.lead.id}
+                action={rail.hot.recommendedActions[0]}
+              />
+            </div>
+          ) : null}
         </section>
       ) : null}
 

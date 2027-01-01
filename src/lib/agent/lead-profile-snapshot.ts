@@ -1,8 +1,8 @@
 import type { AgentOrgContext } from "@/lib/agent";
 import { buyerIntentFromSavedSearches, type BuyerIntentSnapshot } from "@/lib/agent/buyer-intent";
 import {
-  HOT_VIEW_WINDOW_MS,
-  hotnessFromSignals,
+  computeHotness,
+  serializeHotness,
   type HotnessSnapshot,
 } from "@/lib/agent/hotness";
 import {
@@ -10,6 +10,7 @@ import {
   loadPagedLeadTimeline,
   type LeadTimelinePage,
 } from "@/lib/agent/lead-profile-timeline";
+import { canUseCustomerScopedSignals } from "@/lib/agent/lead-intelligence";
 import {
   loadLeadSummary,
   type LeadProfileShell,
@@ -24,6 +25,12 @@ export type LeadProfileHot = {
   binge: boolean;
   lastSeenAt: string | null;
   slaHoursOpen: number | null;
+  classification?: "HOT" | "WARM" | "COLD" | "INSUFFICIENT";
+  reactivated?: boolean;
+  followUpUrgency?: number;
+  reasons?: Array<{ key: string; label: string; points: number }>;
+  recommendedActions?: string[];
+  recentEngagement?: string[];
 };
 
 export type LeadProfileSnapshot = LeadProfileShell & {
@@ -41,15 +48,7 @@ export type LeadProfileSnapshot = LeadProfileShell & {
 };
 
 function serializeHot(hot: HotnessSnapshot): LeadProfileHot {
-  return {
-    hotness: hot.hotness,
-    views24h: hot.views24h,
-    distinctListings24h: hot.distinctListings24h,
-    isOnline: hot.isOnline,
-    binge: hot.binge,
-    lastSeenAt: hot.lastSeenAt?.toISOString() ?? null,
-    slaHoursOpen: hot.slaHoursOpen,
-  };
+  return serializeHotness(hot);
 }
 
 async function loadFirstPaintSignals(input: {
@@ -62,90 +61,65 @@ async function loadFirstPaintSignals(input: {
   customerName: string | null;
   savedSearchQuery: unknown;
   savedSearchName: string | null;
+  workspaceId?: string | null;
+  source?: string | null;
+  inquiryTag?: string | null;
+  intent?: string | null;
+  isBuyer?: boolean | null;
+  isSeller?: boolean | null;
 }): Promise<{
   stats: LeadProfileSnapshot["stats"];
   hot: LeadProfileHot;
   lookingFor: BuyerIntentSnapshot;
   nextReminder: LeadProfileSnapshot["nextReminder"];
 }> {
-  const viewSince = new Date(Date.now() - HOT_VIEW_WINDOW_MS);
   const customerId = input.customerId;
-
-  const [
-    emailCount,
-    alertCount,
-    saveCount,
-    searchCount,
-    viewCount,
-    viewGroups,
-    lastEvent,
-    visitor,
-    nextTask,
-  ] = await Promise.all([
-    prisma.leadEmailLog.count({ where: { leadId: input.leadId } }),
-    customerId
-      ? prisma.customerAlert.count({ where: { userId: customerId } })
-      : Promise.resolve(0),
-    customerId
-      ? prisma.savedListing.count({ where: { userId: customerId } })
-      : Promise.resolve(0),
-    customerId
-      ? prisma.savedSearch.count({ where: { userId: customerId } })
-      : Promise.resolve(0),
-    customerId
-      ? prisma.listingView.count({
-          where: { userId: customerId, createdAt: { gte: viewSince } },
-        })
-      : Promise.resolve(0),
-    customerId
-      ? prisma.listingView.groupBy({
-          by: ["mlsNumber"],
-          where: { userId: customerId, createdAt: { gte: viewSince } },
-          _count: { _all: true },
-          orderBy: { _count: { mlsNumber: "desc" } },
-          take: 40,
-        })
-      : Promise.resolve([]),
-    customerId
-      ? prisma.activityEvent.findFirst({
-          where: { userId: customerId, type: { not: "HEARTBEAT" } },
-          orderBy: { createdAt: "desc" },
-          select: { createdAt: true },
-        })
-      : Promise.resolve(null),
-    customerId
-      ? prisma.siteVisitor.findFirst({
-          where: { userId: customerId },
-          orderBy: { lastSeenAt: "desc" },
-          select: { lastSeenAt: true },
-        })
-      : Promise.resolve(null),
-    prisma.agentTask.findFirst({
-      where: { leadId: input.leadId, status: "OPEN" },
-      orderBy: { dueAt: "asc" },
-      select: { title: true, dueAt: true },
-    }),
-  ]);
-
-  const lastSeenAt = [lastEvent?.createdAt, visitor?.lastSeenAt]
-    .filter((d): d is Date => Boolean(d))
-    .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
-
-  const hot = hotnessFromSignals(
-    {
-      leadId: input.leadId,
-      customerId,
-      status: input.status,
-      score: input.score,
-      createdAt: input.createdAt,
-      firstRespondedAt: input.firstRespondedAt,
-    },
-    {
-      views24h: viewCount,
-      distinctListings24h: viewGroups.length,
-      lastSeenAt,
-    },
+  const customer = customerId
+    ? await prisma.user.findUnique({
+        where: { id: customerId },
+        select: { workspaceId: true },
+      })
+    : null;
+  const allowCustomerSignals = Boolean(
+    customerId &&
+      canUseCustomerScopedSignals({
+        leadWorkspaceId: input.workspaceId,
+        customerWorkspaceId: customer?.workspaceId,
+      }),
   );
+
+  const [emailCount, alertCount, saveCount, searchCount, nextTask, hot] =
+    await Promise.all([
+      prisma.leadEmailLog.count({ where: { leadId: input.leadId } }),
+      allowCustomerSignals && customerId
+        ? prisma.customerAlert.count({ where: { userId: customerId } })
+        : Promise.resolve(0),
+      allowCustomerSignals && customerId
+        ? prisma.savedListing.count({ where: { userId: customerId } })
+        : Promise.resolve(0),
+      allowCustomerSignals && customerId
+        ? prisma.savedSearch.count({ where: { userId: customerId } })
+        : Promise.resolve(0),
+      prisma.agentTask.findFirst({
+        where: { leadId: input.leadId, status: "OPEN" },
+        orderBy: { dueAt: "asc" },
+        select: { title: true, dueAt: true },
+      }),
+      computeHotness({
+        leadId: input.leadId,
+        customerId,
+        status: input.status,
+        score: input.score,
+        createdAt: input.createdAt,
+        firstRespondedAt: input.firstRespondedAt,
+        workspaceId: input.workspaceId,
+        source: input.source,
+        inquiryTag: input.inquiryTag,
+        intent: input.intent,
+        isBuyer: input.isBuyer,
+        isSeller: input.isSeller,
+      }),
+    ]);
 
   const lookingFor = buyerIntentFromSavedSearches({
     customerName: input.customerName,
@@ -191,6 +165,11 @@ export async function loadLeadProfileSnapshot(
       customerName: shell.lead.customer?.name ?? null,
       savedSearchQuery: shell.savedSearchQuery,
       savedSearchName: shell.savedSearchLabel,
+      workspaceId: shell.lead.workspaceId,
+      source: shell.lead.source,
+      inquiryTag: shell.lead.inquiryTag,
+      isBuyer: shell.lead.customer?.isBuyer ?? null,
+      isSeller: shell.lead.customer?.isSeller ?? null,
     }),
     loadPagedLeadTimeline({
       leadId,

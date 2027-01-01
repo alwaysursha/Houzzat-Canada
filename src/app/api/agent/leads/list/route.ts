@@ -28,6 +28,8 @@ export async function GET(request: Request) {
   const pipelineParam = url.searchParams.get("pipeline")?.trim() || null;
   const onlineOnly =
     url.searchParams.get("online") === "1" || url.searchParams.get("online") === "true";
+  const intelParam = url.searchParams.get("intel")?.trim().toUpperCase() || null;
+  const prioritySort = url.searchParams.get("sort") === "priority";
 
   const pipeline =
     pipelineParam &&
@@ -74,7 +76,7 @@ export async function GET(request: Request) {
         ? { id: "__no_online_leads__" }
         : where,
     orderBy: [{ score: "desc" }, { createdAt: "desc" }],
-    take: onlineOnly ? 200 : 100,
+    take: onlineOnly ? 200 : intelParam || prioritySort ? 400 : 100,
     include: {
       customer: {
         select: {
@@ -108,6 +110,12 @@ export async function GET(request: Request) {
       score: l.score,
       createdAt: l.createdAt,
       firstRespondedAt: l.firstRespondedAt,
+      workspaceId: l.workspaceId,
+      source: l.source,
+      inquiryTag: l.inquiryTag,
+      intent: l.intent,
+      isBuyer: l.isBuyer,
+      isSeller: l.isSeller,
     })),
   );
 
@@ -152,8 +160,32 @@ export async function GET(request: Request) {
       views24h: hot?.views24h ?? 0,
       distinctListings24h: hot?.distinctListings24h ?? 0,
       lastSeenAt: hot?.lastSeenAt?.toISOString() ?? null,
+      classification: hot?.classification ?? "INSUFFICIENT",
+      reactivated: hot?.reactivated ?? false,
+      followUpUrgency: hot?.followUpUrgency ?? 0,
+      reasons: hot?.reasons ?? [],
+      recommendedActions: hot?.recommendedActions ?? [],
     };
   });
 
-  return NextResponse.json({ ok: true, leads });
+  const filtered =
+    intelParam === "REACTIVATED"
+      ? leads.filter((lead) => lead.reactivated)
+      : intelParam === "HOT" ||
+          intelParam === "WARM" ||
+          intelParam === "COLD" ||
+          intelParam === "INSUFFICIENT"
+        ? leads.filter((lead) => lead.classification === intelParam)
+        : leads;
+
+  if (url.searchParams.get("sort") === "priority") {
+    filtered.sort((a, b) => {
+      if (b.followUpUrgency !== a.followUpUrgency) {
+        return b.followUpUrgency - a.followUpUrgency;
+      }
+      return b.hotness - a.hotness;
+    });
+  }
+
+  return NextResponse.json({ ok: true, leads: filtered });
 }

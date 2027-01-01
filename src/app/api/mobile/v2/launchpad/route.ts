@@ -58,6 +58,7 @@ export async function GET(request: Request) {
         openTasks: payload.openTasks,
         onlineLeads: payload.onlineLeads,
         hotLeads: payload.hotLeads,
+        intelligence: payload.intelligence,
         contactRequested: payload.contactRequested.map((l) => ({
           id: l.id,
           source: l.source,
