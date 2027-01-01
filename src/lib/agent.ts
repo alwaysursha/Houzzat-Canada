@@ -32,6 +32,8 @@ import {
 import { resolveWorkspaceStaffContext } from "@/lib/workspace-context";
 import { readActiveWorkspaceIdFromCookies } from "@/lib/active-workspace";
 import { executeTenantAuthorityShadow } from "@/lib/tenancy/tenant-authority-shadow";
+import { enforceTechnicalSupportRequest } from "@/lib/technical-support/enforce";
+import { resolveTechnicalSupportSession } from "@/lib/technical-support/session";
 
 const agentUserSelect = {
   id: true,
@@ -76,6 +78,14 @@ export type AgentOrgContext = {
   requiresWorkspaceSelection: boolean;
   canManageWorkspace: boolean;
   readScope: CrmReadScopeMode;
+  technicalSupport?: {
+    sessionId: string;
+    staffId: string;
+    readOnly: boolean;
+    expiresAt: string;
+    workspaceName: string;
+    grants: string[];
+  } | null;
 };
 
 export { parseCrmReadScope, type CrmReadScopeMode };
@@ -91,6 +101,24 @@ export type AgentGate = {
  * Layouts use this so Admin/Agent shells can paint before brokerage work.
  */
 export const requireAgentGate = cache(async (): Promise<AgentGate | null> => {
+  const request = await buildSyntheticRequestFromHeaders();
+  if (request) {
+    const support = await resolveTechnicalSupportSession(request);
+    if (support) {
+      return {
+        user: {
+          id: support.userId,
+          email: support.email,
+          name: support.name,
+          image: null,
+          phone: null,
+          role: "AGENT",
+        },
+        isPlatformAdmin: false,
+      };
+    }
+  }
+
   const session = await auth();
   if (!session?.user?.id && !session?.user?.email) return null;
 
@@ -118,6 +146,21 @@ export const requireAgentGate = cache(async (): Promise<AgentGate | null> => {
 });
 
 export const requireAgentUser = cache(async (): Promise<AgentUser | null> => {
+  const request = await buildSyntheticRequestFromHeaders();
+  if (request) {
+    const support = await resolveTechnicalSupportSession(request);
+    if (support) {
+      return {
+        id: support.userId,
+        email: support.email,
+        name: support.name,
+        image: null,
+        phone: null,
+        role: "AGENT",
+      };
+    }
+  }
+
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -268,7 +311,15 @@ async function buildHostnameBoundAgentContext(
   request: Request,
   allowSideEffects: boolean,
 ): Promise<AgentOrgContext | null> {
-  const tenant = await tryTenantStaffContext(request, user);
+  const support = await resolveTechnicalSupportSession(request);
+  const tenant = support
+    ? {
+        workspaceId: support.workspaceId,
+        workspaceRole: "AGENT" as const,
+        canManageWorkspace: false,
+        canSeeTeamLeads: true,
+      }
+    : await tryTenantStaffContext(request, user);
   if (!tenant) return null;
 
   const brokerage = await ensureBrokerageOrganization(allowSideEffects);
@@ -282,7 +333,7 @@ async function buildHostnameBoundAgentContext(
     return null;
   }
 
-  if (allowSideEffects) {
+  if (allowSideEffects && !support) {
     scheduleWorkerSideEffect(
       healAgentSeatFlags(user.id).catch((error) => {
         console.error("[agent] seat heal failed", error);
@@ -314,13 +365,23 @@ async function buildHostnameBoundAgentContext(
     workspaceMemberStatus: "ACTIVE",
     workspaceStatus: workspaceRow.status,
     workspaceName: workspaceRow.name,
-    isWorkspaceMember: true,
+    isWorkspaceMember: !support,
     isWorkspaceCrmAllowed: true,
     hasAmbiguousWorkspaceMembership: false,
     hasMultipleWorkspaces: false,
     requiresWorkspaceSelection: false,
-    canManageWorkspace: tenant.canManageWorkspace,
+    canManageWorkspace: support ? false : tenant.canManageWorkspace,
     readScope: "workspace",
+    technicalSupport: support
+      ? {
+          sessionId: support.sessionId,
+          staffId: support.staffId,
+          readOnly: support.grants.length === 0,
+          expiresAt: support.expiresAt.toISOString(),
+          workspaceName: support.workspaceName,
+          grants: support.grants.map((grant) => grant.action),
+        }
+      : null,
   };
 }
 
@@ -335,6 +396,11 @@ export async function requireAgentContextForRequest(
   const allowSideEffects = options?.sideEffects === true;
   // Misconfigured flag pair: warn only — does not alter lead query semantics.
   warnWorkspaceCrmFlagPairingOnce();
+  try {
+    await enforceTechnicalSupportRequest(request);
+  } catch {
+    return null;
+  }
   const user = await requireAgentUser();
   if (!user) return null;
 

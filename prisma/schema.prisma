@@ -832,6 +832,10 @@ model Workspace {
   intelligentAutomationControl      IntelligentAutomationWorkspaceControl?
   intelligentAutomationRules        IntelligentAutomationRule[]
   intelligentAutomationRuns         IntelligentAutomationRun[]
+  technicalWorkspaceAccess          TechnicalWorkspaceAccess?
+  technicalSupportSessions          TechnicalSupportSession[]
+  technicalPermissionGrants         TechnicalPermissionGrant[]
+  technicalStaffWorkspaces          TechnicalStaffWorkspace[]
   /**
    * Phase 1 identity — Users whose home tenant is this workspace.
    * Nullable on User during migration; not yet enforced.
@@ -1355,6 +1359,7 @@ model User {
    * Stage 6.1 — SaaS control-plane operator identity (NOT CRM / WorkspaceMember).
    */
   platformOperator              PlatformOperator?
+  technicalStaff                TechnicalStaff?
   ownerActivations              WorkspaceOwnerActivation[]
   leadImportJobs                LeadImportJob[]                @relation("LeadImportImportedBy")
   conversationAgentReads        Conversation[]                 @relation("ConversationAgentLastReadBy")
@@ -4884,4 +4889,136 @@ model IntelligentAutomationRun {
   @@index([workspaceId, createdAt])
   @@index([workspaceId, ruleKey, createdAt])
   @@index([leadId, createdAt])
+}
+
+enum TechnicalStaffStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum TechnicalAccessScope {
+  SELECTED
+  ALL_CURRENT_AND_FUTURE
+}
+
+enum TechnicalSupportSessionStatus {
+  ACTIVE
+  ENDED
+  REVOKED
+  EXPIRED
+}
+
+/// Platform technical employee. Not a WorkspaceMember and not MASTER_ADMIN.
+model TechnicalStaff {
+  id                 String               @id @default(cuid())
+  userId             String               @unique
+  status             TechnicalStaffStatus @default(ACTIVE)
+  accessScope        TechnicalAccessScope @default(SELECTED)
+  mfaSecretEnc       String?
+  mfaEnabledAt       DateTime?
+  createdByOperatorId String?
+  disabledAt         DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workspaces         TechnicalStaffWorkspace[]
+  sessions           TechnicalSupportSession[]
+  grants             TechnicalPermissionGrant[]
+  auditEvents        TechnicalAuditEvent[]
+
+  @@index([status])
+}
+
+model TechnicalStaffWorkspace {
+  staffId     String
+  workspaceId String
+  createdAt   DateTime @default(now())
+  staff       TechnicalStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, workspaceId])
+}
+
+model TechnicalAccessGlobalControl {
+  id                 String    @id @default("global")
+  disabled           Boolean   @default(true)
+  disabledAt         DateTime?
+  disabledByOperatorId String?
+  updatedAt          DateTime  @updatedAt
+}
+
+model TechnicalWorkspaceAccess {
+  workspaceId         String    @id
+  disabled            Boolean   @default(false)
+  disabledAt          DateTime?
+  testConsumerUserId  String?
+  updatedAt           DateTime  @updatedAt
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model TechnicalSupportSession {
+  id              String                         @id @default(cuid())
+  staffId         String
+  workspaceId     String
+  hostname        String
+  reason          String
+  status          TechnicalSupportSessionStatus  @default(ACTIVE)
+  startedAt       DateTime                       @default(now())
+  expiresAt       DateTime
+  endedAt         DateTime?
+  revokedAt       DateTime?
+  lastSeenAt      DateTime                       @default(now())
+  staff           TechnicalStaff                 @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  workspace       Workspace                      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  handoffs        TechnicalSupportHandoff[]
+
+  @@index([staffId, status])
+  @@index([workspaceId, status])
+  @@index([expiresAt])
+}
+
+model TechnicalSupportHandoff {
+  id          String    @id @default(cuid())
+  sessionId   String
+  tokenHash   String    @unique
+  hostname    String
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  session     TechnicalSupportSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+model TechnicalPermissionGrant {
+  id                 String    @id @default(cuid())
+  staffId            String
+  workspaceId        String
+  action             String
+  reason             String
+  grantedByOperatorId String
+  expiresAt          DateTime
+  revokedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  staff              TechnicalStaff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, workspaceId, expiresAt])
+}
+
+model TechnicalAuditEvent {
+  id          String   @id @default(cuid())
+  staffId     String?
+  sessionId   String?
+  workspaceId String?
+  hostname    String?
+  action      String
+  summary     String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  staff       TechnicalStaff? @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([staffId, createdAt])
+  @@index([workspaceId, createdAt])
 }

@@ -9,6 +9,7 @@ import {
   signActiveWorkspaceId,
 } from "@/lib/active-workspace";
 import { requireAgentUser } from "@/lib/agent";
+import { resolveTechnicalSupportSession } from "@/lib/technical-support/session";
 import { buildSyntheticRequestFromHeaders } from "@/lib/tenancy/auth-origin";
 import {
   shouldUseHostnameBoundStaffContext,
@@ -86,6 +87,9 @@ const selectSchema = z.object({
 
 /** Set server-trusted active Workspace (signed httpOnly cookie). */
 export async function POST(request: Request) {
+  if (await resolveTechnicalSupportSession(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const user = await requireAgentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -133,6 +137,9 @@ export async function POST(request: Request) {
 
 /** Clear active Workspace selection (forces chooser for multi-membership users). */
 export async function DELETE(request: Request) {
+  if (await resolveTechnicalSupportSession(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const user = await requireAgentUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

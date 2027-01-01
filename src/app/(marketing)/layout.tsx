@@ -80,6 +80,10 @@ import { resolvePlatformSuspendedHost } from "@/lib/platform/status/resolve-susp
 import {
   PlatformSuspendedPage,
 } from "@/components/platform/status/PlatformSuspendedPage";
+import { TechnicalSupportBannerSlot } from "@/components/technical-support/TechnicalSupportBannerSlot";
+import { TechnicalReadOnlyGuard } from "@/components/technical-support/TechnicalReadOnlyGuard";
+import { buildSyntheticRequestFromHeaders } from "@/lib/tenancy/auth-origin";
+import { resolveTechnicalSupportSession } from "@/lib/technical-support/session";
 import { PlatformMarketingFooter } from "@/components/platform/public/PlatformMarketingFooter";
 import { PlatformMarketingHeader } from "@/components/platform/public/PlatformMarketingHeader";
 import { isHouzzatProOwnedChromeRequest } from "@/lib/platform/public/public-site-paths";
@@ -259,6 +263,10 @@ export default async function MarketingLayout({
   if (!chromeBrand) {
     notFound();
   }
+  const supportRequest = await buildSyntheticRequestFromHeaders();
+  const technicalSupport = supportRequest
+    ? await resolveTechnicalSupportSession(supportRequest)
+    : null;
 
   const inventoryMode = await readWorkspaceListingInventoryMode(tenancy.workspaceId);
   const demoWebsite = demoInventoryAllowed({
@@ -317,6 +325,8 @@ export default async function MarketingLayout({
               : ""
           }${signaturePortal ? ` ${signaturePortalFonts} bg-[#F7F5F2]` : ""}`}
         >
+          <TechnicalSupportBannerSlot />
+          <TechnicalReadOnlyGuard />
           {demoWebsite ? (
             <p className="border-b border-amber-200/80 bg-amber-50 px-4 py-1.5 text-center text-[11px] font-medium tracking-wide text-amber-950">
               {DEMO_WEBSITE_NOTICE}
@@ -348,14 +358,18 @@ export default async function MarketingLayout({
               )}
             />
           )}
-          <AdsTrackingPixels
-            ga4MeasurementId={tracking.ga4MeasurementId}
-            googleAdsId={tracking.googleAdsId}
-            metaPixelId={tracking.metaPixelId}
-          />
-          <Suspense fallback={null}>
-            <UtmCapture />
-          </Suspense>
+          {technicalSupport ? null : (
+            <>
+              <AdsTrackingPixels
+                ga4MeasurementId={tracking.ga4MeasurementId}
+                googleAdsId={tracking.googleAdsId}
+                metaPixelId={tracking.metaPixelId}
+              />
+              <Suspense fallback={null}>
+                <UtmCapture />
+              </Suspense>
+            </>
+          )}
           <Suspense fallback={null}>
             <MarketingChromeGate>
               {agentSignature && agentSignatureView ? (

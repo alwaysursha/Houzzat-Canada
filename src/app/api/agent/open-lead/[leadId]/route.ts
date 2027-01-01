@@ -12,6 +12,8 @@ import { SITE_URL } from "@/lib/constants";
 import { isActiveHostnameBoundReadMode } from "@/lib/crm-read-scope";
 import { resolveOpenLeadHandoff } from "@/lib/open-lead-handoff";
 import { tryTenantStaffContext } from "@/lib/tenancy/tenant-staff-context";
+import { resolveTechnicalSupportSession } from "@/lib/technical-support/session";
+import { prisma } from "@/lib/prisma";
 
 function deskRedirect(leadId: string) {
   return NextResponse.redirect(
@@ -37,9 +39,21 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ leadId: string }> },
 ) {
+  const { leadId } = await context.params;
+  const support = await resolveTechnicalSupportSession(request);
+  if (support) {
+    const lead = await prisma.lead.findFirst({
+      where: { id: leadId, workspaceId: support.workspaceId },
+      select: { id: true },
+    });
+    if (!lead) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    return deskRedirect(lead.id);
+  }
+
   const user = await requireAgentUser();
   if (!user) {
-    const { leadId } = await context.params;
     const signIn = new URL("/pro/sign-in", SITE_URL);
     signIn.searchParams.set(
       "callbackUrl",
@@ -48,7 +62,6 @@ export async function GET(
     return NextResponse.redirect(signIn, 303);
   }
 
-  const { leadId } = await context.params;
   const cookieWorkspaceId = await readActiveWorkspaceIdFromCookies();
   const handoff = await resolveOpenLeadHandoff({
     userId: user.id,
@@ -91,6 +104,10 @@ export async function POST(
 ) {
   if (!isTrustedStaffMutationOriginForRequest(request)) {
     return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  }
+
+  if (await resolveTechnicalSupportSession(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const user = await requireAgentUser();

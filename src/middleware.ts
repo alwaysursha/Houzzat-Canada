@@ -90,6 +90,7 @@ function isComingSoonBypass(pathname: string) {
   if (pathname.startsWith("/admin")) return true;
   if (pathname.startsWith("/platform")) return true;
   if (pathname === "/support") return true;
+  if (pathname.startsWith("/technical")) return true;
   if (pathname === "/book-a-demo") return true;
   if (pathname.startsWith("/subscribe/")) return true;
   if (pathname.startsWith("/agent")) return true;
@@ -244,7 +245,25 @@ export default auth((request) => {
     }
   }
 
+  if (pathname.startsWith("/technical")) {
+    const supportCookie = request.cookies.get("hz_tech_support")?.value;
+    if (!supportCookie) {
+      return redirectToSignIn(request, pathname, { pro: true });
+    }
+    return withStagingRobots(request, NextResponse.next());
+  }
+
   if (pathname.startsWith("/agent")) {
+    const supportCookie = request.cookies.get("hz_tech_support")?.value;
+    if (!session?.user && !supportCookie) {
+      const callback = `${pathname}${request.nextUrl.search}`;
+      return redirectToSignIn(request, callback, {
+        pro: shellHint === "houzzatpro",
+      });
+    }
+    if (supportCookie) {
+      return withStagingRobots(request, NextResponse.next());
+    }
     if (!session?.user) {
       const callback = `${pathname}${request.nextUrl.search}`;
       return redirectToSignIn(request, callback, {

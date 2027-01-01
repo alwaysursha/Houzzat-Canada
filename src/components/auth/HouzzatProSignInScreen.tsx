@@ -74,6 +74,18 @@ function HouzzatProSignInInner() {
         hardGo(sanitizeStaffCallbackPath(callbackUrl, "/platform"));
         return;
       }
+      const technical = await fetch("/api/technical/status", {
+        cache: "no-store",
+      }).catch(() => null);
+      if (technical?.ok) {
+        const body = (await technical.json().catch(() => null)) as {
+          technicalStaff?: boolean;
+        } | null;
+        if (body?.technicalStaff) {
+          hardGo("/pro/technical");
+          return;
+        }
+      }
       const me = await fetch("/api/me", { cache: "no-store" }).catch(() => null);
       if (!me?.ok) return;
       setBootstrapping(true);
