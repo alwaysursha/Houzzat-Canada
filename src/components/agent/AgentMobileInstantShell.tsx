@@ -238,6 +238,38 @@ export function AgentMobileInstantShell({
 
                 {/* Contact Requested Panel */}
                 <ContactRequestedPanel leads={launchpadData.contactRequested || []} />
+
+                {(launchpadData.opportunities || []).length > 0 ? (
+                  <section className="rounded-xl border border-slate-200 bg-white p-3">
+                    <h2 className="text-sm font-bold text-ink">Intelligent Opportunities</h2>
+                    <ul className="mt-2 space-y-2">
+                      {(launchpadData.opportunities || []).slice(0, 5).map(
+                        (row: {
+                          id: string;
+                          leadId: string;
+                          leadName: string;
+                          propertyLabel: string | null;
+                          reason: string;
+                          recommendedAction: string;
+                        }) => (
+                          <li key={row.id}>
+                            <a
+                              href={`/agent/leads?lead=${row.leadId}`}
+                              className="block rounded-lg border border-slate-200 px-3 py-2"
+                            >
+                              <strong className="block text-sm text-ink">{row.leadName}</strong>
+                              <span className="block text-xs text-ink/70">
+                                {row.propertyLabel ?? "Lead follow-up"}
+                              </span>
+                              <span className="block text-xs text-ink/60">{row.reason}</span>
+                              <span className="block text-xs text-canopy">{row.recommendedAction}</span>
+                            </a>
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  </section>
+                ) : null}
               </>
             ) : (
               <div className="space-y-3 py-8 text-center">

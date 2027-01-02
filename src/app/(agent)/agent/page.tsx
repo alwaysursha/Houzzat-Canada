@@ -16,6 +16,7 @@ import {
   loadLaunchpadOnlineLeads,
   loadLaunchpadUnreadMessages,
 } from "@/lib/agent/launchpad-deferred";
+import { loadLaunchpadOpportunities } from "@/lib/agent/load-launchpad-opportunities";
 import {
   agentTaskTenantWhere,
   leadWhereForDesk,
@@ -154,6 +155,7 @@ export default async function AgentLaunchpadPage() {
     online,
     hot,
     intelligence,
+    opportunities,
     unread,
     activity,
   ] = await Promise.all([
@@ -230,6 +232,7 @@ export default async function AgentLaunchpadPage() {
     loadLaunchpadOnlineLeads({ ctx, deskView, focusAgentId }),
     loadLaunchpadHotLeads(ctx, focusAgentId),
     loadLaunchpadLeadIntelligence(ctx, focusAgentId),
+    loadLaunchpadOpportunities({ ctx, focusAgentId }),
     loadLaunchpadUnreadMessages(ctx),
     loadDeskActivityFeed({ ctx, take: 12, deskAgentId: focusAgentId }),
   ]);
@@ -408,6 +411,7 @@ export default async function AgentLaunchpadPage() {
         }))}
         upcoming={upcoming}
         intelligence={intelligence}
+        opportunities={opportunities}
         activity={activity.map((item) => ({
           id: item.id,
           category: item.category,

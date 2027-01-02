@@ -38,6 +38,7 @@ import { useLeadProfileV2EngagementOverview } from "@/components/agent/lead-prof
 import { useLeadProfileV2AreaMonitors } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2AreaMonitors";
 import { useLeadProfileV2ListingNotes } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2ListingNotes";
 import { useLeadProfileV2LookingFor } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2LookingFor";
+import { useLeadProfileV2PropertyMatching } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2PropertyMatching";
 import { useLeadProfileV2NextReminder } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2NextReminder";
 import { useLeadProfileV2RoutePlanner } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2RoutePlanner";
 import { useLeadProfileV2PropertyWatches } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2PropertyWatches";
@@ -183,6 +184,11 @@ function LeadProfileV2HostContent({
     session,
     leadId,
     data != null && data.lead.id === leadId,
+  );
+  const matchingResource = useLeadProfileV2PropertyMatching(
+    session,
+    leadId,
+    data != null && data.lead.id === leadId && tab === "info",
   );
   const reloadLookingFor = lookingForResource.reload;
   const nextReminderResource = useLeadProfileV2NextReminder(
@@ -718,6 +724,12 @@ function LeadProfileV2HostContent({
             }
             profileFlagPending={profileFlagPending}
             onTimeframe={(next) => void setPurchaseTimeframe(next)}
+            matching={matchingResource.panel}
+            matchingLoading={matchingResource.loading}
+            matchingError={matchingResource.error}
+            onComposeEmail={onComposeEmail}
+            onOpenChat={onOpenCrmSms}
+            onPlanViewing={() => setTab("engagement")}
           />
         );
       case "activity":

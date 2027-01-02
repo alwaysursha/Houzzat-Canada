@@ -28,6 +28,10 @@ import {
 } from "lucide-react";
 import type { DeskActivityCategory } from "@/lib/agent/desk-activity";
 import { cn } from "@/lib/utils";
+import {
+  opportunityKindLabel,
+  type LeadOpportunity,
+} from "@/lib/agent/lead-opportunities";
 import styles from "./launchpad-board.module.css";
 
 export type LaunchpadBoardLead = {
@@ -251,6 +255,7 @@ export function LaunchpadBoard({
   upcoming,
   activity,
   intelligence,
+  opportunities = [],
 }: {
   dateLabel: string;
   dateTime: string;
@@ -273,6 +278,7 @@ export function LaunchpadBoard({
   upcoming: LaunchpadBoardEvent[];
   activity: LaunchpadBoardActivity[];
   intelligence: LaunchpadBoardIntelligence;
+  opportunities?: LeadOpportunity[];
 }) {
   const mobile = useMobileBoard();
   const [desktopOpen, setDesktopOpen] = useState<Record<ModuleId, boolean>>(DESKTOP_MODULES);
@@ -499,6 +505,33 @@ export function LaunchpadBoard({
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      <section className={styles.opportunities} aria-labelledby="launchpad-opportunities">
+        <div className={styles.intelligenceHead}>
+          <h2 id="launchpad-opportunities">Intelligent Opportunities</h2>
+        </div>
+        {opportunities.length === 0 ? (
+          <p className={styles.intelligenceEmpty}>No matching opportunities right now.</p>
+        ) : (
+          <ul className={styles.opportunityList}>
+            {opportunities.map((row) => (
+              <li key={row.id}>
+                <Link href={`/agent/leads?lead=${row.leadId}`}>
+                  <span className={styles.opportunityKind}>
+                    {opportunityKindLabel(row.kind)}
+                  </span>
+                  <strong>{row.leadName}</strong>
+                  <span>{row.propertyLabel ?? "Lead follow-up"}</span>
+                  <small>
+                    {row.reason} · {new Date(row.recencyAt).toLocaleString("en-CA")}
+                  </small>
+                  <em>{row.recommendedAction}</em>
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
       </section>

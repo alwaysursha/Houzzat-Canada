@@ -307,6 +307,51 @@
   color: #1d4f86;
 }
 
+.opportunities {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+
+.opportunityList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.opportunityList a {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  background: var(--subtle);
+}
+
+.opportunityKind {
+  color: var(--jade);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.opportunityList strong {
+  font-size: 13px;
+}
+
+.opportunityList span,
+.opportunityList small,
+.opportunityList em {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
 .intelligenceBadgeInsufficient {
   background: #eef2f6;
   color: #546479;

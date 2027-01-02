@@ -22,9 +22,28 @@ function read(path: string) {
 }
 
 function testDefaultsDisabledAndVerified() {
-  assert.equal(INTELLIGENT_AUTOMATION_DEFAULTS.length, 9);
+  assert.equal(INTELLIGENT_AUTOMATION_DEFAULTS.length, 13);
+  for (const key of [
+    "new_high_match",
+    "price_reduction_interest",
+    "high_intent_reactivation",
+    "property_specific_follow_up",
+  ]) {
+    const rule = INTELLIGENT_AUTOMATION_DEFAULTS.find((item) => item.key === key);
+    assert.ok(rule);
+    assert.equal(rule?.notifyStaff, true);
+    assert.equal(rule?.createTask, true);
+    assert.equal(rule?.serviceFlow, false);
+  }
+  const notifyKeys = new Set([
+    "daily_priority_summary",
+    "new_high_match",
+    "price_reduction_interest",
+    "high_intent_reactivation",
+    "property_specific_follow_up",
+  ]);
   for (const rule of INTELLIGENT_AUTOMATION_DEFAULTS) {
-    assert.equal(rule.notifyStaff, rule.key === "daily_priority_summary");
+    assert.equal(rule.notifyStaff, notifyKeys.has(rule.key));
   }
   const hot = INTELLIGENT_AUTOMATION_DEFAULTS.find(
     (rule) => rule.key === "hot_threshold",

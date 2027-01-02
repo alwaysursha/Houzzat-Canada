@@ -54,6 +54,15 @@ export function PlatformMarketingAdmin() {
       status: string;
       summary: string;
     }>;
+    health?: {
+      failedLast7d: number;
+      confirmedPreferenceCount: number;
+      phase3Runs: Array<{
+        ruleKey: string;
+        status: string;
+        _count: { _all: number };
+      }>;
+    };
   } | null>(null);
   const [library, setLibrary] = useState<LibraryPayload | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
@@ -180,6 +189,27 @@ export function PlatformMarketingAdmin() {
               {workspace.paused ? " · paused" : ""} · {workspace.runCount} runs
             </li>
           ))}
+        </ul>
+        <p className="mt-3 text-xs text-slate-400">
+          Failed runs in 7 days: {automation?.health?.failedLast7d ?? 0}. Confirmed
+          buyer preferences: {automation?.health?.confirmedPreferenceCount ?? 0}.
+        </p>
+        <ul className="mt-2 space-y-1 text-xs text-slate-300">
+          {(automation?.health?.phase3Runs ?? []).map((row) => (
+            <li key={`${row.ruleKey}:${row.status}`}>
+              {row.ruleKey}: {row.status} · {row._count._all}
+            </li>
+          ))}
+        </ul>
+        <ul className="mt-2 space-y-1 text-xs text-slate-400">
+          {(automation?.recent ?? [])
+            .filter((row) => row.status === "FAILED")
+            .slice(0, 8)
+            .map((row) => (
+              <li key={row.id}>
+                {row.ruleKey}: {row.summary}
+              </li>
+            ))}
         </ul>
       </PlatformPanel>
       <div className="mt-6">

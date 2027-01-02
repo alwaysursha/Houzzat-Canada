@@ -16,6 +16,8 @@ import {
   type LaunchpadLeadIntelligence,
   type LaunchpadUnreadMessage,
 } from "@/lib/agent/launchpad-deferred";
+import { loadLaunchpadOpportunities } from "@/lib/agent/load-launchpad-opportunities";
+import type { LeadOpportunity } from "@/lib/agent/lead-opportunities";
 import {
   agentTaskTenantWhere,
   leadWhereForDesk,
@@ -80,6 +82,7 @@ export type LaunchpadPayload = {
     meta?: string | null;
   }>;
   intelligence: LaunchpadLeadIntelligence;
+  opportunities: LeadOpportunity[];
   unreadMessageCount: number;
   unreadConversationCount: number;
   unreadMessages: LaunchpadUnreadMessage[];
@@ -157,6 +160,7 @@ export async function loadLaunchpadPayload(
     onlineLeads,
     hot,
     intelligence,
+    opportunities,
     unread,
     contactRequested,
   ] = await Promise.all([
@@ -236,6 +240,7 @@ export async function loadLaunchpadPayload(
     loadLaunchpadOnlineLeads({ ctx, deskView, focusAgentId }),
     loadLaunchpadHotLeads(ctx),
     loadLaunchpadLeadIntelligence(ctx, focusAgentId),
+    loadLaunchpadOpportunities({ ctx, focusAgentId }),
     loadLaunchpadUnreadMessages(ctx),
     loadLaunchpadContactRequested({ ctx, focusAgentId }),
   ]);
@@ -280,6 +285,7 @@ export async function loadLaunchpadPayload(
     hotCount: hot.hotCount,
     hotLeads: hot.hotLeads,
     intelligence,
+    opportunities,
     unreadMessageCount: unread.unreadMessageCount,
     unreadConversationCount: unread.unreadConversationCount,
     unreadMessages: unread.messages,
