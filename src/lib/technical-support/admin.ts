@@ -135,6 +135,59 @@ export async function createTechnicalStaffAccount(input: {
   return staff;
 }
 
+export async function resetTechnicalStaffMfa(input: {
+  staffId: string;
+  confirmReset: boolean;
+  operatorId: string;
+}) {
+  if (input.confirmReset !== true) {
+    throw new TechnicalAccessAdminError(
+      "Confirm MFA reset before continuing",
+      400,
+      "MFA_RESET_CONFIRMATION_REQUIRED",
+    );
+  }
+  const staff = await prisma.technicalStaff.findUnique({
+    where: { id: input.staffId },
+    select: { id: true },
+  });
+  if (!staff) {
+    throw new TechnicalAccessAdminError(
+      "Technical staff not found",
+      404,
+      "STAFF_NOT_FOUND",
+    );
+  }
+  await prisma.$transaction([
+    prisma.technicalStaff.update({
+      where: { id: staff.id },
+      data: { mfaSecretEnc: null, mfaEnabledAt: null },
+    }),
+    prisma.technicalSupportSession.updateMany({
+      where: { staffId: staff.id, status: "ACTIVE" },
+      data: { status: "REVOKED", revokedAt: new Date() },
+    }),
+    prisma.technicalPermissionGrant.updateMany({
+      where: { staffId: staff.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
+  await writePlatformAuditEvent({
+    actorOperatorId: input.operatorId,
+    actorType: "OPERATOR",
+    action: "technical_staff_mfa_reset",
+    entityType: "TechnicalStaff",
+    entityId: staff.id,
+    summary: "Technical staff MFA reset",
+  });
+  await writeTechnicalAuditEvent({
+    staffId: staff.id,
+    action: "mfa_reset",
+    summary: "Master Admin reset technical staff MFA",
+  });
+  return { ok: true as const };
+}
+
 export async function setTechnicalStaffDisabled(input: {
   staffId: string;
   disabled: boolean;

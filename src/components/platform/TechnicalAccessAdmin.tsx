@@ -391,6 +391,23 @@ export function TechnicalAccessAdmin() {
                     >
                       {staff.status === "ACTIVE" ? "Disable" : "Enable"}
                     </button>
+                    <button
+                      type="button"
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs"
+                      onClick={() => {
+                        const confirmed = window.confirm(
+                          `Reset MFA for ${staff.email}? This revokes active support sessions and requires authenticator setup again.`,
+                        );
+                        if (!confirmed) return;
+                        void post({
+                          action: "reset_mfa",
+                          staffId: staff.id,
+                          confirmReset: true,
+                        });
+                      }}
+                    >
+                      Reset MFA
+                    </button>
                   </div>
                   <StaffWorkspaceAccessEditor
                     key={`${staff.id}:${staff.accessScope}:${staff.workspaceIds.join(",")}`}

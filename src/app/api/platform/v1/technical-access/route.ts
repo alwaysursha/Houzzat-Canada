@@ -6,6 +6,7 @@ import {
   listTechnicalStaffDirectory,
   revokeTechnicalPermission,
   revokeTechnicalSession,
+  resetTechnicalStaffMfa,
   setTechnicalGlobalDisabled,
   setTechnicalStaffAccess,
   setTechnicalStaffDisabled,
@@ -59,6 +60,19 @@ export async function POST(request: Request) {
           disabled: Boolean(body?.disabled),
           operatorId: operator.operatorId,
         });
+      case "reset_mfa":
+        try {
+          return await resetTechnicalStaffMfa({
+            staffId: String(body?.staffId ?? ""),
+            confirmReset: body?.confirmReset === true,
+            operatorId: operator.operatorId,
+          });
+        } catch (error) {
+          if (error instanceof TechnicalAccessAdminError) {
+            throw new PlatformApiError(error.message, error.status, error.code);
+          }
+          throw error;
+        }
       case "set_access":
         try {
           await setTechnicalStaffAccess({
