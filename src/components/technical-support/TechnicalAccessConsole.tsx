@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { TechnicalMfaQr } from "@/components/technical-support/TechnicalMfaQr";
 
 type WorkspaceRow = {
   id: string;
@@ -23,11 +24,14 @@ export function TechnicalAccessConsole({
   globalDisabled: boolean;
 }) {
   const [secret, setSecret] = useState<string | null>(null);
+  const [otpauth, setOtpauth] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [workspaces, setWorkspaces] = useState<WorkspaceRow[]>([]);
   const [ready, setReady] = useState(mfaVerified);
+  const [enrolled, setEnrolled] = useState(mfaEnabled);
 
   useEffect(() => {
     if (!ready) return;
@@ -46,12 +50,27 @@ export function TechnicalAccessConsole({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "enroll" }),
     });
-    const body = (await res.json()) as { secret?: string; error?: string };
-    if (!res.ok || !body.secret) {
+    const body = (await res.json()) as {
+      secret?: string;
+      otpauth?: string;
+      error?: string;
+    };
+    if (!res.ok || !body.secret || !body.otpauth) {
       setError(body.error ?? "Unable to start MFA enrollment.");
       return;
     }
     setSecret(body.secret);
+    setOtpauth(body.otpauth);
+  }
+
+  async function copySecret() {
+    if (!secret) return;
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopied(true);
+    } catch {
+      setError("Unable to copy the setup key.");
+    }
   }
 
   async function verify() {
@@ -66,6 +85,11 @@ export function TechnicalAccessConsole({
       setError(body.error ?? "Invalid authentication code.");
       return;
     }
+    setSecret(null);
+    setOtpauth(null);
+    setCopied(false);
+    setCode("");
+    setEnrolled(true);
     setReady(true);
   }
 
@@ -105,19 +129,44 @@ export function TechnicalAccessConsole({
             <p className="mt-2 text-sm text-ink/70">
               Technical access requires an authenticator code for this account.
             </p>
-            {!mfaEnabled && !secret ? (
-              <button
-                type="button"
-                onClick={() => void enroll()}
-                className="mt-4 rounded-lg bg-ink px-4 py-2 text-sm text-white"
-              >
-                Set up authenticator
-              </button>
+            {!enrolled && !secret ? (
+              <div className="mt-4 space-y-3 text-sm text-ink/80">
+                <ol className="list-decimal space-y-1 pl-5">
+                  <li>Install Google Authenticator or Microsoft Authenticator.</li>
+                  <li>Start setup, then scan the QR code or enter the setup key.</li>
+                  <li>Enter the 6-digit code from the authenticator app.</li>
+                </ol>
+                <button
+                  type="button"
+                  onClick={() => void enroll()}
+                  className="rounded-lg bg-ink px-4 py-2 text-sm text-white"
+                >
+                  Set up authenticator
+                </button>
+              </div>
             ) : null}
-            {secret ? (
-              <p className="mt-4 break-all rounded-lg bg-mist p-3 font-mono text-xs">
-                {secret}
-              </p>
+            {secret && otpauth ? (
+              <div className="mt-4 space-y-4">
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-ink/80">
+                  <li>Open Google Authenticator or Microsoft Authenticator.</li>
+                  <li>Scan this QR code, or choose manual entry and paste the setup key.</li>
+                  <li>Enter the 6-digit code below to finish enrollment.</li>
+                </ol>
+                <TechnicalMfaQr value={otpauth} />
+                <div>
+                  <p className="text-sm font-medium">Manual setup key</p>
+                  <p className="mt-1 break-all rounded-lg bg-mist p-3 font-mono text-xs">
+                    {secret}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void copySecret()}
+                    className="mt-2 rounded-lg border border-line px-3 py-2 text-sm"
+                  >
+                    {copied ? "Copied" : "Copy setup key"}
+                  </button>
+                </div>
+              </div>
             ) : null}
             <label className="mt-4 block text-sm">
               Authentication code
