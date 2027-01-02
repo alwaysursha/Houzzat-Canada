@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { HandoffClient } from "@/components/agent/HandoffClient";
 import { LeadIntelligenceFollowUp } from "@/components/agent/lead-profile-v2/LeadIntelligenceFollowUp";
+import { SmartPropertyMatchingPanel } from "@/components/agent/lead-profile-v2/SmartPropertyMatchingPanel";
+import type { LeadPropertyMatchingPanel } from "@/lib/agent/load-lead-property-matching";
 import {
   DetailColumn,
   InfoRow,
@@ -37,12 +39,24 @@ export function LeadProfileV2InfoPanel({
   savedSearchLabel,
   profileFlagPending,
   onTimeframe,
+  matching,
+  matchingLoading,
+  matchingError,
+  onComposeEmail,
+  onOpenChat,
+  onPlanViewing,
 }: {
   data: LeadProfileV2Shell;
   rail: LeadProfileV2RailPanel | null;
   savedSearchLabel: string | null;
   profileFlagPending: "buyer" | "seller" | "timeframe" | null;
   onTimeframe: (next: PurchaseTimeframeValue | null) => void;
+  matching: LeadPropertyMatchingPanel | null;
+  matchingLoading: boolean;
+  matchingError: boolean;
+  onComposeEmail: () => void;
+  onOpenChat: () => void;
+  onPlanViewing: () => void;
 }) {
   const acquisition = data.lead.acquisition;
   const formatWhen = (iso: string | null | undefined) => {
@@ -433,6 +447,17 @@ export function LeadProfileV2InfoPanel({
           ) : null}
         </section>
       ) : null}
+
+      <SmartPropertyMatchingPanel
+        leadId={data.lead.id}
+        panel={matching}
+        loading={matchingLoading}
+        error={matchingError}
+        consented={data.permissions.consented}
+        onComposeEmail={onComposeEmail}
+        onOpenChat={onOpenChat}
+        onPlanViewing={onPlanViewing}
+      />
 
       <section className="rounded-lg border border-[#e2e8f0] bg-white px-4 py-3">
         <h3 className="mb-3 text-[13px] font-bold text-[#1e2a38]">

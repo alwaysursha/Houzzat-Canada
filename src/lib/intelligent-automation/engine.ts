@@ -2,6 +2,7 @@ import { hostname } from "node:os";
 import { Prisma } from "@prisma/client";
 import { computeHotnessMap } from "@/lib/agent/hotness";
 import { INTELLIGENCE_HOT_MIN } from "@/lib/agent/lead-intelligence";
+import { loadWorkspaceMatchingOpportunities } from "@/lib/agent/load-launchpad-opportunities";
 import { openLeadHandoffHref } from "@/lib/agent/lead-profile-query";
 import { recordLeadActivityOnce } from "@/lib/crm/record-lead-activity";
 import {
@@ -540,6 +541,60 @@ async function collectCandidates(input: {
           href: "/agent",
         }),
       );
+    }
+    case "new_high_match":
+    case "price_reduction_interest":
+    case "high_intent_reactivation":
+    case "property_specific_follow_up": {
+      const opportunities = await loadWorkspaceMatchingOpportunities(
+        input.workspaceId,
+      );
+      const kind =
+        ruleKey === "new_high_match"
+          ? "NEW_HIGH_MATCH"
+          : ruleKey === "price_reduction_interest"
+            ? "PRICE_REDUCTION"
+            : ruleKey === "high_intent_reactivation"
+              ? "REACTIVATED_HIGH_INTENT"
+              : null;
+      const filtered = opportunities.filter((row) => {
+        if (kind) return row.kind === kind;
+        return row.kind === "REPEAT_INTEREST" || row.kind === "VIEWING_FOLLOW_UP";
+      });
+      const leadIds = [
+        ...new Set(filtered.map((row) => row.leadId)),
+      ].slice(0, CANDIDATE_BATCH);
+      if (leadIds.length === 0) return [];
+      const leads = await prisma.lead.findMany({
+        where: { workspaceId: input.workspaceId, id: { in: leadIds } },
+        select: leadSelect,
+      });
+      const byId = new Map(leads.map((lead) => [lead.id, lead]));
+      return filtered.slice(0, CANDIDATE_BATCH).flatMap((row) => {
+        const lead = byId.get(row.leadId);
+        if (!lead) return [];
+        const triggerAt = new Date(row.recencyAt);
+        if (
+          !triggerIsAfterActivation({
+            triggerAt,
+            activatedAt: input.activatedAt,
+          })
+        ) {
+          return [];
+        }
+        return [
+          {
+            ruleKey,
+            leadId: lead.id,
+            agentId: lead.assignedAgentId,
+            triggerAt,
+            stamp: `${row.kind}:${row.mlsNumber ?? "lead"}`,
+            title: `${row.recommendedAction}: ${leadName(lead)}`,
+            reason: row.reason,
+            href: openLeadHandoffHref(lead.id),
+          },
+        ];
+      });
     }
     default: {
       const _exhaustive: never = ruleKey;

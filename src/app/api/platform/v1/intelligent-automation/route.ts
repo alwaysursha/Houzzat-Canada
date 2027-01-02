@@ -11,33 +11,50 @@ export const runtime = "nodejs";
 
 export async function GET() {
   return runPlatformRouteWithOperator(async () => {
-    const [global, workspaces, recent] = await Promise.all([
-      readIntelligentAutomationGlobalControl(),
-      prisma.workspace.findMany({
-        where: { status: { in: ["ACTIVE", "TRIAL"] } },
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          intelligentAutomationControl: true,
-          _count: { select: { intelligentAutomationRuns: true } },
-        },
-        orderBy: { name: "asc" },
-      }),
-      prisma.intelligentAutomationRun.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 40,
-        select: {
-          id: true,
-          workspaceId: true,
-          ruleKey: true,
-          status: true,
-          skipReason: true,
-          summary: true,
-          createdAt: true,
-        },
-      }),
-    ]);
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const phase3Keys = [
+      "new_high_match",
+      "price_reduction_interest",
+      "high_intent_reactivation",
+      "property_specific_follow_up",
+    ];
+    const [global, workspaces, recent, failedCount, phase3Runs, confirmedPrefs] =
+      await Promise.all([
+        readIntelligentAutomationGlobalControl(),
+        prisma.workspace.findMany({
+          where: { status: { in: ["ACTIVE", "TRIAL"] } },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            intelligentAutomationControl: true,
+            _count: { select: { intelligentAutomationRuns: true } },
+          },
+          orderBy: { name: "asc" },
+        }),
+        prisma.intelligentAutomationRun.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 40,
+          select: {
+            id: true,
+            workspaceId: true,
+            ruleKey: true,
+            status: true,
+            skipReason: true,
+            summary: true,
+            createdAt: true,
+          },
+        }),
+        prisma.intelligentAutomationRun.count({
+          where: { status: "FAILED", createdAt: { gte: since } },
+        }),
+        prisma.intelligentAutomationRun.groupBy({
+          by: ["ruleKey", "status"],
+          where: { ruleKey: { in: phase3Keys }, createdAt: { gte: since } },
+          _count: { _all: true },
+        }),
+        prisma.buyerConfirmedPreference.count(),
+      ]);
     return {
       global,
       workspaces: workspaces.map((workspace) => ({
@@ -49,6 +66,11 @@ export async function GET() {
         runCount: workspace._count.intelligentAutomationRuns,
       })),
       recent,
+      health: {
+        failedLast7d: failedCount,
+        confirmedPreferenceCount: confirmedPrefs,
+        phase3Runs,
+      },
     };
   });
 }
