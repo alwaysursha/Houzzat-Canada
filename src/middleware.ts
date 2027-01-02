@@ -245,6 +245,17 @@ export default auth((request) => {
     }
   }
 
+  if (
+    pathname === "/pro/technical" ||
+    (pathname.startsWith("/pro/technical/") &&
+      pathname !== "/pro/technical/sign-in" &&
+      !pathname.startsWith("/pro/technical/sign-in/"))
+  ) {
+    if (!session?.user) {
+      return redirectToPath(request, "/pro/technical/sign-in");
+    }
+  }
+
   if (pathname.startsWith("/technical")) {
     const supportCookie = request.cookies.get("hz_tech_support")?.value;
     if (!supportCookie) {

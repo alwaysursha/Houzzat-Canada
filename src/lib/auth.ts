@@ -16,7 +16,14 @@ import {
 import { recordActivityEvent } from "@/lib/analytics/record-activity";
 import { emailAccessProvider } from "@/lib/auth/email-access-provider";
 import { EMAIL_ACCESS_PROVIDER_ID } from "@/lib/auth/email-access-policy";
+import { technicalStaffProvider } from "@/lib/auth/technical-staff-provider";
 import { mobileWorkspaceHandoffProvider } from "@/lib/auth/mobile-handoff-provider";
+import {
+  TECHNICAL_STAFF_PROVIDER_ID,
+  userIsTechnicalStaff,
+} from "@/lib/technical-support/credentials";
+import { isTechnicalStaffAuthHost } from "@/lib/technical-support/staff-auth";
+import { loadActiveTechnicalStaffForUser } from "@/lib/technical-support/session";
 import {
   authorizeEmailVerificationToken,
 } from "@/lib/auth/verify-email-provider";
@@ -333,6 +340,7 @@ const providers: Provider[] = [
     },
   }),
   emailAccessProvider,
+  technicalStaffProvider,
   mobileWorkspaceHandoffProvider,
 ];
 
@@ -408,6 +416,17 @@ export const {
       if (!user?.id) return false;
       if (account?.provider === "mobile-workspace-handoff") {
         return true;
+      }
+      if (account?.provider === TECHNICAL_STAFF_PROVIDER_ID) {
+        const synthetic = await buildSyntheticRequestFromHeaders();
+        const hostname = synthetic
+          ? extractTrustedRequestHostname(synthetic)
+          : null;
+        if (!isTechnicalStaffAuthHost(hostname)) return false;
+        const staff = await loadActiveTechnicalStaffForUser(user.id);
+        return Boolean(
+          staff && staff.status === "ACTIVE" && !staff.user.disabledAt,
+        );
       }
       if (
         account?.provider &&
@@ -571,27 +590,30 @@ export const {
           });
           if (dbUser) {
             applyProfileToToken(token, dbUser, email);
-            await recordActivityEvent({
-              type: "SIGN_IN",
-              userId: dbUser.id,
-              path: "/auth/sign-in",
-              title: "Signed in",
-            });
-            let onlineWorkspaceId: string | null = null;
-            const signInRequest = await buildSyntheticRequestFromHeaders();
-            if (signInRequest) {
-              try {
-                const tenancy = await resolveRequestTenancy(signInRequest);
-                onlineWorkspaceId = tenancy.ok ? tenancy.workspaceId : null;
-              } catch {
-                onlineWorkspaceId = null;
+            const technicalStaff = await userIsTechnicalStaff(dbUser.id);
+            if (!technicalStaff) {
+              await recordActivityEvent({
+                type: "SIGN_IN",
+                userId: dbUser.id,
+                path: "/auth/sign-in",
+                title: "Signed in",
+              });
+              let onlineWorkspaceId: string | null = null;
+              const signInRequest = await buildSyntheticRequestFromHeaders();
+              if (signInRequest) {
+                try {
+                  const tenancy = await resolveRequestTenancy(signInRequest);
+                  onlineWorkspaceId = tenancy.ok ? tenancy.workspaceId : null;
+                } catch {
+                  onlineWorkspaceId = null;
+                }
               }
+              scheduleNotifyCustomerCameOnlineFromSignIn(
+                dbUser.id,
+                dbUser.role,
+                onlineWorkspaceId,
+              );
             }
-            scheduleNotifyCustomerCameOnlineFromSignIn(
-              dbUser.id,
-              dbUser.role,
-              onlineWorkspaceId,
-            );
           } else {
             token.sub = user.id;
             token.email = email;
