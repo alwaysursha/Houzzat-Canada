@@ -318,6 +318,7 @@
     "technical-access-support:selftest": "node --import tsx scripts/technical-access-support-selftest.ts",
     "technical-staff-auth:selftest": "node --import tsx scripts/technical-staff-auth-selftest.ts",
     "technical-staff-mfa:selftest": "node --import tsx scripts/technical-staff-mfa-selftest.ts",
+    "technical-staff-isolation:selftest": "node --import tsx scripts/technical-staff-isolation-selftest.ts",
     "mobile-workspace-auth:selftest": "node --import tsx scripts/mobile-workspace-auth-selftest.ts",
     "tenant-authority:selftest": "node --import tsx scripts/tenant-authority-selftest.ts",
     "tenant-authority-shadow:selftest": "node --import tsx scripts/tenant-authority-shadow-selftest.ts",

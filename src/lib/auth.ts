@@ -373,6 +373,7 @@ function applyProfileToToken(
     activeMode?: ActiveMode;
     workspaceId?: string | null;
     isPlatformSession?: boolean;
+    isTechnicalStaff?: boolean;
     subVerifiedAt?: number;
   },
   dbUser: {
@@ -543,6 +544,7 @@ export const {
             });
             if (dbUser && email) {
               applyProfileToToken(token, dbUser, email);
+              token.isTechnicalStaff = await userIsTechnicalStaff(dbUser.id);
               token.subVerifiedAt = Date.now();
             }
           } catch (error) {
@@ -591,6 +593,7 @@ export const {
           if (dbUser) {
             applyProfileToToken(token, dbUser, email);
             const technicalStaff = await userIsTechnicalStaff(dbUser.id);
+            token.isTechnicalStaff = technicalStaff;
             if (!technicalStaff) {
               await recordActivityEvent({
                 type: "SIGN_IN",
@@ -643,6 +646,9 @@ export const {
         token.isSeller = user.isSeller ?? false;
         token.activeMode = user.activeMode ?? "BUYER";
         if (user.name) token.name = user.name;
+        if (user.id) {
+          token.isTechnicalStaff = await userIsTechnicalStaff(user.id);
+        }
         token.subVerifiedAt = Date.now();
         return token;
       }
@@ -661,6 +667,15 @@ export const {
         Date.now() - verifiedAt > RECHECK_MS;
 
       if (!needsRecheck) {
+        if (token.isTechnicalStaff == null && token.sub) {
+          try {
+            token.isTechnicalStaff = await userIsTechnicalStaff(
+              token.sub as string,
+            );
+          } catch (error) {
+            console.error("[auth] technical staff session flag failed", error);
+          }
+        }
         return token;
       }
 
@@ -678,6 +693,7 @@ export const {
           dbUser,
           email ?? (typeof token.email === "string" ? token.email : dbUser.id),
         );
+        token.isTechnicalStaff = await userIsTechnicalStaff(dbUser.id);
         token.subVerifiedAt = Date.now();
       } catch (error) {
         console.error("[auth] jwt reconcile failed", error);
@@ -695,6 +711,7 @@ export const {
           token.activeMode === "SELLER" ? "SELLER" : "BUYER";
         session.user.workspaceId =
           (token.workspaceId as string | null | undefined) ?? null;
+        session.user.isTechnicalStaff = Boolean(token.isTechnicalStaff);
         if (typeof token.email === "string" && token.email) {
           session.user.email = token.email;
         }

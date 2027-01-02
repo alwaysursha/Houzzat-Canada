@@ -1,6 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { requireCustomerUser } from "@/lib/account";
+import {
+  requireCustomerUser,
+  sessionUserIsTechnicalStaff,
+} from "@/lib/account";
 import {
   applyCanonicalCustomerContact,
 } from "@/lib/agent/lead-info-change";
@@ -58,6 +61,12 @@ export async function PATCH(request: Request) {
   try {
     let user;
     try {
+      if (await sessionUserIsTechnicalStaff()) {
+        return reply(403, {
+          error: "Technical staff accounts cannot use customer workflows.",
+          technicalStaff: true,
+        });
+      }
       user = await requireCustomerUser();
     } catch (error) {
       if (isDatabaseUnavailableError(error)) {

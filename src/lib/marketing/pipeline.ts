@@ -11,6 +11,7 @@ import {
   resolveCampaignOutreachClass,
 } from "@/lib/marketing/policy";
 import { MarketingActionError } from "@/lib/marketing/campaigns";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 
 async function cancelPendingDeliveries(enrollmentId: string) {
   await prisma.marketingDelivery.updateMany({
@@ -116,9 +117,13 @@ export async function enrollLeadForCurrentStage(input: {
       source: true,
       createdAt: true,
       statusChangedAt: true,
+      customerId: true,
     },
   });
   if (!lead || lead.status === "UNSUBSCRIBED") return null;
+  if (lead.customerId && (await userIsTechnicalStaff(lead.customerId))) {
+    return null;
+  }
   const intentKey = pipelineIntentKey(lead.intent);
   const assignment =
     (await prisma.marketingPipelineAssignment.findUnique({

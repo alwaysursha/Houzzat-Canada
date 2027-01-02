@@ -26,6 +26,7 @@ import { PushNotificationsBootstrap } from "@/components/mobile/PushNotification
 import { shouldRefetchSessionOnWindowFocus } from "@/lib/mobile/session-revalidate-policy";
 import { RoutePlannerProvider } from "@/components/route-planner/RoutePlannerProvider";
 import { CustomerChatProvider } from "@/components/customer-chat/CustomerChatProvider";
+import { ConsumerWorkflowGate } from "@/components/technical-support/ConsumerWorkflowGate";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const refetchOnWindowFocus = useMemo(() => {
@@ -51,17 +52,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
                   <PushNotificationsBootstrap />
                   <BiometricLockGate />
                   <RememberClientSession />
-                  <CaptureIntentResume />
-                  <CustomerWelcomeChatScheduler />
+                  <ConsumerWorkflowGate>
+                    <CaptureIntentResume />
+                    <CustomerWelcomeChatScheduler />
+                    <BrowseStateSync />
+                    <RecentViewsSync />
+                    <Suspense fallback={null}>
+                      {isActivityBeaconEnabled() ? <ActivityBeacon /> : null}
+                    </Suspense>
+                    <ContactUpdateReminder />
+                    <OptionalPhoneOtpOffer />
+                  </ConsumerWorkflowGate>
                   <SoftNavShield />
                   <NavigationRecovery />
-                  <BrowseStateSync />
-                  <RecentViewsSync />
-                  <Suspense fallback={null}>
-                    {isActivityBeaconEnabled() ? <ActivityBeacon /> : null}
-                  </Suspense>
-                  <ContactUpdateReminder />
-                  <OptionalPhoneOtpOffer />
                   <HouzzatPullToRefresh>{children}</HouzzatPullToRefresh>
                 </CustomerChatProvider>
               </ClientToolsVerificationProvider>

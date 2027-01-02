@@ -1,5 +1,6 @@
 import type { ActivityEventType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 import { hasTechnicalSupportCookie } from "@/lib/technical-support/session";
 
 /** Fire-and-forget friendly writer for domain→journey events. */
@@ -15,6 +16,7 @@ export async function recordActivityEvent(input: {
 }) {
   try {
     if (await hasTechnicalSupportCookie()) return;
+    if (input.userId && (await userIsTechnicalStaff(input.userId))) return;
     await prisma.activityEvent.create({
       data: {
         type: input.type,

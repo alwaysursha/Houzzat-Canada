@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 
 /**
  * One timeline row per dedupe key. Retries and email resends do not insert again.
@@ -14,6 +15,9 @@ export async function recordLeadActivityOnce(input: {
   meta?: Record<string, unknown>;
   createdAt?: Date;
 }): Promise<{ id: string; created: boolean }> {
+  if (input.userId && (await userIsTechnicalStaff(input.userId))) {
+    return { id: "", created: false };
+  }
   const existing = await prisma.leadActivity.findFirst({
     where: {
       leadId: input.leadId,

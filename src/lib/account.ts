@@ -1,10 +1,39 @@
 import type { Prisma, Role } from "@prisma/client";
 import { NextResponse } from "next/server";
+import { cache } from "react";
 import { needsEmailVerification } from "@/lib/account-access";
 import { auth } from "@/lib/auth";
 import { DatabaseUnavailableError } from "@/lib/errors";
 import { prisma } from "@/lib/prisma";
 import { isStaffRole } from "@/lib/roles";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
+
+const cachedUserIsTechnicalStaff = cache(userIsTechnicalStaff);
+
+async function excludeTechnicalStaffCustomer(
+  user: CustomerUser | null,
+): Promise<CustomerUser | null> {
+  if (!user) return null;
+  if (await cachedUserIsTechnicalStaff(user.id)) return null;
+  return user;
+}
+
+export async function sessionUserIsTechnicalStaff(): Promise<boolean> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return false;
+  return cachedUserIsTechnicalStaff(userId);
+}
+
+export function technicalStaffConsumerDeniedResponse() {
+  return NextResponse.json(
+    {
+      error: "Technical staff accounts cannot use customer workflows.",
+      technicalStaff: true,
+    },
+    { status: 403 },
+  );
+}
 
 /** Fields account + API routes actually need from User. */
 export const customerUserSelect = {
@@ -131,15 +160,17 @@ export async function requireCustomerUser(): Promise<CustomerUser | null> {
   // never resolve a User by email alone (cross-workspace leak).
   if (session.user.id) {
     const byId = await findCustomerUser({ id: session.user.id });
-    if (byId) return byId;
+    if (byId) return excludeTechnicalStaffCustomer(byId);
   }
 
   const sessionWorkspaceId = session.user.workspaceId;
   if (session.user.email && sessionWorkspaceId) {
-    return findCustomerUser({
-      email: session.user.email.trim().toLowerCase(),
-      workspaceId: sessionWorkspaceId,
-    });
+    return excludeTechnicalStaffCustomer(
+      await findCustomerUser({
+        email: session.user.email.trim().toLowerCase(),
+        workspaceId: sessionWorkspaceId,
+      }),
+    );
   }
 
   return null;

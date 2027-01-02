@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
-import { requireCustomerUser } from "@/lib/account";
+import {
+  requireCustomerUser,
+  sessionUserIsTechnicalStaff,
+  technicalStaffConsumerDeniedResponse,
+} from "@/lib/account";
 import { needsEmailVerification } from "@/lib/account-access";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
+  if (await sessionUserIsTechnicalStaff()) {
+    return technicalStaffConsumerDeniedResponse();
+  }
   const user = await requireCustomerUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });

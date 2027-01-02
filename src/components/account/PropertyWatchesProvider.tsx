@@ -15,6 +15,7 @@ import {
   PROPERTY_WATCHES_CHANGED_EVENT,
 } from "@/lib/account/watch-sync";
 import { scheduleAfterFirstPaint } from "@/lib/mobile/schedule-idle";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 
 type PropertyWatchesContextValue = {
   ready: boolean;
@@ -31,13 +32,14 @@ export function PropertyWatchesProvider({
   children: React.ReactNode;
 }) {
   const { status } = useSession();
+  const isTechnicalStaff = useTechnicalStaffSession();
   const [ready, setReady] = useState(false);
   const [watchingMls, setWatchingMls] = useState<Set<string>>(
     () => new Set(),
   );
 
   const reload = useCallback(async () => {
-    if (status !== "authenticated") {
+    if (status !== "authenticated" || isTechnicalStaff) {
       setWatchingMls(new Set());
       setReady(status !== "loading");
       return;
@@ -60,7 +62,7 @@ export function PropertyWatchesProvider({
     } finally {
       setReady(true);
     }
-  }, [status]);
+  }, [status, isTechnicalStaff]);
 
   useEffect(() => {
     if (status !== "authenticated") {

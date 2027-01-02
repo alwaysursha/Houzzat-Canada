@@ -14,6 +14,7 @@ import {
 } from "@/lib/listings/browse-state-client";
 import { RECENT_SEARCHES_CHANGED_EVENT } from "@/lib/listings/recent-searches-local";
 import { ACTIVE_SEARCH_CHANGED_EVENT } from "@/lib/listings/search-state/active-search-memory";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 
 const FOCUS_THROTTLE_MS = 30_000;
 const PUSH_DEBOUNCE_MS = 600;
@@ -27,13 +28,14 @@ const PUSH_DEBOUNCE_MS = 600;
  */
 export function BrowseStateSync() {
   const { status } = useSession();
+  const isTechnicalStaff = useTechnicalStaffSession();
   const mergedRef = useRef(false);
   const revisionRef = useRef(0);
   const lastFocusFetchRef = useRef(0);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightPushRef = useRef(false);
   const syncGenRef = useRef(0);
-  const signedIn = status === "authenticated";
+  const signedIn = status === "authenticated" && !isTechnicalStaff;
 
   useEffect(() => {
     if (!signedIn) {
