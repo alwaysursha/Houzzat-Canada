@@ -38,6 +38,7 @@ import { useLeadProfileV2EngagementOverview } from "@/components/agent/lead-prof
 import { useLeadProfileV2AreaMonitors } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2AreaMonitors";
 import { useLeadProfileV2ListingNotes } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2ListingNotes";
 import { useLeadProfileV2LookingFor } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2LookingFor";
+import { useLeadProfileV2AiAssistant } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2AiAssistant";
 import { useLeadProfileV2PropertyMatching } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2PropertyMatching";
 import { useLeadProfileV2NextReminder } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2NextReminder";
 import { useLeadProfileV2RoutePlanner } from "@/components/agent/lead-profile-v2/hooks/useLeadProfileV2RoutePlanner";
@@ -186,6 +187,11 @@ function LeadProfileV2HostContent({
     data != null && data.lead.id === leadId,
   );
   const matchingResource = useLeadProfileV2PropertyMatching(
+    session,
+    leadId,
+    data != null && data.lead.id === leadId && tab === "info",
+  );
+  const assistantResource = useLeadProfileV2AiAssistant(
     session,
     leadId,
     data != null && data.lead.id === leadId && tab === "info",
@@ -487,21 +493,51 @@ function LeadProfileV2HostContent({
     return () => bindEmailSentHandler(null);
   }, [bindEmailSentHandler, onEmailSent]);
 
+  const openLeadEmailComposer = useCallback(
+    (draft?: { subject: string; body: string }) => {
+      if (!data) return;
+      openComposer({
+        leadId,
+        toEmail: data.lead.customer?.email ?? null,
+        consented: data.permissions.consented,
+        recipientName: data.lead.customer?.name ?? null,
+        subject: draft?.subject,
+        body: draft?.body,
+      });
+    },
+    [data, leadId, openComposer],
+  );
+
   const onComposeEmail = useCallback(() => {
-    if (!data) return;
-    openComposer({
-      leadId,
-      toEmail: data.lead.customer?.email ?? null,
-      consented: data.permissions.consented,
-      recipientName: data.lead.customer?.name ?? null,
-    });
-  }, [data, leadId, openComposer]);
+    openLeadEmailComposer();
+  }, [openLeadEmailComposer]);
+
+  const onTransferAssistantEmail = useCallback(
+    (draft: { subject: string; body: string }) => {
+      openLeadEmailComposer(draft);
+    },
+    [openLeadEmailComposer],
+  );
 
   const onOpenCrmSms = useCallback(() => {
     setConversationSurface("chat");
     setTab("conversations");
     setSmsOpenRequest({ leadId, nonce: Date.now() });
   }, [leadId]);
+
+  const onTransferAssistantMessage = useCallback(
+    (draft: { body: string; channel: "CHAT" | "SMS" }) => {
+      setConversationSurface("chat");
+      setTab("conversations");
+      setSmsOpenRequest({
+        leadId,
+        nonce: Date.now(),
+        draft: draft.body,
+        channel: draft.channel,
+      });
+    },
+    [leadId],
+  );
 
   const onMatchboardUpdated = useCallback(() => {
     applyV2MatchboardUpdatedRefresh({
@@ -727,6 +763,14 @@ function LeadProfileV2HostContent({
             matching={matchingResource.panel}
             matchingLoading={matchingResource.loading}
             matchingError={matchingResource.error}
+            assistantStatus={assistantResource.status}
+            assistantResult={assistantResource.result}
+            assistantLoading={assistantResource.loading}
+            assistantGenerating={assistantResource.generating}
+            assistantError={assistantResource.error}
+            onGenerateAssistant={assistantResource.generate}
+            onTransferAssistantEmail={onTransferAssistantEmail}
+            onTransferAssistantMessage={onTransferAssistantMessage}
             onComposeEmail={onComposeEmail}
             onOpenChat={onOpenCrmSms}
             onPlanViewing={() => setTab("engagement")}

@@ -86,6 +86,9 @@ export function classifyTechnicalMutation(input: {
   if (path.startsWith("/api/agent/leads") && path.includes("/status")) {
     return { kind: "grant", action: "CHANGE_PIPELINE" };
   }
+  if (path.includes("/ai-assistant")) {
+    return { kind: "deny", reason: "AI_GENERATION_DENIED" };
+  }
   if (path.startsWith("/api/agent/leads") || path.startsWith("/api/agent/notes")) {
     return { kind: "grant", action: "EDIT_LEAD" };
   }

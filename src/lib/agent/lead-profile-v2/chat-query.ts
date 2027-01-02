@@ -288,6 +288,8 @@ export function selectAgentComposerChannel(
 export type V2SmsOpenRequest = {
   leadId: string;
   nonce: number;
+  draft?: string | null;
+  channel?: "CHAT" | "SMS" | null;
 };
 
 /**
@@ -333,18 +335,22 @@ export function applyV2TextQuickActionChannel(input: {
     };
   }
   const displayed = input.state.manualChannel ?? input.state.channel;
-  if (input.hasDraft && displayed === "SMS") {
+  if (input.hasDraft && displayed === "SMS" && !request.draft) {
     return {
       state: input.state,
       appliedNonce: request.nonce,
       focusComposer: true,
     };
   }
+  const channel =
+    request.channel === "SMS" || request.channel === "CHAT"
+      ? request.channel
+      : "CHAT";
   return {
     state: {
       ...input.state,
-      channel: "CHAT",
-      manualChannel: "CHAT",
+      channel,
+      manualChannel: channel,
     },
     appliedNonce: request.nonce,
     focusComposer: true,

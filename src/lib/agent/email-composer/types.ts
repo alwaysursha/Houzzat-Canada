@@ -22,6 +22,8 @@ export type EmailComposerOpenInput = {
   toEmail: string | null | undefined;
   consented: boolean;
   recipientName?: string | null;
+  subject?: string | null;
+  body?: string | null;
 };
 
 /**

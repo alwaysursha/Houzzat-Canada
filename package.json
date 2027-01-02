@@ -344,6 +344,7 @@
     "lead-intelligence-tenant:selftest": "node --import tsx scripts/lead-intelligence-tenant-selftest.ts",
     "lead-intelligence-mobile:selftest": "node --import tsx scripts/lead-intelligence-mobile-selftest.ts",
     "lead-intelligence-phase3:selftest": "node --import tsx scripts/lead-intelligence-phase3-selftest.ts",
+    "lead-intelligence-phase4:selftest": "node --import tsx scripts/lead-intelligence-phase4-selftest.ts",
     "agent-deferred-render:selftest": "node --import tsx scripts/agent-deferred-render-selftest.ts",
     "agent-route-prefetch:selftest": "node --import tsx scripts/agent-route-prefetch-selftest.ts",
     "pro-mobile:selftest": "node --import tsx apps/pro-mobile/test/mobile-v2-foundation.test.ts",

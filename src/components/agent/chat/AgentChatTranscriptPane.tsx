@@ -217,8 +217,13 @@ export function AgentChatTranscriptPane({
     setAppliedInboundId(nextComposer.state.appliedInboundId);
     setAppliedSmsNonce(nextComposer.appliedNonce);
     if (nextComposer.state.resetDraft) {
-      setDraft("");
+      setDraft(smsOpenRequest?.draft ?? "");
       setReplyTo(null);
+    } else if (
+      smsOpenRequest?.draft &&
+      nextComposer.appliedNonce === smsOpenRequest.nonce
+    ) {
+      setDraft(smsOpenRequest.draft);
     }
     if (nextComposer.focusComposer) {
       if (nextComposer.state.channel !== "CHAT") setReplyTo(null);
