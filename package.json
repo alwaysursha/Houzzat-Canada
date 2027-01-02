@@ -316,6 +316,7 @@
     "lead-contact-validity:selftest": "node --import tsx scripts/lead-contact-validity-selftest.ts",
     "tenant-auth-isolation:selftest": "node --import tsx scripts/tenant-auth-isolation-selftest.ts",
     "technical-access-support:selftest": "node --import tsx scripts/technical-access-support-selftest.ts",
+    "technical-staff-auth:selftest": "node --import tsx scripts/technical-staff-auth-selftest.ts",
     "mobile-workspace-auth:selftest": "node --import tsx scripts/mobile-workspace-auth-selftest.ts",
     "tenant-authority:selftest": "node --import tsx scripts/tenant-authority-selftest.ts",
     "tenant-authority-shadow:selftest": "node --import tsx scripts/tenant-authority-shadow-selftest.ts",

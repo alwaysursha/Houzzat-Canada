@@ -380,6 +380,13 @@ function testSourceWiring() {
 
   const createStaff = read("src/lib/technical-support/admin.ts");
   assert.match(createStaff, /accessScope: "SELECTED"/);
+
+  const dedicatedSignIn = read(
+    "src/app/(marketing)/pro/technical/sign-in/page.tsx",
+  );
+  assert.match(dedicatedSignIn, /Technical Staff Login/);
+  const authSource = read("src/lib/auth.ts");
+  assert.match(authSource, /technicalStaffProvider/);
 }
 
 function main() {
