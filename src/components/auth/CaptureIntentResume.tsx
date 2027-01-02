@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useSession } from "next-auth/react";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 import { browserCaptureIntentStore } from "@/components/auth/capture-intent-browser";
 import {
   dispatchPendingCaptureIntent,
@@ -16,9 +17,10 @@ import { ensureViewListingIntentHandler } from "@/lib/auth/view-listing-intent";
  */
 export function CaptureIntentResume() {
   const { status } = useSession();
+  const isTechnicalStaff = useTechnicalStaffSession();
 
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (status !== "authenticated" || isTechnicalStaff) return;
     ensureStartChatIntentHandler();
     ensureViewListingIntentHandler();
     const run = () => {
@@ -30,7 +32,7 @@ export function CaptureIntentResume() {
     };
     run();
     return subscribeCaptureIntentHandlers(run);
-  }, [status]);
+  }, [status, isTechnicalStaff]);
 
   return null;
 }

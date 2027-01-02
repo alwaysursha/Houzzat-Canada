@@ -25,6 +25,8 @@ import { resolveRoyalCollectionView } from "@/lib/tenancy/templates/resolve-roya
 import { requireCustomerUser } from "@/lib/account";
 import { accountSignInHref } from "@/lib/account/account-sign-in-callback";
 import { auth } from "@/lib/auth";
+import { TECHNICAL_STAFF_PORTAL_PATH } from "@/lib/technical-support/credentials-constants";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 import { isDatabaseUnavailableError } from "@/lib/errors";
 import { getRequestAppShell } from "@/lib/mobile/app-shell-server";
 import { shouldRedirectStaffAccountToCrm } from "@/lib/mobile/app-shell";
@@ -90,6 +92,10 @@ export default async function AccountLayout({
       headerStore.get("next-url") ??
       "";
     redirect(accountSignInHref(requestPath));
+  }
+
+  if (session.user.id && (await userIsTechnicalStaff(session.user.id))) {
+    redirect(TECHNICAL_STAFF_PORTAL_PATH);
   }
 
   let customer;

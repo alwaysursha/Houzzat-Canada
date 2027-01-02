@@ -8,6 +8,7 @@
 
 import { useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 
 const ACTIVE_MS = 60_000;
 const TICK_MS = 1_000;
@@ -38,6 +39,7 @@ function writeState(userId: string, state: "armed" | "done") {
 
 export function CustomerWelcomeChatScheduler() {
   const { status, data } = useSession();
+  const isTechnicalStaff = useTechnicalStaffSession();
   const userId = data?.user?.id ?? null;
   const activeMs = useRef(0);
   const interacted = useRef(false);
@@ -45,7 +47,7 @@ export function CustomerWelcomeChatScheduler() {
   const fired = useRef(false);
 
   useEffect(() => {
-    if (status !== "authenticated" || !userId) return;
+    if (status !== "authenticated" || !userId || isTechnicalStaff) return;
     if (fired.current) return;
     const existing = readState(userId);
     if (existing === "done") {
@@ -138,7 +140,7 @@ export function CustomerWelcomeChatScheduler() {
       }
       window.removeEventListener(QUALIFICATION_COMPLETED_EVENT, onQualified);
     };
-  }, [status, userId]);
+  }, [status, userId, isTechnicalStaff]);
 
   return null;
 }

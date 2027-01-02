@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 import {
   clearLocalRecentViews,
   readLocalRecentViews,
@@ -13,6 +14,7 @@ import {
  */
 export function RecentViewsSync() {
   const { status } = useSession();
+  const isTechnicalStaff = useTechnicalStaffSession();
   const syncedRef = useRef(false);
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export function RecentViewsSync() {
       syncedRef.current = false;
       return;
     }
-    if (status !== "authenticated" || syncedRef.current) return;
+    if (status !== "authenticated" || isTechnicalStaff || syncedRef.current) return;
 
     const local = readLocalRecentViews();
     if (local.length === 0) {
@@ -44,7 +46,7 @@ export function RecentViewsSync() {
         syncedRef.current = false;
       }
     })();
-  }, [status]);
+  }, [status, isTechnicalStaff]);
 
   return null;
 }

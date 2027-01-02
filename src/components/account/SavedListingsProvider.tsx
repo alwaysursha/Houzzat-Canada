@@ -16,6 +16,7 @@ import {
   SAVED_LISTINGS_CHANGED_EVENT,
 } from "@/lib/account/saved-listings-sync";
 import { scheduleAfterFirstPaint } from "@/lib/mobile/schedule-idle";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 
 type SavedListingsContextValue = {
   ready: boolean;
@@ -37,12 +38,13 @@ export function SavedListingsProvider({
   children: React.ReactNode;
 }) {
   const { status } = useSession();
+  const isTechnicalStaff = useTechnicalStaffSession();
   const [ready, setReady] = useState(false);
   const [savedMls, setSavedMls] = useState<Set<string>>(() => new Set());
   const reloadGenRef = useRef(0);
 
   const reload = useCallback(async () => {
-    if (status !== "authenticated") {
+    if (status !== "authenticated" || isTechnicalStaff) {
       setSavedMls(new Set());
       setReady(status !== "loading");
       return;
@@ -73,7 +75,7 @@ export function SavedListingsProvider({
         setReady(true);
       }
     }
-  }, [status]);
+  }, [status, isTechnicalStaff]);
 
   useEffect(() => {
     // Guest resolution is sync/cheap; authenticated fetch waits for first paint.

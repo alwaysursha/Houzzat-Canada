@@ -126,7 +126,8 @@ export function CustomerChatProvider({ children }: { children: ReactNode }) {
   const userId = data?.user?.id ?? null;
   const role = data?.user?.role;
   const isStaff =
-    status === "authenticated" && (role === "ADMIN" || role === "AGENT");
+    status === "authenticated" &&
+    (role === "ADMIN" || role === "AGENT" || Boolean(data?.user?.isTechnicalStaff));
   const onChatPage =
     pathname === CUSTOMER_CHAT_PAGE_HREF ||
     pathname.startsWith(`${CUSTOMER_CHAT_PAGE_HREF}/`);

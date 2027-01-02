@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveClientAccess } from "@/lib/account-access";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 
 /** Public access snapshot for client gates (visitor / grace / verify-locked). */
 export async function GET() {
@@ -14,6 +15,17 @@ export async function GET() {
       hasClientAccess: false,
       needsEmailVerification: false,
       email: null,
+    });
+  }
+
+  if (await userIsTechnicalStaff(userId)) {
+    return NextResponse.json({
+      kind: "visitor" as const,
+      isSignedIn: true,
+      hasClientAccess: false,
+      needsEmailVerification: false,
+      email: session.user.email ?? null,
+      technicalStaff: true,
     });
   }
 

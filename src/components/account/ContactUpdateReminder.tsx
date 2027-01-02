@@ -11,6 +11,7 @@ import { EMAIL_VERIFIED_EVENT } from "@/lib/auth/verification-success-signal";
 import { readJsonResponse } from "@/lib/http/fetch-json";
 import { scheduleAfterFirstPaint } from "@/lib/mobile/schedule-idle";
 import { useTenantDisplayName } from "@/components/tenancy/TenantBrandProvider";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 import { cn } from "@/lib/utils";
 
 const SNOOZE_KEY = "houzzat:contact-reminder-snooze";
@@ -79,6 +80,7 @@ export function ContactUpdateReminder() {
   const pathname = usePathname();
   const { status, data: session } = useSession();
   const role = session?.user?.role;
+  const isTechnicalStaff = useTechnicalStaffSession();
   const { toast } = useSiteAlert();
   const brandName = useTenantDisplayName("Houzzat");
   const aboveListingBar = pathname.startsWith("/listing/");
@@ -109,7 +111,7 @@ export function ContactUpdateReminder() {
       setChipVisible(false);
       return;
     }
-    if (role === "ADMIN" || role === "AGENT") {
+    if (role === "ADMIN" || role === "AGENT" || isTechnicalStaff) {
       setMode(null);
       setInfo(null);
       setPromptVisible(false);
@@ -118,7 +120,13 @@ export function ContactUpdateReminder() {
     }
 
     const res = await fetch("/api/account/contact-status");
-    if (!res.ok) return;
+    if (!res.ok) {
+      setMode(null);
+      setInfo(null);
+      setPromptVisible(false);
+      setChipVisible(false);
+      return;
+    }
     const json = (await res.json()) as ContactStatus;
     const needed = json.needPhone || json.needEmail;
     if (!needed) {
@@ -137,7 +145,7 @@ export function ContactUpdateReminder() {
     setMode(isSnoozed() ? "minimized" : "prompt");
     // Allow a fresh auto-save attempt when the prompt reappears.
     autoSaveAttempted.current = false;
-  }, [status, role]);
+  }, [status, role, isTechnicalStaff]);
 
   const persistContact = useCallback(
     async (

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCustomerUser } from "@/lib/account";
 import { requireAgentUser } from "@/lib/agent";
 import { auth } from "@/lib/auth";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 
 /**
  * Lightweight session↔DB check. Returns 401 when the JWT is present but the
@@ -11,6 +12,16 @@ export async function GET() {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ authenticated: false }, { status: 401 });
+  }
+
+  if (session.user.id && (await userIsTechnicalStaff(session.user.id))) {
+    return NextResponse.json({
+      authenticated: true,
+      id: session.user.id,
+      email: session.user.email,
+      role: session.user.role,
+      technicalStaff: true,
+    });
   }
 
   const customer = await requireCustomerUser();

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EMAIL_ACCESS_OTP_OFFER_COOKIE } from "@/lib/auth/email-access-constants";
+import { useTechnicalStaffSession } from "@/hooks/use-technical-staff-session";
 
 function readOfferCookie(): boolean {
   if (typeof document === "undefined") return false;
@@ -21,6 +22,7 @@ function clearOfferCookie() {
  * Skip leaves the number unverified and does not send a message.
  */
 export function OptionalPhoneOtpOffer() {
+  const isTechnicalStaff = useTechnicalStaffSession();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
@@ -28,7 +30,7 @@ export function OptionalPhoneOtpOffer() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!readOfferCookie()) return;
+    if (isTechnicalStaff || !readOfferCookie()) return;
     let cancelled = false;
     void (async () => {
       const response = await fetch("/api/auth/phone-otp/status").catch(
@@ -47,7 +49,7 @@ export function OptionalPhoneOtpOffer() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isTechnicalStaff]);
 
   if (!open) return null;
 

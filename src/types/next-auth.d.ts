@@ -13,6 +13,8 @@ declare module "next-auth" {
       activeMode: ActiveMode;
       /** Tenant home workspace; null for platform sessions. */
       workspaceId?: string | null;
+      /** Authoritative TechnicalStaff identity copied from the JWT after DB lookup. */
+      isTechnicalStaff?: boolean;
     };
   }
 
@@ -35,6 +37,7 @@ declare module "next-auth/jwt" {
     /** Bound at sign-in; must match hostname workspace on tenant hosts. */
     workspaceId?: string | null;
     isPlatformSession?: boolean;
+    isTechnicalStaff?: boolean;
   }
 }
 

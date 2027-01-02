@@ -62,7 +62,9 @@ export function CustomerChatFab() {
 
   const isStaff =
     status === "authenticated" &&
-    (role === "ADMIN" || role === "AGENT");
+    (role === "ADMIN" ||
+      role === "AGENT" ||
+      Boolean(data?.user?.isTechnicalStaff));
   const onChatPage =
     pathname === CUSTOMER_CHAT_PAGE_HREF ||
     pathname.startsWith(`${CUSTOMER_CHAT_PAGE_HREF}/`);

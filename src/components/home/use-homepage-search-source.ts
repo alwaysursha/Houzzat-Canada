@@ -68,6 +68,7 @@ export function useHomepageSearchSource(): {
 } {
   const { status, data } = useSession();
   const role = data?.user?.role;
+  const isTechnicalStaff = Boolean(data?.user?.isTechnicalStaff);
   const [primary, setPrimary] = useState<HomepageSearchSource | null>(null);
   const [active, setActive] = useState<HomepageSearchSource | null>(null);
   const [ready, setReady] = useState(false);
@@ -77,7 +78,12 @@ export function useHomepageSearchSource(): {
   }, []);
 
   const loadPrimary = useCallback(async () => {
-    if (status !== "authenticated" || role === "ADMIN" || role === "AGENT") {
+    if (
+      status !== "authenticated" ||
+      role === "ADMIN" ||
+      role === "AGENT" ||
+      isTechnicalStaff
+    ) {
       setPrimary(null);
       return;
     }
@@ -94,7 +100,7 @@ export function useHomepageSearchSource(): {
     } catch {
       setPrimary(null);
     }
-  }, [status, role]);
+  }, [status, role, isTechnicalStaff]);
 
   const reload = useCallback(() => {
     loadActive();

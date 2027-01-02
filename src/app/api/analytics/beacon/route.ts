@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ingestActivityBeacon, type BeaconPayload } from "@/lib/admin/activity";
 import { auth } from "@/lib/auth";
 import { scheduleNotifyCustomerCameOnline } from "@/lib/notifications/staff-events";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 import { resolveRequestTenancy } from "@/lib/tenancy/resolve-request-tenancy";
 import { evaluateHighOctaneStagingEnvironment } from "@/lib/tenancy/templates/high-octane-staging";
 import { highOctanePreviewProcessReady } from "@/lib/tenancy/templates/high-octane-staging-preview";
@@ -26,6 +27,10 @@ export async function POST(req: Request) {
 
   const session = await auth();
   const userAgent = req.headers.get("user-agent");
+
+  if (session?.user?.id && (await userIsTechnicalStaff(session.user.id))) {
+    return NextResponse.json({ ok: true, suppressed: true });
+  }
 
   if (evaluateHighOctaneStagingEnvironment().ready || highOctanePreviewProcessReady()) {
     const tenancy = await resolveRequestTenancy(req);

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { userIsTechnicalStaff } from "@/lib/technical-support/credentials";
 import { canAccessLead, type AgentOrgContext } from "@/lib/agent";
 import { MarketingActionError } from "@/lib/marketing/campaigns";
 import { recordMarketingHistory } from "@/lib/marketing/history";
@@ -32,10 +33,18 @@ export async function enrollLeadInCampaign(input: {
       workspaceId: true,
       assignedAgentId: true,
       status: true,
+      customerId: true,
     },
   });
   if (!lead || !canAccessLead(input.ctx, lead)) {
     throw new MarketingActionError("Lead not found", 404, "LEAD_NOT_FOUND");
+  }
+  if (lead.customerId && (await userIsTechnicalStaff(lead.customerId))) {
+    throw new MarketingActionError(
+      "Technical staff accounts cannot be enrolled in customer marketing",
+      403,
+      "TECHNICAL_STAFF",
+    );
   }
   if (lead.status === "UNSUBSCRIBED") {
     throw new MarketingActionError("Unsubscribed leads cannot be enrolled", 409, "UNSUBSCRIBED");

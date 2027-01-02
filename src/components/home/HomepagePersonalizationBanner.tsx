@@ -28,6 +28,7 @@ export function HomepagePersonalizationBanner({
 }) {
   const { status, data } = useSession();
   const role = data?.user?.role;
+  const isTechnicalStaff = Boolean(data?.user?.isTechnicalStaff);
   const pathname = usePathname();
   const router = useRouter();
   const { confirm, toast } = useSiteAlert();
@@ -40,7 +41,7 @@ export function HomepagePersonalizationBanner({
       setActive(null);
       return;
     }
-    if (role === "ADMIN" || role === "AGENT") {
+    if (role === "ADMIN" || role === "AGENT" || isTechnicalStaff) {
       setActive(null);
       return;
     }
@@ -61,7 +62,7 @@ export function HomepagePersonalizationBanner({
         ? { id: current.id, name: current.name, query: current.query }
         : null,
     );
-  }, [status, role]);
+  }, [status, role, isTechnicalStaff]);
 
   useEffect(() => {
     void load();
@@ -111,7 +112,12 @@ export function HomepagePersonalizationBanner({
     return null;
   }
 
-  if (status !== "authenticated" || role === "ADMIN" || role === "AGENT") {
+  if (
+    status !== "authenticated" ||
+    role === "ADMIN" ||
+    role === "AGENT" ||
+    isTechnicalStaff
+  ) {
     return null;
   }
 

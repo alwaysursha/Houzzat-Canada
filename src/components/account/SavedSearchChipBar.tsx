@@ -52,6 +52,7 @@ export function SavedSearchChipBar({
 }) {
   const { status, data } = useSession();
   const role = data?.user?.role;
+  const isTechnicalStaff = Boolean(data?.user?.isTechnicalStaff);
   const pathname = usePathname();
   const [items, setItems] = useState<SavedSearchItem[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function SavedSearchChipBar({
 
   useEffect(() => {
     if (status !== "authenticated") return;
-    if (role === "ADMIN" || role === "AGENT") return;
+    if (role === "ADMIN" || role === "AGENT" || isTechnicalStaff) return;
     void load();
     const onChange = () => void load();
     window.addEventListener("houzzat:saved-searches-changed", onChange);
@@ -81,7 +82,7 @@ export function SavedSearchChipBar({
         onChange,
       );
     };
-  }, [status, role, load]);
+  }, [status, role, isTechnicalStaff, load]);
 
   const homepageActive = items.some((item) => item.isHomepageActive);
 
@@ -89,6 +90,7 @@ export function SavedSearchChipBar({
     status !== "authenticated" ||
     role === "ADMIN" ||
     role === "AGENT" ||
+    isTechnicalStaff ||
     items.length === 0 ||
     !homepageActive
   ) {
