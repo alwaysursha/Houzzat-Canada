@@ -832,6 +832,8 @@ model Workspace {
   intelligentAutomationControl      IntelligentAutomationWorkspaceControl?
   intelligentAutomationRules        IntelligentAutomationRule[]
   intelligentAutomationRuns         IntelligentAutomationRun[]
+  aiSalesAssistantControl           AiSalesAssistantWorkspaceControl?
+  aiSalesAssistantUsage             AiSalesAssistantUsageEvent[]
   technicalWorkspaceAccess          TechnicalWorkspaceAccess?
   technicalSupportSessions          TechnicalSupportSession[]
   technicalPermissionGrants         TechnicalPermissionGrant[]
@@ -4889,6 +4891,81 @@ model IntelligentAutomationRun {
   @@index([workspaceId, createdAt])
   @@index([workspaceId, ruleKey, createdAt])
   @@index([leadId, createdAt])
+}
+
+/// Platform emergency switch for on-demand AI Sales Assistant.
+/// Missing row means not paused. Features stay off until a workspace is activated.
+model AiSalesAssistantGlobalControl {
+  id                   String    @id @default("global")
+  paused               Boolean   @default(false)
+  pausedAt             DateTime?
+  pausedByOperatorId   String?
+  defaultMonthlyLimit  Int       @default(400)
+  updatedAt            DateTime  @updatedAt
+}
+
+/// Per-workspace AI Sales Assistant activation. Missing row means disabled.
+model AiSalesAssistantWorkspaceControl {
+  workspaceId      String    @id
+  activated        Boolean   @default(false)
+  activatedAt      DateTime?
+  paused           Boolean   @default(false)
+  pausedAt         DateTime?
+  summaryEnabled   Boolean   @default(false)
+  messagesEnabled  Boolean   @default(false)
+  callPrepEnabled  Boolean   @default(false)
+  monthlyLimit     Int       @default(400)
+  updatedAt        DateTime  @updatedAt
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model AiSalesAssistantUsageEvent {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  agentId          String?
+  leadId           String?
+  feature          String
+  provider         String
+  model            String
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  estimatedCostUsd Float    @default(0)
+  cached           Boolean  @default(false)
+  status           String
+  error            String?
+  createdAt        DateTime @default(now())
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([leadId, feature, createdAt])
+  @@index([status, createdAt])
+}
+
+model AiSalesAssistantCache {
+  id          String   @id @default(cuid())
+  workspaceId String
+  leadId      String
+  cacheKey    String
+  contentHash String
+  payload     Json
+  model       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, leadId, cacheKey])
+  @@index([workspaceId, updatedAt])
+}
+
+model AiSalesAssistantAuditEvent {
+  id          String   @id @default(cuid())
+  operatorId  String?
+  workspaceId String?
+  kind        String
+  summary     String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([workspaceId, createdAt])
 }
 
 enum TechnicalStaffStatus {

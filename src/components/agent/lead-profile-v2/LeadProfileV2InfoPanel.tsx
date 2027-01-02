@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { HandoffClient } from "@/components/agent/HandoffClient";
+import { AiSalesAssistantPanel } from "@/components/agent/lead-profile-v2/AiSalesAssistantPanel";
 import { LeadIntelligenceFollowUp } from "@/components/agent/lead-profile-v2/LeadIntelligenceFollowUp";
 import { SmartPropertyMatchingPanel } from "@/components/agent/lead-profile-v2/SmartPropertyMatchingPanel";
+import type {
+  AiSalesAssistantGenerateResult,
+  AiSalesAssistantStatus,
+} from "@/lib/ai-sales-assistant/types";
 import type { LeadPropertyMatchingPanel } from "@/lib/agent/load-lead-property-matching";
 import {
   DetailColumn,
@@ -42,6 +47,14 @@ export function LeadProfileV2InfoPanel({
   matching,
   matchingLoading,
   matchingError,
+  assistantStatus,
+  assistantResult,
+  assistantLoading,
+  assistantGenerating,
+  assistantError,
+  onGenerateAssistant,
+  onTransferAssistantEmail,
+  onTransferAssistantMessage,
   onComposeEmail,
   onOpenChat,
   onPlanViewing,
@@ -54,6 +67,29 @@ export function LeadProfileV2InfoPanel({
   matching: LeadPropertyMatchingPanel | null;
   matchingLoading: boolean;
   matchingError: boolean;
+  assistantStatus: AiSalesAssistantStatus | null;
+  assistantResult: AiSalesAssistantGenerateResult | null;
+  assistantLoading: boolean;
+  assistantGenerating: boolean;
+  assistantError: string | null;
+  onGenerateAssistant: (input: {
+    feature: "summary" | "message" | "call_prep";
+    tone?: "friendly" | "professional" | "concise";
+    channel?: "sms" | "email" | "chat";
+    purpose?:
+      | "first_contact"
+      | "follow_up"
+      | "reactivation"
+      | "viewing"
+      | "property_recommendation"
+      | "seller_follow_up";
+    regenerate?: boolean;
+  }) => Promise<AiSalesAssistantGenerateResult | null>;
+  onTransferAssistantEmail: (draft: { subject: string; body: string }) => void;
+  onTransferAssistantMessage: (draft: {
+    body: string;
+    channel: "CHAT" | "SMS";
+  }) => void;
   onComposeEmail: () => void;
   onOpenChat: () => void;
   onPlanViewing: () => void;
@@ -447,6 +483,17 @@ export function LeadProfileV2InfoPanel({
           ) : null}
         </section>
       ) : null}
+
+      <AiSalesAssistantPanel
+        status={assistantStatus}
+        result={assistantResult}
+        loading={assistantLoading}
+        generating={assistantGenerating}
+        error={assistantError}
+        onGenerate={onGenerateAssistant}
+        onTransferEmail={onTransferAssistantEmail}
+        onTransferMessage={onTransferAssistantMessage}
+      />
 
       <SmartPropertyMatchingPanel
         leadId={data.lead.id}

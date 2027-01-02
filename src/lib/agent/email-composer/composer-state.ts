@@ -126,13 +126,20 @@ export function openEmailComposer(
         toEmail,
         consented: input.consented,
         recipientName: input.recipientName?.trim() || existing.recipientName,
+        subject:
+          input.subject != null ? input.subject : existing.subject,
+        body: input.body != null ? input.body : existing.body,
       }
-    : emptyDraft({
-        leadId: input.leadId,
-        toEmail,
-        consented: input.consented,
-        recipientName: input.recipientName?.trim() || null,
-      });
+    : {
+        ...emptyDraft({
+          leadId: input.leadId,
+          toEmail,
+          consented: input.consented,
+          recipientName: input.recipientName?.trim() || null,
+        }),
+        subject: input.subject ?? "",
+        body: input.body ?? "",
+      };
 
   const sendingThisLead = store.inFlight?.leadId === input.leadId;
 
